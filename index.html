@@ -8,11 +8,32 @@
     <meta name="apple-mobile-web-app-title" content="코코플레이스" />
     <meta name="application-name" content="코코플레이스" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="theme-color" content="#F6F7F9" />
+    <meta name="theme-color" content="#FAF6F0" />
     <meta name="referrer" content="no-referrer" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="icon" href="/favicon.png" />
+    <script>
+      // 첫 화면이 잠깐 다른 색으로 번쩍이지 않게(FOUC 방지) 그리기 전에 테마를 먼저 정한다.
+      // src/lib/theme.ts 와 같은 규칙: localStorage 'coco_place_theme_v1' (system | light | dark)
+      (function () {
+        try {
+          var mode = localStorage.getItem('coco_place_theme_v1') || 'system'
+          var dark =
+            mode === 'dark' ||
+            (mode !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var root = document.documentElement
+          root.dataset.theme = dark ? 'dark' : 'light'
+          root.style.colorScheme = dark ? 'dark' : 'light'
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', dark ? '#16120F' : '#FAF6F0')
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
     <link
       rel="stylesheet"
       as="style"
