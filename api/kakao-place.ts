@@ -7,13 +7,13 @@
  *   - 카카오 로컬 키워드 검색(주소·좌표·전화·카카오맵 링크)
  *   - 카카오 로컬 주소 검색(키워드 결과가 없거나 주소 형식 질의일 때)
  *   - 카카오(다음) 이미지 검색(대표 사진 후보)
- *   - (선택) 네이버 지역 검색·이미지 검색 — NAVER_CLIENT_ID·NAVER_CLIENT_SECRET 이
+ *   - (선택) 네이버 지역 검색·이미지 검색 (NAVER API HUB) — NAVER_CLIENT_ID·NAVER_CLIENT_SECRET 이
  *     모두 설정되어 있을 때만 호출하고, 실패하거나 느려도 카카오 결과만으로 200 을 반환합니다.
  * 브라우저에는 KAKAO_REST_API_KEY·NAVER_CLIENT_SECRET 이 노출되지 않습니다.
  *
  * 필요한 환경변수 (Vercel → Project Settings → Environment Variables):
  *   KAKAO_REST_API_KEY = 카카오 개발자 센터 > 내 애플리케이션 > 앱 키 > REST API 키
- *   NAVER_CLIENT_ID / NAVER_CLIENT_SECRET = 네이버 개발자 센터 > 애플리케이션 > 인증 정보 (선택)
+ *   NAVER_CLIENT_ID / NAVER_CLIENT_SECRET = 네이버 클라우드 플랫폼(NAVER API HUB) > Application > 인증 정보 (선택)
  *
  * 응답(성공 200):
  *   {
@@ -111,8 +111,8 @@ interface KakaoImageResult {
 const LOCAL_KEYWORD_URL = 'https://dapi.kakao.com/v2/local/search/keyword.json'
 const LOCAL_ADDRESS_URL = 'https://dapi.kakao.com/v2/local/search/address.json'
 const IMAGE_SEARCH_URL = 'https://dapi.kakao.com/v2/search/image'
-const NAVER_LOCAL_URL = 'https://openapi.naver.com/v1/search/local.json'
-const NAVER_IMAGE_URL = 'https://openapi.naver.com/v1/search/image'
+const NAVER_LOCAL_URL = 'https://naverapihub.apigw.ntruss.com/search/v1/local'
+const NAVER_IMAGE_URL = 'https://naverapihub.apigw.ntruss.com/search/v1/image'
 const UPSTREAM_TIMEOUT_MS = 9000
 const NAVER_TIMEOUT_MS = 6000
 const PLACE_RESULT_SIZE = 5
@@ -471,8 +471,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   const naverClientSecret = readEnv('NAVER_CLIENT_SECRET')
   const useNaver = Boolean(naverClientId && naverClientSecret)
   const naverHeaders: Record<string, string> = {
-    'X-Naver-Client-Id': naverClientId,
-    'X-Naver-Client-Secret': naverClientSecret,
+    'X-NCP-APIGW-API-KEY-ID': naverClientId,
+    'X-NCP-APIGW-API-KEY': naverClientSecret,
   }
 
   const encodedQuery = encodeURIComponent(query)
