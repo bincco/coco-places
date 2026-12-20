@@ -18,6 +18,7 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
   - **사진 오른쪽 위 원형 `✓` 체크 버튼(세 보기 공통)**: 누르면 바로 `다녀온 곳`을 토글합니다(`visited_at`에 방문 시각 기록, `aria-pressed`·`aria-label`·`title` 제공). 토글 순간에는 목록 순서를 바꾸지 않아 카드가 제자리에서 색·상태만 바뀝니다. 다녀온 곳이면 초록 채움 + 흰 체크, 가볼 곳이면 반투명 어두운 원 + 흰 테두리 + 흐린 체크. 편집 모드에서는 숨겨집니다.
   - **✓ 체크 토스트 `[✏️ 한줄평]` 버튼**: `가볼 곳 → 다녀온 곳`으로 체크할 때만 하단 토스트에 `✓ 다녀온 곳으로 체크했어요` + `✏️ 한줄평` 버튼이 4.5초 동안 함께 뜹니다. 버튼을 누르면 토스트가 닫히고 작고 가벼운 한줄평 입력 팝업(`「{장소명}」 어땠나요?`, placeholder `예: 아기의자 있고 크림파스타가 맛있었어요`)이 열립니다. 기존 `memo`가 있으면 기본값으로 채워 두어 실수로 날리지 않으며, `저장`을 누르면 해당 장소의 `memo`·`updated_at`이 갱신되고 `한줄평을 남겼어요` 토스트가 표시된 뒤 상세 보기 `📝 내 메모`에 그대로 나타납니다(`취소`·`Esc`·배경 클릭으로 닫힘). 체크 해제(`다녀온 곳 → 가볼 곳`) 때는 일반 토스트만 뜹니다.
   - **상단 바·우측 하단 플로팅 `+` 버튼**: 상단 바에는 `📍 코코플레이스 {개수}`와 `모아보기 · 포토맵` 탭만 남기고, 장소 담기는 화면 우측 하단의 동그란 **`+` 버튼**(56px, `right: 20px`, `bottom: 20px + 안전영역`, `aria-label`·`title`=`장소 담기`)으로 옮겼습니다. 누르면 `+ 장소 담기` 등록 모달이 열립니다. 꾹 누르기 편집 모드·모든 모달(등록/수정·상세 보기·한줄평 팝업·AI 설정)·포토맵 미리보기 카드가 열려 있으면 숨고, 토스트는 `+` 버튼 위쪽(`bottom: 88px + 안전영역`)에 떠서 겹치지 않습니다.
+  - **상단 계정/동기화 버튼 (Supabase 환경변수가 설정됐을 때만)**: 상단 바 오른쪽에 작은 알약 버튼이 붙습니다. 비로그인이면 **`구글 로그인`** 버튼(누르면 Google OAuth), 로그인 상태면 유저 아바타/이니셜 + **`동기화 중` / `클라우드 연결됨`**(실패 시 `동기화 오류`) 표시 + 클릭 시 간단한 메뉴(**지금 다시 동기화** · **로그아웃**). `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 비어 있으면 버튼 자체가 보이지 않고 기존 `localStorage` 전용 모드로 똑같이 동작합니다.
   - 지역·카테고리 태그, 제목, 요약, 도메인별 링크 버튼(`인스타 ↗`·`블로그 ↗`·`유튜브 ↗`·`바로가기 ↗`, 링크가 없으면 `링크 없음`) — 카드 겉면에서 `✏️ 수정` 버튼은 뺐습니다.
   - **📍 지역 태그**를 누르면 지도 선택 팝업(4종)이 열립니다: **카카오맵**(저장된 `map_url` 우선, 없으면 좌표 또는 장소명 검색) · **네이버지도** · **티맵**(모바일 앱 전용 딥링크) · **구글지도**
 - **모달 공통 동작 — iOS Safari 뒷페이지 스크롤 잠금 · 아래로 쓸어내려 닫기**
@@ -56,7 +57,7 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
     `phone`·`address`는 메모가 비어 있을 때만 `전화: … / 주소: …` 형태로 메모에 들어가고, `photo_box`가 있으면 캡처에서 대표 사진 영역을 자동으로 잘라 대표 이미지로 넣습니다.
   - **JSON 붙여넣기**: 다른 AI가 뽑아 준 장소 정보 JSON을 통합 바 입력칸에 붙여넣고 `🔍`를 누르면 빈 칸을 채웁니다(별도 JSON 입력칸 없음).
   - 그 아래 기본 입력 폼: `SNS · 홈페이지 링크`(`url`)+`링크 확인`, `지도 링크`(`map_url`, 📍 지역 버튼에 연결), 장소명, 요약, 대표 이미지 URL/파일 업로드(미리보기), 지역, 카테고리, 방문 상태, 방문일, 메모(좌표 `lat`/`lng`와 핀 기울기 `pin_rotation`은 🔍 검색 결과·새 장소 기본값으로 자동 저장되고 화면 입력칸은 없음)
-- **데이터**: `localStorage`(`coco_place_v1`)에 CRUD 저장. 첫 실행 시 샘플 장소 6곳(가볼 곳 3곳을 먼저, 다녀온 곳 3곳을 뒤에 — 그중 4곳은 좌표·기울기 포함)이 들어 있어 `/map`을 열자마자 폴라로이드 핀이 보입니다. 첫 실행에만 자동으로 들어가며, 화면의 `샘플 복원` 버튼은 없습니다.
+- **데이터**: `localStorage`(`coco_place_v1`)에 CRUD 저장. 첫 실행 시 샘플 장소 6곳(가볼 곳 3곳을 먼저, 다녀온 곳 3곳을 뒤에 — 그중 4곳은 좌표·기울기 포함)이 들어 있어 `/map`을 열자마자 폴라로이드 핀이 보입니다. 첫 실행에만 자동으로 들어가며, 화면의 `샘플 복원` 버튼은 없습니다. `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`를 넣으면 구글 로그인한 계정의 Supabase `public.places`와 자동 동기화합니다(아래 ☁️ 클라우드 동기화 참고).
 
 ## 🚀 StackBlitz에서 열기
 
@@ -76,6 +77,44 @@ npm install
 npm run dev      # http://localhost:5173
 npm run build    # 타입 체크 + 프로덕션 빌드
 ```
+
+## ☁️ 클라우드 동기화 (Supabase + Google 로그인)
+
+`VITE_SUPABASE_URL`과 `VITE_SUPABASE_ANON_KEY` 두 환경변수가 **모두** 있을 때만 켜집니다. 없으면(Supabase 를 아직 연결하지 않은 현재 라이브 포함) 이전과 똑같이 브라우저 `localStorage` 전용으로 동작하고 상단 계정 버튼도 보이지 않습니다.
+
+- **로그인**: 상단 바 오른쪽 **`구글 로그인`** → `supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })` → Google 동의 후 앱 루트로 돌아옵니다.
+- **로그인 직후 초기 동기화(`src/lib/placeSync.ts` → `syncPlacesOnLogin`)**:
+  1. 원격 `public.places`에서 내 장소를 `sort_order asc`로 조회
+  2. 원격이 비어 있으면 로컬(`localStorage`) 전체를 그대로 업로드
+  3. 원격에 데이터가 이미 있으면 `starter-` 샘플은 건너뛰고 **로컬에만 있는 사용자 장소만** 원격으로 upsert 해 병합(폰에 담아 둔 장소가 날아가지 않음)
+  4. `가볼 곳 위 · 다녀온 곳 아래`로 정리한 결과를 화면과 `localStorage`에 캐시
+- **실시간 CRUD 동기화**: 추가·수정·삭제·방문 체크·한줄평·드래그 순서 변경은 로컬에 즉시 반영(낙관적 UI) 후, 이전 동기화 목록과 달라진 행만 `upsert`/`delete`를 큐에 넣어 순서대로 백그라운드 실행합니다. 실패해도 앱은 멈추지 않고 콘솔 경고 + 토스트(`클라우드 동기화에 실패했어요 — 이 기기에는 저장돼요`) 후 버튼이 `동기화 오류`로 바뀝니다.
+- **계정 메뉴**: 로그인 상태 버튼을 누르면 **🔄 지금 다시 동기화**(못 올린 변경을 먼저 밀어 넣고 다시 불러와 병합) · **로그아웃**.
+- **보안**: 테이블은 RLS 로 `auth.uid() = user_id` 행만 SELECT/INSERT/UPDATE/DELETE 가능합니다. anon 키는 공개돼도 되는 공개 키이고, 로그인한 본인 행만 접근됩니다.
+
+### 1) Supabase 프로젝트 만들기 + SQL 실행
+1. [supabase.com](https://supabase.com) → 로그인 → **New project** (이름 예: `coco-places`, 비밀번호·리전 선택).
+2. 프로젝트가 준비되면 왼쪽 **SQL Editor** → **New query** → 이 저장소의 [`supabase/schema.sql`](supabase/schema.sql) 파일 전체를 붙여넣고 **Run**.
+   - `public.places` 테이블(기본 키 `(user_id, id)`, `status` 는 `wish`/`visited` 체크), `(user_id, sort_order)` 인덱스, RLS 활성화, 본인 행만 허용하는 SELECT/INSERT/UPDATE/DELETE 정책 4개가 한 번에 만들어집니다. 여러 번 실행해도 안전합니다.
+3. 왼쪽 **Project Settings → API** 에서 **Project URL** 과 **anon public** 키를 복사합니다.
+
+### 2) Google 로그인 허용 (Google Cloud + Supabase)
+1. [Google Cloud Console](https://console.cloud.google.com) → 프로젝트 선택/생성 → **API 및 서비스 → OAuth 동의 화면**에서 외부(External) 유형으로 앱 이름·이메일을 입력하고 저장합니다(테스트 중이면 **테스트 사용자**에 본인 구글 계정 추가).
+2. **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID** → 애플리케이션 유형 **웹 애플리케이션**.
+   - **승인된 리디렉션 URI** 에 `https://<프로젝트-ref>.supabase.co/auth/v1/callback` 을 추가합니다. (`<프로젝트-ref>`는 Supabase Project URL 의 `https://xxxx.supabase.co` 에서 `xxxx`)
+   - 만든 **클라이언트 ID**와 **클라이언트 보안 비밀**을 복사합니다.
+3. Supabase 대시보드 → **Authentication → Providers → Google** → Enable → Client ID / Client Secret 붙여넣기 → **Save**.
+4. Supabase 대시보드 → **Authentication → URL Configuration**:
+   - **Site URL**: `https://coco-places.vercel.app`
+   - **Redirect URLs**: `https://coco-places.vercel.app`, `http://localhost:5173` (미리보기 주소를 쓰려면 그 주소도 추가)
+
+### 3) Vercel 환경변수 + Redeploy
+1. Vercel 프로젝트 → **Settings → Environment Variables**
+2. `VITE_SUPABASE_URL` = Project URL, `VITE_SUPABASE_ANON_KEY` = anon public 키 → **Save**(Production·Preview·Development 체크)
+3. **Deployments → 최신 배포 ⋯ → Redeploy** (환경변수는 새 배포부터 적용). 배포 후 상단 바 오른쪽에 **`구글 로그인`** 버튼이 나타나면 연결된 것입니다.
+
+### 로컬에서 확인하려면
+프로젝트 루트 `.env`(또는 `.env.local`)에 두 값을 넣고 `npm run dev`. Supabase Auth 의 Redirect URLs 에 `http://localhost:5173` 이 들어 있어야 로그인 후 돌아옵니다.
 
 ## 🔍 장소·주소·사진 자동 찾기 (Vercel 서버리스 함수)
 
@@ -159,16 +198,20 @@ coco-place/
 ├─ .env.example
 ├─ api/
 │  └─ kakao-place.ts         # Vercel 서버리스 함수: 카카오 키워드·주소·이미지 + (선택) 네이버 지역·이미지 검색
+├─ supabase/
+│  └─ schema.sql             # public.places 테이블 + RLS 정책 (SQL Editor 에 붙여넣고 실행)
 ├─ public/covers/            # 샘플 카드용 SVG 커버 6종
 └─ src/
    ├─ main.tsx
-   ├─ App.tsx                # 상태·라우팅·localStorage 저장
+   ├─ App.tsx                # 상태·라우팅·localStorage 저장·로그인/동기화 연결
    ├─ types.ts
    ├─ styles.css
    ├─ hooks/usePathname.ts   # '/' ↔ '/map' History API 라우터
    ├─ data/starterPlaces.ts  # 샘플 장소 6곳(4곳 좌표·기울기 포함)
    ├─ lib/
    │  ├─ storage.ts          # localStorage CRUD(장소·API 키·보기 방식)
+   │  ├─ supabase.ts         # 환경변수가 있을 때만 Supabase 클라이언트 생성(없으면 null)
+   │  ├─ placeSync.ts        # 구글 로그인·초기 병합(syncPlacesOnLogin)·diff 기반 CRUD 동기화
    │  ├─ placeOrder.ts       # 표시 순서 — 가볼 곳 위 / 다녀온 곳 아래 안정 그룹 정렬
    │  ├─ vision.ts           # Gemini 3.5 Flash-Lite / GPT-4o mini 캡처 추출 + photo_box 크롭
    │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안
@@ -194,8 +237,8 @@ coco-place/
 
 ## 🧪 기술 메모
 
-- **의존성**: `react@18`, `react-dom@18`, `leaflet@1.9`, `@types/leaflet`, `vite@6`, `typescript`, `@vitejs/plugin-react`
+- **의존성**: `react@18`, `react-dom@18`, `leaflet@1.9`, `@supabase/supabase-js@2.120`, `@types/leaflet`, `vite@6`, `typescript`, `@vitejs/plugin-react`
 - **서버리스 함수**: `api/kakao-place.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
 - `react-leaflet`은 React 18/19 peer dependency 충돌이 잦아 사용하지 않았고, `MapPage.tsx`의 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. (StrictMode에서도 깨지지 않게 cleanup에서 `map.remove()` 처리)
 - 지도 타일은 OpenStreetMap 공개 타일(`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`)을 사용합니다. 대량 트래픽에는 OSM 타일 사용 정책을 확인하세요.
-- 모든 데이터는 브라우저 `localStorage`에만 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`)
+- 모든 데이터는 브라우저 `localStorage`에 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`) `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 설정돼 있고 구글 로그인하면 같은 목록이 Supabase `public.places`에도 동기화됩니다(로그아웃해도 `localStorage` 캐시는 남음). Supabase 세션 토큰은 supabase-js 가 브라우저 `localStorage`의 `sb-<ref>-auth-token` 키에 보관합니다.
