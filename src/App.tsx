@@ -50,20 +50,30 @@ export default function App() {
     }
   }, [pathname, navigate])
 
+  /**
+   * 가볼 곳 위 / 다녀온 곳 아래로 순서를 한 번 정리한다.
+   * 원탭 ✓ 토글 때는 부르지 않고, 초기 로드·탭/필터/보기 전환·모달 저장처럼 자연스러운 시점에만 부른다.
+   */
+  const normalizeOrder = useCallback(() => {
+    setPlaces((prev) => {
+      const next = groupPlacesByStatus(prev)
+      return next.every((p, i) => p.id === prev[i].id) ? prev : next
+    })
+  }, [])
+
   const handleToggleVisited = useCallback(
     (id: string) => {
       const now = new Date().toISOString()
+      // 원탭 체크/해제: 배열 순서는 그 자리 그대로 두고 status·visited_at 만 바꾼다.
+      // (즉시 그룹으로 점프하지 않아 실수로 눌러도 한 번 더 눌러 바로 해제할 수 있다)
       setPlaces((prev) =>
-        // 상태가 바뀐 장소가 가볼 곳 그룹(위) 또는 다녀온 곳 그룹(아래)으로 옮겨 가도록 그룹 순서를 다시 맞춘다
-        groupPlacesByStatus(
-          prev.map((p) => {
-            if (p.id !== id) return p
-            if (p.status === 'visited') {
-              return { ...p, status: 'wish', visited_at: null, updated_at: now }
-            }
-            return { ...p, status: 'visited', visited_at: now, updated_at: now }
-          }),
-        ),
+        prev.map((p) => {
+          if (p.id !== id) return p
+          if (p.status === 'visited') {
+            return { ...p, status: 'wish', visited_at: null, updated_at: now }
+          }
+          return { ...p, status: 'visited', visited_at: now, updated_at: now }
+        }),
       )
       const target = places.find((p) => p.id === id)
       if (target) {
@@ -85,11 +95,10 @@ export default function App() {
     setModal({ open: true, place: null })
   }, [])
 
+  // 좌표·핀 기울기 등 제자리 수정 — 순서는 건드리지 않는다
   const handleUpdatePlace = useCallback((id: string, patch: Partial<Place>) => {
     setPlaces((prev) =>
-      groupPlacesByStatus(
-        prev.map((p) => (p.id === id ? { ...p, ...patch, updated_at: new Date().toISOString() } : p)),
-      ),
+      prev.map((p) => (p.id === id ? { ...p, ...patch, updated_at: new Date().toISOString() } : p)),
     )
   }, [])
 
@@ -144,12 +153,29 @@ export default function App() {
       for (const place of prev) {
         if (byId.has(place.id)) next.push(place)
       }
-      // 드래그 순서가 그룹 경계를 넘더라도 저장 전에 가볼 곳 위 / 다녀온 곳 아래를 다시 보장
-      const grouped = groupPlacesByStatus(next)
-      if (grouped.length === prev.length && grouped.every((p, i) => p.id === prev[i].id)) return prev
-      return grouped
+      // 드래그한 현재 화면 순서를 그대로 저장한다(방금 토글한 카드도 자유롭게 끌 수 있게).
+      // 가볼 곳 위 / 다녀온 곳 아래 정리는 새로고침·탭/필터/보기 전환 시에 한다.
+      if (next.length === prev.length && next.every((p, i) => p.id === prev[i].id)) return prev
+      return next
     })
   }, [])
+
+  // 모아보기 ↔ 포토맵 탭을 오갈 때도 가볼 곳 위 / 다녀온 곳 아래로 한 번 정리
+  const handleNavigate = useCallback(
+    (to: string) => {
+      normalizeOrder()
+      navigate(to)
+    },
+    [navigate, normalizeOrder],
+  )
+
+  // 브라우저 뒤로/앞으로 가기로 탭이 바뀔 때도 정리
+  const prevPathnameRef = useRef(pathname)
+  useEffect(() => {
+    if (prevPathnameRef.current === pathname) return
+    prevPathnameRef.current = pathname
+    normalizeOrder()
+  }, [pathname, normalizeOrder])
 
   const handleSaveKeys = useCallback(
     (next: ApiKeys) => {
@@ -165,7 +191,7 @@ export default function App() {
     <div className="app-shell">
       <TopBar
         pathname={pathname}
-        navigate={navigate}
+        navigate={handleNavigate}
         onAdd={handleAdd}
         count={places.length}
       />
@@ -181,6 +207,7 @@ export default function App() {
             onAdd={handleAdd}
             onDeletePlace={handleDeletePlace}
             onReorderPlaces={handleReorderPlaces}
+            onNormalizeOrder={normalizeOrder}
           />
         )}
       </main>
