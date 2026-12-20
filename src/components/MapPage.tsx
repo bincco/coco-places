@@ -12,6 +12,9 @@ interface MapPageProps {
 
 type PinnedPlace = Place & { lat: number; lng: number }
 
+/** 이 줌 이상으로 확대하면 폴라로이드 사진 핀, 그보다 축소하면 작은 고정핀으로 표시 */
+const POLAROID_MIN_ZOOM = 13
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -23,6 +26,16 @@ function escapeHtml(s: string): string {
 
 function safeDataUrlForAttr(url: string): string {
   return url.replace(/'/g, '%27').replace(/"/g, '%22')
+}
+
+/** 축소(전체 보기)용 작은 고정핀 HTML — 겹침이 적고 가본 곳/가볼 곳 색으로 구분 */
+function buildCompactPinHtml(place: Place, active: boolean): string {
+  const fullTitle = place.title || '장소'
+  const stateClass = place.status === 'wish' ? 'wish' : 'visited'
+  const glyph = place.status === 'wish' ? '♡' : '✓'
+  return `<div class="cp-compact-pin ${stateClass}${active ? ' active' : ''}" title="${escapeHtml(fullTitle)}">
+    <span class="cp-compact-pin-head" aria-hidden="true">${glyph}</span>
+  </div>`
 }
 
 /** 폴라로이드 사진 핀 HTML (커스텀 divIcon 내부) */
@@ -76,6 +89,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
   const [placingId, setPlacingId] = useState<string | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [zoomLevel, setZoomLevel] = useState(8)
 
   // 최신 값 참조 (Leaflet 이벤트 핸들러가 오래된 클로저를 잡지 않도록)
   const placesRef = useRef(places)
@@ -155,6 +169,11 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
       worldCopyJump: true,
     })
     map.setView([35.95, 128.1], 8)
+    setZoomLevel(map.getZoom())
+
+    map.on('zoomend', () => {
+      setZoomLevel(map.getZoom())
+    })
 
     L.control.zoom({ position: 'bottomleft' }).addTo(map)
 
@@ -191,9 +210,10 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
     didFitRef.current = true
     const bounds = L.latLngBounds(withCoords.map((p) => [p.lat, p.lng] as [number, number]))
     map.fitBounds(bounds.pad(0.35), { maxZoom: 12, animate: false })
+    setZoomLevel(map.getZoom())
   }, [places])
 
-  // 3) 폴라로이드 핀 마커 동기화
+  // 3) 줌 레벨에 따라 핀 마커 동기화 — 축소 시 작은 고정핀, 확대 시 폴라로이드 사진 핀
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
@@ -204,15 +224,24 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
     layer.clearLayers()
     markersRef.current.clear()
 
+    const useCompact = zoomLevel < POLAROID_MIN_ZOOM
+
     pinnedPlaces.forEach((p) => {
       const active = p.id === selectedId
       const marker = L.marker([p.lat, p.lng], {
-        icon: L.divIcon({
-          className: 'cp-pin-root',
-          html: buildPolaroidHtml(p, active),
-          iconSize: [96, 122],
-          iconAnchor: [48, 118],
-        }),
+        icon: useCompact
+          ? L.divIcon({
+              className: 'cp-pin-root cp-pin-root--compact',
+              html: buildCompactPinHtml(p, active),
+              iconSize: [30, 38],
+              iconAnchor: [15, 36],
+            })
+          : L.divIcon({
+              className: 'cp-pin-root',
+              html: buildPolaroidHtml(p, active),
+              iconSize: [96, 122],
+              iconAnchor: [48, 118],
+            }),
         riseOnHover: true,
         zIndexOffset: active ? 2000 : 0,
         keyboard: false,
@@ -223,7 +252,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
       marker.addTo(layer)
       markersRef.current.set(p.id, marker)
     })
-  }, [pinnedPlaces, selectedId])
+  }, [pinnedPlaces, selectedId, zoomLevel])
 
   // 4) 안내 문구 자동 숨김
   useEffect(() => {
@@ -319,6 +348,12 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
             </button>
           </div>
           </div>
+
+          {zoomLevel < POLAROID_MIN_ZOOM && pinnedPlaces.length > 0 && !placingTarget && (
+            <div className="map-zoom-hint" role="note">
+              🔍 확대하면 사진 핀으로 바뀌어요
+            </div>
+          )}
 
           {placingTarget && (
             <div className="placing-banner" role="status">
