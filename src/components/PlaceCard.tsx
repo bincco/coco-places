@@ -8,7 +8,8 @@ import { RegionMapButton } from './MapPicker'
 interface PlaceCardProps {
   place: Place
   onToggleVisited: (id: string) => void
-  onEdit: (place: Place) => void
+  /** 카드 본문(사진·제목·요약)을 누르면 상세 보기 모달 열기 — 편집 모드에서는 열리지 않음 */
+  onOpenDetail: (place: Place) => void
   /** 꾹 누르기 편집 모드 */
   editing?: boolean
   /** 이 카드를 드래그로 옮기는 중 */
@@ -32,7 +33,7 @@ function formatVisitedDate(iso: string | null): string {
 export function PlaceCard({
   place,
   onToggleVisited,
-  onEdit,
+  onOpenDetail,
   editing = false,
   dragging = false,
   confirmingDelete = false,
@@ -68,6 +69,13 @@ export function PlaceCard({
       data-place-id={place.id}
       className={cardClass}
       onPointerDown={(e) => onCardPointerDown?.(e, place)}
+      onClick={(e) => {
+        // 편집 모드(꾹 누르기)에서는 상세 창을 열지 않는다
+        if (editing) return
+        // ✓ 체크·📍 지역·링크 등 내부 인터랙티브 요소는 각자 stopPropagation 으로 독립 동작
+        if (e.target instanceof Element && e.target.closest('a, button')) return
+        onOpenDetail(place)
+      }}
       onDragStart={(e) => {
         if (editing) e.preventDefault()
       }}
@@ -173,18 +181,6 @@ export function PlaceCard({
               {linkInfo.label}
             </span>
           )}
-          <button
-            type="button"
-            className="edit-btn"
-            tabIndex={editing ? -1 : undefined}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (editing) return
-              onEdit(place)
-            }}
-          >
-            ✏️ 수정
-          </button>
         </div>
       </div>
     </article>
