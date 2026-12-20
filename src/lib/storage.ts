@@ -37,6 +37,7 @@ function normalizePlace(raw: Partial<Place>): Place | null {
     visited_at: raw.status === 'visited' ? (raw.visited_at ?? new Date().toISOString()) : null,
     memo: String(raw.memo ?? ''),
     url: String(raw.url ?? ''),
+    map_url: String(raw.map_url ?? '').trim(),
     image_url: String(raw.image_url ?? ''),
     lat,
     lng,
