@@ -32,7 +32,7 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
             className="card-img"
             src={imageSrc}
             alt={place.title}
-            loading="lazy"
+            loading="lazy" referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
           />
         ) : (
