@@ -1,5 +1,8 @@
 export type PlaceStatus = 'wish' | 'visited'
 
+/** 모아보기 보기 방식 — 카드(폴라로이드 카드 그리드) · 리스트(고밀도 목록) · 앨범(정사각 갤러리) */
+export type ViewMode = 'card' | 'list' | 'album'
+
 export interface Place {
   id: string
   title: string
