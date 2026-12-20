@@ -327,7 +327,7 @@ export function PlaceModal({
     return '대표 이미지가 비어 있어 첫 번째 사진을 자동으로 넣었어요(다른 사진을 누르면 바뀌어요).'
   }
 
-  /** 카카오 장소 후보를 골랐을 때 링크(카카오맵)·좌표·지역·메모(주소/전화)를 채웁니다. */
+  /** 장소 후보를 골랐을 때 링크(지도)·좌표·지역·메모(주소/전화)를 채웁니다. */
   const applyKakaoPlace = (candidate: KakaoPlace, note = '') => {
     const prev = draftRef.current
     const next: Draft = { ...prev }
@@ -336,7 +336,7 @@ export function PlaceModal({
 
     if (candidate.placeUrl) {
       next.url = candidate.placeUrl
-      filled.push('링크(카카오맵)')
+      filled.push('링크(지도)')
     }
     if (!next.title.trim() && candidate.name) {
       next.title = candidate.name
@@ -408,7 +408,7 @@ export function PlaceModal({
   const handleKakaoSearch = async () => {
     const query = buildKakaoQuery(draftRef.current.title, draftRef.current.region)
     if (!query) {
-      setKakaoMsg({ kind: 'error', text: '먼저 장소명(또는 지역)을 입력해 주세요.' })
+      setKakaoMsg({ kind: 'error', text: '먼저 장소명이나 도로명·지번 주소(또는 지역)를 입력해 주세요.' })
       return
     }
     kakaoAbortRef.current?.abort()
@@ -430,14 +430,14 @@ export function PlaceModal({
         const detail = result.imageError ? ` (사진 검색: ${result.imageError.message})` : ''
         setKakaoMsg({
           kind: 'warn',
-          text: `카카오에서 '${query}' 를 찾지 못했어요. 검색어를 조금 더 정확히 적어 다시 시도해 주세요.${detail}`,
+          text: `'${query}' 에 해당하는 장소·주소를 찾지 못했어요. 장소명이나 도로명·지번 주소(예: 성주순환로1길 8-3)를 조금 더 정확히 적어 다시 시도해 주세요.${detail}`,
         })
         return
       }
 
       const autoNote = autoPickFirstImageIfEmpty(result.images)
       const imageNote = autoNote || (result.images.length > 0 ? '마음에 드는 사진을 누르면 대표 이미지가 바뀌어요.' : '')
-      const imageErrNote = result.imageError ? ` 사진 검색 일부 실패: ${result.imageError.message}` : ''
+      const imageErrNote = result.imageError ? ` 사진 검색 일부가 실패했어요: ${result.imageError.message}` : ''
 
       if (result.places.length === 1) {
         applyKakaoPlace(result.places[0], `${imageNote}${imageErrNote}`.trim())
@@ -455,7 +455,7 @@ export function PlaceModal({
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       const msg = err instanceof Error ? err.message : String(err)
-      setKakaoMsg({ kind: 'error', text: `카카오 검색 실패: ${msg}` })
+      setKakaoMsg({ kind: 'error', text: `검색 실패: ${msg}` })
     } finally {
       if (kakaoAbortRef.current === controller) {
         kakaoAbortRef.current = null
@@ -707,7 +707,8 @@ export function PlaceModal({
 
   const activeProvider = getEffectiveKeys(keys).provider
   const noKey = !hasAnyApiKey(keys)
-  const visibleKakaoImages = kakaoImages.filter((img) => !brokenImages[img.thumbnailUrl]).slice(0, 6)
+  // 카카오·네이버 사진 후보를 합쳐 최대 12장까지 보여 줍니다.
+  const visibleKakaoImages = kakaoImages.filter((img) => !brokenImages[img.thumbnailUrl]).slice(0, 12)
 
   return (
     <div
@@ -825,15 +826,17 @@ export function PlaceModal({
               type="text"
               value={draft.title}
               onChange={(e) => update('title', e.target.value)}
-              placeholder="예: 성밖숲 한옥 로스터리"
+              placeholder="예: 성밖숲 한옥 로스터리 / 성주순환로1길 8-3"
             />
           </div>
 
-          {/* ============ 카카오 맵주소·사진 검색 ============ */}
-          <section className="kakao-box" aria-label="카카오로 맵주소·사진 찾기">
+          {/* ============ 장소·주소·사진 자동 찾기 ============ */}
+          <section className="kakao-box" aria-label="장소·주소·사진 자동 찾기">
             <div className="kakao-box-head">
-              <h3 className="kakao-title">🗺️ 카카오로 맵주소·사진 찾기</h3>
-              <span className="kakao-sub">장소명(과 지역)으로 주소·좌표·전화·대표 사진을 찾아요</span>
+              <h3 className="kakao-title">🔍 장소·주소·사진 자동 찾기</h3>
+              <span className="kakao-sub">
+                장소명이나 도로명·지번 주소(예: 성주순환로1길 8-3)로 주소·좌표·전화·대표 사진을 찾아요
+              </span>
             </div>
 
             <div className="kakao-actions">
@@ -843,7 +846,7 @@ export function PlaceModal({
                 onClick={() => void handleKakaoSearch()}
                 disabled={kakaoBusy}
               >
-                {kakaoBusy ? '찾는 중…' : '🗺️ 카카오로 맵주소·사진 찾기'}
+                {kakaoBusy ? '찾는 중…' : '🔍 장소·주소·사진 자동 찾기'}
               </button>
               {kakaoQueryUsed && <span className="kakao-query-meta">검색어: {kakaoQueryUsed}</span>}
             </div>
@@ -855,7 +858,7 @@ export function PlaceModal({
             )}
 
             {kakaoPlaces.length > 0 && (
-              <ul className="kakao-place-list" aria-label="카카오 장소 후보">
+              <ul className="kakao-place-list" aria-label="장소 후보">
                 {kakaoPlaces.map((p) => (
                   <li key={p.id}>
                     <button
@@ -876,7 +879,7 @@ export function PlaceModal({
             )}
 
             {visibleKakaoImages.length > 0 && (
-              <div className="kakao-image-grid" role="group" aria-label="카카오 이미지 후보">
+              <div className="kakao-image-grid" role="group" aria-label="사진 후보">
                 {visibleKakaoImages.map((img) => {
                   const active = draft.image_url.trim() === img.imageUrl
                   return (
