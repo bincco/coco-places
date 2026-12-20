@@ -8,6 +8,7 @@ import { ApiKeyModal } from './components/ApiKeyModal'
 import { usePathname } from './hooks/usePathname'
 import { loadApiKeys, loadPlaces, newPlaceId, saveApiKeys, savePlaces } from './lib/storage'
 import { hasAnyApiKey } from './lib/vision'
+import { groupPlacesByStatus } from './lib/placeOrder'
 import type { ApiKeys, Place } from './types'
 
 interface ModalState {
@@ -17,7 +18,8 @@ interface ModalState {
 
 export default function App() {
   const { pathname, navigate } = usePathname()
-  const [places, setPlaces] = useState<Place[]>(() => loadPlaces())
+  // 불러온 순서가 예전 데이터라도 항상 가볼 곳 위 / 다녀온 곳 아래로 정렬해 시작
+  const [places, setPlaces] = useState<Place[]>(() => groupPlacesByStatus(loadPlaces()))
   const [keys, setKeys] = useState<ApiKeys>(() => loadApiKeys())
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
   const [apiKeyOpen, setApiKeyOpen] = useState(false)
@@ -52,13 +54,16 @@ export default function App() {
     (id: string) => {
       const now = new Date().toISOString()
       setPlaces((prev) =>
-        prev.map((p) => {
-          if (p.id !== id) return p
-          if (p.status === 'visited') {
-            return { ...p, status: 'wish', visited_at: null, updated_at: now }
-          }
-          return { ...p, status: 'visited', visited_at: now, updated_at: now }
-        }),
+        // 상태가 바뀐 장소가 가볼 곳 그룹(위) 또는 다녀온 곳 그룹(아래)으로 옮겨 가도록 그룹 순서를 다시 맞춘다
+        groupPlacesByStatus(
+          prev.map((p) => {
+            if (p.id !== id) return p
+            if (p.status === 'visited') {
+              return { ...p, status: 'wish', visited_at: null, updated_at: now }
+            }
+            return { ...p, status: 'visited', visited_at: now, updated_at: now }
+          }),
+        ),
       )
       const target = places.find((p) => p.id === id)
       if (target) {
@@ -82,7 +87,9 @@ export default function App() {
 
   const handleUpdatePlace = useCallback((id: string, patch: Partial<Place>) => {
     setPlaces((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...patch, updated_at: new Date().toISOString() } : p)),
+      groupPlacesByStatus(
+        prev.map((p) => (p.id === id ? { ...p, ...patch, updated_at: new Date().toISOString() } : p)),
+      ),
     )
   }, [])
 
@@ -91,7 +98,9 @@ export default function App() {
       const now = new Date().toISOString()
       if (existingId) {
         setPlaces((prev) =>
-          prev.map((p) => (p.id === existingId ? { ...p, ...data, updated_at: now } : p)),
+          groupPlacesByStatus(
+            prev.map((p) => (p.id === existingId ? { ...p, ...data, updated_at: now } : p)),
+          ),
         )
         showToast('장소를 저장했어요')
       } else {
@@ -101,7 +110,7 @@ export default function App() {
           created_at: now,
           updated_at: now,
         }
-        setPlaces((prev) => [place, ...prev])
+        setPlaces((prev) => groupPlacesByStatus([place, ...prev]))
         showToast('새 장소를 담았어요')
       }
       setModal({ open: false, place: null })
@@ -135,8 +144,10 @@ export default function App() {
       for (const place of prev) {
         if (byId.has(place.id)) next.push(place)
       }
-      if (next.length === prev.length && next.every((p, i) => p.id === prev[i].id)) return prev
-      return next
+      // 드래그 순서가 그룹 경계를 넘더라도 저장 전에 가볼 곳 위 / 다녀온 곳 아래를 다시 보장
+      const grouped = groupPlacesByStatus(next)
+      if (grouped.length === prev.length && grouped.every((p, i) => p.id === prev[i].id)) return prev
+      return grouped
     })
   }, [])
 
