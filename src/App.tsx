@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { TopBar } from './components/TopBar'
 import { BoardPage } from './components/BoardPage'
 import { MapPage } from './components/MapPage'
@@ -11,6 +12,16 @@ import { usePathname } from './hooks/usePathname'
 import { loadApiKeys, loadPlaces, newPlaceId, saveApiKeys, savePlaces } from './lib/storage'
 import { hasAnyApiKey } from './lib/vision'
 import { groupPlacesByStatus } from './lib/placeOrder'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
+import {
+  deleteRemotePlaces,
+  diffPlaces,
+  signInWithGoogle,
+  signOut,
+  syncPlacesOnLogin,
+  upsertRemotePlaces,
+} from './lib/placeSync'
+import type { SyncStatus } from './lib/placeSync'
 import type { ApiKeys, Place } from './types'
 
 interface ModalState {
@@ -51,6 +62,22 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null)
   const toastTimer = useRef<number | null>(null)
 
+  // 클라우드 동기화(Supabase + 구글 로그인) 상태 — 환경변수가 없으면 아무것도 하지 않는다
+  const [authUser, setAuthUser] = useState<User | null>(null)
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
+  const placesRef = useRef(places)
+  placesRef.current = places
+  /** 마지막으로 클라우드와 맞춘 목록 — 현재 places 와 비교해 바뀐 것만 upsert/delete 한다 */
+  const lastSyncedRef = useRef<Place[] | null>(null)
+  /** 초기 동기화(병합)를 마친 사용자 id */
+  const syncedUserIdRef = useRef<string | null>(null)
+  /** 초기 동기화가 진행 중인 사용자 id (StrictMode 중복 호출 방지) */
+  const syncInFlightRef = useRef<string | null>(null)
+  /** 대기 중인 동기화 작업 수 — '동기화 중' 표시를 유지할지 판단 */
+  const pendingSyncRef = useRef(0)
+  /** 원격 요청은 순서대로 하나씩 실행한다(빠른 연속 변경이 뒤바뀌지 않게) */
+  const syncQueueRef = useRef<Promise<void>>(Promise.resolve())
+
   // places 변경 시 localStorage 저장
   useEffect(() => {
     savePlaces(places)
@@ -78,6 +105,160 @@ export default function App() {
       toastTimer.current = null
     }, options?.duration ?? 3000)
   }, [])
+
+  /** 원격 CRUD 작업을 큐에 넣어 순서대로 실행한다. 실패해도 앱은 그대로 동작(콘솔 경고 + 토스트) */
+  const enqueueSync = useCallback(
+    (task: () => Promise<void>) => {
+      if (!isSupabaseConfigured) return
+      pendingSyncRef.current += 1
+      setSyncStatus('syncing')
+      syncQueueRef.current = syncQueueRef.current.then(async () => {
+        try {
+          await task()
+          if (pendingSyncRef.current <= 1) setSyncStatus('synced')
+        } catch (err) {
+          console.warn('[코코플레이스] 클라우드 동기화 실패:', err)
+          setSyncStatus('error')
+          showToast('클라우드 동기화에 실패했어요 — 이 기기에는 저장돼요')
+        } finally {
+          pendingSyncRef.current -= 1
+        }
+      })
+    },
+    [showToast],
+  )
+
+  /** 로그인 직후(또는 다시 동기화) 원격 목록을 불러와 로컬과 병합하고 결과를 상태·localStorage 에 반영 */
+  const runLoginSync = useCallback(
+    async (userId: string) => {
+      if (syncInFlightRef.current === userId) return
+      syncInFlightRef.current = userId
+      setSyncStatus('syncing')
+      try {
+        const result = await syncPlacesOnLogin(userId, placesRef.current)
+        setPlaces(result.places)
+        lastSyncedRef.current = result.places
+        syncedUserIdRef.current = userId
+        setSyncStatus('synced')
+        if (result.remoteCount === 0 && result.uploadedCount > 0) {
+          showToast(`클라우드에 장소 ${result.uploadedCount}곳을 처음 저장했어요`)
+        } else if (result.uploadedCount > 0) {
+          showToast(`클라우드와 동기화했어요 — 장소 ${result.uploadedCount}곳을 합쳤어요`)
+        } else if (result.remoteCount > 0) {
+          showToast(`클라우드에서 장소 ${result.remoteCount}곳을 불러왔어요`)
+        } else {
+          showToast('클라우드에 연결됐어요')
+        }
+      } catch (err) {
+        console.warn('[코코플레이스] 클라우드 연결 동기화 실패:', err)
+        setSyncStatus('error')
+        showToast('클라우드 연결에 실패했어요 — 이 기기 저장소로 계속 쓸 수 있어요')
+      } finally {
+        syncInFlightRef.current = null
+      }
+    },
+    [showToast],
+  )
+
+  // Supabase 가 설정돼 있을 때만 세션을 읽고 로그인/로그아웃 변화를 구독한다
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+
+    // 구글 로그인이 취소·실패하면 Supabase 가 URL 해시에 error_description 을 담아 돌려보낸다
+    if (window.location.hash.includes('error_description=')) {
+      const params = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+      const message = params.get('error_description')
+      if (message) showToast(`구글 로그인에 실패했어요: ${message}`, { duration: 4500 })
+      window.history.replaceState({}, '', window.location.pathname + window.location.search)
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return
+      setAuthUser(data.session?.user ?? null)
+    })
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        setAuthUser(null)
+        return
+      }
+      if (session?.user) setAuthUser(session.user)
+    })
+
+    return () => {
+      active = false
+      listener.subscription.unsubscribe()
+    }
+  }, [showToast])
+
+  // 로그인한 사용자가 정해지면(앱 시작 시 기존 세션 포함) 한 번 초기 동기화·병합한다
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authUser) {
+      syncedUserIdRef.current = null
+      lastSyncedRef.current = null
+      return
+    }
+    if (syncedUserIdRef.current === authUser.id) return
+    void runLoginSync(authUser.id)
+  }, [authUser, runLoginSync])
+
+  // 로컬 상태가 바뀌면(추가·수정·삭제·방문 체크·한줄평·순서 변경) 바뀐 것만 원격에 반영한다
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authUser) return
+    if (syncedUserIdRef.current !== authUser.id) return
+    const prev = lastSyncedRef.current
+    if (prev === null) {
+      lastSyncedRef.current = places
+      return
+    }
+    const diff = diffPlaces(prev, places)
+    if (diff.upserts.length === 0 && diff.deletes.length === 0) return
+    const userId = authUser.id
+    const snapshot = places
+    enqueueSync(async () => {
+      await deleteRemotePlaces(userId, diff.deletes)
+      await upsertRemotePlaces(userId, diff.upserts)
+      lastSyncedRef.current = snapshot
+    })
+  }, [places, authUser, enqueueSync])
+
+  const handleLogin = useCallback(async () => {
+    const { error } = await signInWithGoogle()
+    if (error) showToast(`구글 로그인을 시작하지 못했어요: ${error}`)
+  }, [showToast])
+
+  const handleLogout = useCallback(async () => {
+    const { error } = await signOut()
+    if (error) {
+      showToast('로그아웃에 실패했어요')
+      return
+    }
+    syncedUserIdRef.current = null
+    lastSyncedRef.current = null
+    setAuthUser(null)
+    setSyncStatus('idle')
+    showToast('로그아웃했어요 — 이 기기의 장소는 그대로 남아 있어요')
+  }, [showToast])
+
+  const handleSyncNow = useCallback(() => {
+    if (!authUser) return
+    const userId = authUser.id
+    const prev = lastSyncedRef.current
+    const diff = prev !== null ? diffPlaces(prev, placesRef.current) : null
+    // 아직 못 올린 로컬 변경이 있으면 먼저 올린 뒤 다시 불러와 병합한다
+    if (diff && (diff.upserts.length > 0 || diff.deletes.length > 0)) {
+      const snapshot = placesRef.current
+      enqueueSync(async () => {
+        await deleteRemotePlaces(userId, diff.deletes)
+        await upsertRemotePlaces(userId, diff.upserts)
+        lastSyncedRef.current = snapshot
+      })
+    }
+    enqueueSync(async () => {
+      await runLoginSync(userId)
+    })
+  }, [authUser, enqueueSync, runLoginSync])
 
   // 한줄평 팝업이 열려 있는데 장소가 사라졌다면(삭제 등) 팝업을 닫는다
   useEffect(() => {
@@ -280,7 +461,17 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <TopBar pathname={pathname} navigate={handleNavigate} count={places.length} />
+      <TopBar
+        pathname={pathname}
+        navigate={handleNavigate}
+        count={places.length}
+        isSupabaseConfigured={isSupabaseConfigured}
+        user={authUser}
+        syncStatus={syncStatus}
+        onLogin={handleLogin}
+        onLogout={handleLogout}
+        onSyncNow={handleSyncNow}
+      />
 
       <main>
         {pathname === '/map' ? (

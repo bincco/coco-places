@@ -325,6 +325,193 @@ button:disabled {
   }
 }
 
+/* ---------------- Account / Cloud sync (Supabase + Google) ---------------- */
+.account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--shadow-soft);
+  order: 4;
+  flex-shrink: 0;
+  transition:
+    background 150ms ease-out,
+    border-color 150ms ease-out,
+    transform 120ms ease-out;
+}
+
+.account-btn:hover {
+  background: var(--fill);
+}
+
+.account-btn:active {
+  transform: scale(0.97);
+}
+
+.account-google-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  background: var(--key);
+  color: var(--on-key);
+  flex-shrink: 0;
+}
+
+.account-menu-wrap {
+  position: relative;
+  order: 4;
+  flex-shrink: 0;
+}
+
+.account-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  object-fit: cover;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.account-avatar--initial {
+  background: var(--key);
+  color: var(--on-key);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.account-status {
+  font-variant-numeric: tabular-nums;
+}
+
+.account-btn.is-syncing .account-status {
+  color: var(--amber);
+}
+
+.account-btn.is-error .account-status {
+  color: var(--red);
+}
+
+.account-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 950;
+  width: 232px;
+  max-width: calc(100vw - 28px);
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: account-pop-in 140ms ease-out;
+}
+
+.account-popover-head {
+  padding: 6px 8px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-popover-name {
+  font-size: 13px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-popover-email {
+  font-size: 11.5px;
+  color: var(--quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-popover-note {
+  margin: 0;
+  padding: 2px 8px 8px;
+  font-size: 11.5px;
+  color: var(--quiet);
+  border-bottom: 1px solid var(--line);
+}
+
+.account-popover-item {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 9px 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-popover-item:hover {
+  background: var(--fill);
+}
+
+.account-popover-item--danger {
+  color: var(--red);
+}
+
+@keyframes account-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 760px) {
+  .account-btn,
+  .account-menu-wrap {
+    order: 2;
+    margin-left: auto;
+  }
+  .account-btn {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-btn,
+  .account-popover {
+    transition: none;
+    animation: none;
+  }
+}
+
 /* ---------------- Board / Filters ---------------- */
 .filter-panel {
   background: var(--card);
