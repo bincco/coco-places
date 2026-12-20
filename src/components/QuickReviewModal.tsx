@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Place } from '../types'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
+import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 
 interface QuickReviewModalProps {
   /** 한줄평을 남길 장소. null 이면 닫힘 */
@@ -41,6 +42,8 @@ export function QuickReviewModal({ place, onClose, onSave }: QuickReviewModalPro
   useBodyScrollLock(open)
   // 헤더·그랩 핸들에서 아래로 쓸어내리면 닫기 (입력칸 textarea 는 제스처를 방해하지 않는다)
   useSwipeToDismiss(sheetRef, open, onClose)
+  // iOS 키보드가 올라와도 입력칸이 가려지지 않게 보이는 영역에 맞춘다 (+ 포커스 시 입력칸을 가운데로)
+  useVisualViewportFit(open, sheetRef)
 
   // Esc 닫기
   useEffect(() => {

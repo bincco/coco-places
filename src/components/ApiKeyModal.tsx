@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ApiKeys, Provider } from '../types'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
+import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 
 interface ApiKeyModalProps {
   open: boolean
@@ -22,6 +23,8 @@ export function ApiKeyModal({ open, keys, onSave, onClose }: ApiKeyModalProps) {
 
   // 헤더·그랩 핸들(또는 맨 위 본문)에서 아래로 쓸어내리면 닫기
   useSwipeToDismiss(sheetRef, open, onClose)
+  // iOS 키보드가 올라와도 입력칸이 가려지지 않게 보이는 영역에 맞춘다
+  useVisualViewportFit(open, sheetRef)
 
   useEffect(() => {
     if (open) {

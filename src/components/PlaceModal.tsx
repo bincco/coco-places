@@ -8,6 +8,7 @@ import type { KakaoImage, KakaoPlace } from '../lib/kakao'
 import { isMapUrl } from '../lib/mapLinks'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
+import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 import {
   NoApiKeyError,
   cropImageByBox,
@@ -232,6 +233,8 @@ export function PlaceModal({
   useBodyScrollLock(open)
   // 헤더·그랩 핸들(또는 맨 위 본문)에서 아래로 쓸어내리면 닫기
   useSwipeToDismiss(sheetRef, open, onClose)
+  // iOS 키보드가 올라와도 입력칸이 가려지지 않게 보이는 영역에 맞춘다 (+ 포커스 시 입력칸을 가운데로)
+  useVisualViewportFit(open, sheetRef)
 
   // Esc 닫기
   useEffect(() => {

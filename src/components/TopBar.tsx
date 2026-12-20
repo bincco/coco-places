@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import type { SyncStatus } from '../lib/placeSync'
+import type { LegalTab } from './LegalModal'
 
 interface TopBarProps {
   pathname: string
@@ -14,6 +15,12 @@ interface TopBarProps {
   onLogin?: () => void
   onLogout?: () => void
   onSyncNow?: () => void
+  /** 계정 메뉴의 「비밀번호 변경」 → ChangePasswordModal 열기 */
+  onChangePassword?: () => void
+  /** 계정 메뉴의 「회원 탈퇴」 → DeleteAccountModal(확인) 열기 */
+  onDeleteAccount?: () => void
+  /** 계정 메뉴의 「개인정보처리방침」 / 「이용약관」 → LegalModal 열기 */
+  onOpenLegal?: (tab: LegalTab) => void
 }
 
 interface GoogleMeta {
@@ -33,6 +40,9 @@ export function TopBar({
   onLogin,
   onLogout,
   onSyncNow,
+  onChangePassword,
+  onDeleteAccount,
+  onOpenLegal,
 }: TopBarProps) {
   const isMap = pathname === '/map'
   const [menuOpen, setMenuOpen] = useState(false)
@@ -162,7 +172,42 @@ export function TopBar({
                 </button>
                 <button
                   type="button"
-                  className="account-popover-item account-popover-item--danger"
+                  className="account-popover-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onChangePassword?.()
+                  }}
+                >
+                  🔑 비밀번호 변경
+                </button>
+                <div className="account-popover-sep" role="separator" />
+                <button
+                  type="button"
+                  className="account-popover-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenLegal?.('privacy')
+                  }}
+                >
+                  📄 개인정보처리방침
+                </button>
+                <button
+                  type="button"
+                  className="account-popover-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenLegal?.('terms')
+                  }}
+                >
+                  📜 이용약관
+                </button>
+                <div className="account-popover-sep" role="separator" />
+                <button
+                  type="button"
+                  className="account-popover-item"
                   role="menuitem"
                   onClick={() => {
                     setMenuOpen(false)
@@ -170,6 +215,17 @@ export function TopBar({
                   }}
                 >
                   로그아웃
+                </button>
+                <button
+                  type="button"
+                  className="account-popover-item account-popover-item--withdraw"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onDeleteAccount?.()
+                  }}
+                >
+                  ⚠️ 회원 탈퇴
                 </button>
               </div>
             )}

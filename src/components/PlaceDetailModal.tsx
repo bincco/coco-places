@@ -3,6 +3,7 @@ import type { Place } from '../types'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
+import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
 
@@ -49,6 +50,8 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
   useBodyScrollLock(open)
   // 헤더·그랩 핸들(또는 맨 위 본문)에서 아래로 쓸어내리면 닫기
   useSwipeToDismiss(sheetRef, open, onClose)
+  // iOS 키보드가 올라와도 모달이 가려지지 않게 보이는 영역에 맞춘다
+  useVisualViewportFit(open, sheetRef)
 
   // Esc 닫기
   // (지도 선택 팝업이 열려 있으면 팝업이 Esc 를 먼저 처리하므로 상세 창은 닫지 않는다)
