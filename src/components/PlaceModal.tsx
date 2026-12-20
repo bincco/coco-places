@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChangeEvent } from 'react'
+import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { ApiKeys, ExtractedInfo, Place, PlaceStatus } from '../types'
 import { CATEGORY_SUGGESTIONS, REGION_SUGGESTIONS } from '../types'
 import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
@@ -155,13 +155,12 @@ export function PlaceModal({
   const [imagePreviewError, setImagePreviewError] = useState(false)
   const imageInputRef = useRef<HTMLInputElement | null>(null)
 
-  // 수동 JSON
-  const [jsonText, setJsonText] = useState('')
-  const [jsonMsg, setJsonMsg] = useState<Banner | null>(null)
+  // 통합 검색·등록 바 (장소·주소·링크·JSON 입력, 🔍 자동 판별 실행)
+  const [smartText, setSmartText] = useState('')
+  const [barMsg, setBarMsg] = useState<Banner | null>(null)
 
-  // 카카오 장소·이미지 검색
+  // 장소·주소·사진 통합 검색
   const [kakaoBusy, setKakaoBusy] = useState(false)
-  const [kakaoMsg, setKakaoMsg] = useState<Banner | null>(null)
   const [kakaoPlaces, setKakaoPlaces] = useState<KakaoPlace[]>([])
   const [kakaoImages, setKakaoImages] = useState<KakaoImage[]>([])
   const [kakaoSelectedId, setKakaoSelectedId] = useState('')
@@ -191,10 +190,9 @@ export function PlaceModal({
     setCaptureDetails('')
     setImageBusy(false)
     setImagePreviewError(false)
-    setJsonText('')
-    setJsonMsg(null)
+    setSmartText('')
+    setBarMsg(null)
     setKakaoBusy(false)
-    setKakaoMsg(null)
     setKakaoPlaces([])
     setKakaoImages([])
     setKakaoSelectedId('')
@@ -385,7 +383,7 @@ export function PlaceModal({
     const parts = [`「${candidate.name}」 정보를 채웠어요`]
     parts.push(filled.length > 0 ? `채운 항목: ${filled.join(', ')}` : '새로 채운 항목은 없어요')
     if (kept.length > 0) parts.push(`이미 내용이 있어 유지: ${kept.join(', ')}`)
-    setKakaoMsg({ kind: 'ok', text: `${parts.join(' — ')}.${note ? ` ${note}` : ''}` })
+    setBarMsg({ kind: 'ok', text: `${parts.join(' — ')}.${note ? ` ${note}` : ''}` })
   }
 
   const handleKakaoPlaceClick = (candidate: KakaoPlace) => {
@@ -399,23 +397,23 @@ export function PlaceModal({
     draftRef.current = next
     setDraft(next)
     setImagePreviewError(false)
-    setKakaoMsg({
+    setBarMsg({
       kind: 'ok',
       text: `대표 이미지로 적용했어요${image.displaySitename ? ` (출처: ${image.displaySitename})` : ''}. 아래 미리보기에서 확인해 주세요.`,
     })
   }
 
-  const handleKakaoSearch = async () => {
-    const query = buildKakaoQuery(draftRef.current.title, draftRef.current.region)
+  const handleKakaoSearch = async (queryOverride?: string) => {
+    const query = (queryOverride ?? '').trim() || buildKakaoQuery(draftRef.current.title, draftRef.current.region)
     if (!query) {
-      setKakaoMsg({ kind: 'error', text: '먼저 장소명이나 도로명·지번 주소(또는 지역)를 입력해 주세요.' })
+      setBarMsg({ kind: 'error', text: '먼저 장소명이나 도로명·지번 주소(또는 지역)를 입력해 주세요.' })
       return
     }
     kakaoAbortRef.current?.abort()
     const controller = new AbortController()
     kakaoAbortRef.current = controller
     setKakaoBusy(true)
-    setKakaoMsg(null)
+    setBarMsg(null)
     setKakaoPlaces([])
     setKakaoImages([])
     setKakaoSelectedId('')
@@ -428,7 +426,7 @@ export function PlaceModal({
 
       if (result.places.length === 0 && result.images.length === 0) {
         const detail = result.imageError ? ` (사진 검색: ${result.imageError.message})` : ''
-        setKakaoMsg({
+        setBarMsg({
           kind: 'warn',
           text: `'${query}' 에 해당하는 장소·주소를 찾지 못했어요. 장소명이나 도로명·지번 주소(예: 성주순환로1길 8-3)를 조금 더 정확히 적어 다시 시도해 주세요.${detail}`,
         })
@@ -448,14 +446,14 @@ export function PlaceModal({
         result.places.length > 0
           ? `장소 후보 ${result.places.length}곳을 찾았어요. 맞는 곳을 누르면 링크·좌표·지역·메모가 채워져요.`
           : '장소 후보는 없고 사진 후보만 찾았어요.'
-      setKakaoMsg({
+      setBarMsg({
         kind: result.places.length > 0 ? 'info' : 'warn',
         text: [head, imageNote, imageErrNote].filter(Boolean).join(' '),
       })
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       const msg = err instanceof Error ? err.message : String(err)
-      setKakaoMsg({ kind: 'error', text: `검색 실패: ${msg}` })
+      setBarMsg({ kind: 'error', text: `검색 실패: ${msg}` })
     } finally {
       if (kakaoAbortRef.current === controller) {
         kakaoAbortRef.current = null
@@ -510,7 +508,7 @@ export function PlaceModal({
 
   const handleExtract = async () => {
     if (!captureDataUrl) {
-      setCaptureMsg({ kind: 'error', text: '먼저 캡처 이미지를 선택하거나 모달에서 Ctrl+V 로 붙여넣어 주세요.' })
+      setCaptureMsg({ kind: 'error', text: '먼저 📷 버튼으로 캡처 이미지를 선택하거나, 이 창에서 Ctrl+V 로 붙여넣어 주세요.' })
       return
     }
     if (!hasAnyApiKey(keys)) {
@@ -550,7 +548,7 @@ export function PlaceModal({
       if (filled.length === 0 && kept.length === 0) {
         setCaptureMsg({
           kind: 'warn',
-          text: `${providerLabel}${envNote} 가 이미지에서 장소 정보를 찾지 못했어요. 다른 캡처로 다시 시도하거나 아래 [캡처 JSON 채우기]를 이용해 주세요.`,
+          text: `${providerLabel}${envNote} 가 이미지에서 장소 정보를 찾지 못했어요. 다른 캡처로 다시 시도하거나, 위 입력창에 추출 JSON 을 붙여넣고 🔍 를 눌러 주세요.`,
         })
       } else {
         const parts: string[] = []
@@ -571,19 +569,29 @@ export function PlaceModal({
     }
   }
 
-  const handleCheckLink = async () => {
-    const url = draftRef.current.url.trim()
+  const handleCheckLink = async (via: 'field' | 'bar' = 'field', urlOverride?: string) => {
+    const setMsg = via === 'bar' ? setBarMsg : setLinkMsg
+    const url = (urlOverride ?? draftRef.current.url).trim()
     if (!url) {
-      setLinkMsg({ kind: 'error', text: '먼저 링크(URL)를 입력해 주세요.' })
+      setMsg({ kind: 'error', text: '먼저 링크(URL)를 입력해 주세요.' })
       return
     }
     setLinkBusy(true)
-    setLinkMsg(null)
+    setMsg(null)
+    // 통합 바에서 입력한 링크는 원본 링크 칸에도 먼저 반영합니다.
+    let linkFilled = false
+    if (via === 'bar' && draftRef.current.url.trim() !== url) {
+      const withUrl: Draft = { ...draftRef.current, url }
+      draftRef.current = withUrl
+      setDraft(withUrl)
+      linkFilled = true
+    }
     try {
       const meta = await fetchLinkMeta(url)
       const prev = draftRef.current
       const next: Draft = { ...prev }
       const filled: string[] = []
+      if (linkFilled) filled.push('링크')
       if (meta.title && !next.title.trim()) {
         next.title = meta.title
         filled.push('장소명')
@@ -598,7 +606,7 @@ export function PlaceModal({
       }
       draftRef.current = next
       setDraft(next)
-      setLinkMsg({
+      setMsg({
         kind: 'ok',
         text:
           filled.length > 0
@@ -607,15 +615,15 @@ export function PlaceModal({
       })
     } catch (err) {
       if (err instanceof MissingOgEndpointError) {
-        setLinkMsg({
+        setMsg({
           kind: 'warn',
-          text: 'OG 자동 추출 서버(VITE_OG_FUNCTION_URL)가 설정되지 않아 링크에서 정보를 가져올 수 없어요. 장소명·요약·대표 이미지를 직접 입력하거나, 아래 [캡처 이미지 자동 추출]에 스크린샷을 올려 「캡처에서 자동 추출」을 눌러 주세요.',
+          text: `${linkFilled ? '입력한 링크를 원본 링크 칸에 넣었어요. ' : ''}OG 자동 추출 서버(VITE_OG_FUNCTION_URL)가 설정되지 않아 링크에서 정보를 가져올 수 없어요. 장소명·요약·대표 이미지를 직접 입력하거나, 위 입력창의 📷 버튼(또는 붙여넣기)으로 스크린샷을 올려 ✨ AI 추출을 눌러 주세요.`,
         })
       } else {
         const msg = err instanceof Error ? err.message : String(err)
-        setLinkMsg({
+        setMsg({
           kind: 'warn',
-          text: `링크 정보를 가져오지 못했어요 (${msg}). 직접 입력하거나, 아래 [캡처 이미지 자동 추출]을 이용해 주세요.`,
+          text: `${linkFilled ? '입력한 링크를 원본 링크 칸에 넣었어요. ' : ''}링크 정보를 가져오지 못했어요 (${msg}). 직접 입력하거나, 위 입력창의 📷 버튼으로 캡처 이미지를 올려 ✨ AI 추출을 이용해 주세요.`,
         })
       }
     } finally {
@@ -623,23 +631,55 @@ export function PlaceModal({
     }
   }
 
-  const handleJsonFill = () => {
-    const text = jsonText.trim()
+  const handleJsonFill = (textInput?: string) => {
+    const text = (textInput ?? '').trim()
     if (!text) {
-      setJsonMsg({ kind: 'error', text: '아래 칸에 추출 JSON 을 붙여넣어 주세요.' })
+      setBarMsg({ kind: 'error', text: '위 입력창에 추출 JSON 을 붙여넣어 주세요.' })
       return
     }
     try {
       const info = parseExtractedJson(text)
       const { filled, kept } = applyExtracted(info)
-      setJsonMsg({
+      setBarMsg({
         kind: 'ok',
         text: `JSON 에서 빈 칸에 채운 항목: ${filled.join(', ') || '없음'}${
           kept.length > 0 ? ` / 이미 내용이 있어 유지: ${kept.join(', ')}` : ''
         }`,
       })
     } catch (err) {
-      setJsonMsg({ kind: 'error', text: `JSON 을 해석하지 못했어요: ${err instanceof Error ? err.message : String(err)}` })
+      setBarMsg({ kind: 'error', text: `JSON 을 해석하지 못했어요: ${err instanceof Error ? err.message : String(err)}` })
+    }
+  }
+
+  /** 통합 바 입력 내용을 판별해 실행합니다: JSON → 빈 칸 채우기, URL → 링크 정보, 그 외 → 장소·주소·사진 검색 */
+  const runSmartAction = async () => {
+    if (kakaoBusy || linkBusy) return
+    const raw = smartText.trim()
+    if (!raw) {
+      const fallbackQuery = buildKakaoQuery(draftRef.current.title, draftRef.current.region)
+      if (fallbackQuery) {
+        await handleKakaoSearch(fallbackQuery)
+        return
+      }
+      setBarMsg({ kind: 'error', text: '장소명·주소·링크·JSON 을 입력하거나, 아래 장소명·지역을 채워 주세요.' })
+      return
+    }
+    const unfenced = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim()
+    if ((raw.startsWith('{') && raw.endsWith('}')) || (unfenced.startsWith('{') && unfenced.endsWith('}'))) {
+      handleJsonFill(unfenced)
+      return
+    }
+    if (/^https?:\/\//i.test(raw)) {
+      await handleCheckLink('bar', raw)
+      return
+    }
+    await handleKakaoSearch(raw)
+  }
+
+  const handleSmartKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      void runSmartAction()
     }
   }
 
@@ -707,6 +747,7 @@ export function PlaceModal({
 
   const activeProvider = getEffectiveKeys(keys).provider
   const noKey = !hasAnyApiKey(keys)
+  const smartBusy = kakaoBusy || linkBusy
   // 카카오·네이버 사진 후보를 합쳐 최대 12장까지 보여 줍니다.
   const visibleKakaoImages = kakaoImages.filter((img) => !brokenImages[img.thumbnailUrl]).slice(0, 12)
 
@@ -729,54 +770,80 @@ export function PlaceModal({
         </div>
 
         <div className="modal-body">
-          {/* ============ 캡처 자동 추출 (핵심) ============ */}
-          <section className="capture-box" aria-label="캡처 이미지 자동 추출">
-            <div className="capture-box-head">
-              <h3 className="capture-title">📸 캡처에서 자동 추출</h3>
-              <span className="capture-sub">지도·블로그·예약 화면 스크린샷을 올리면 빈 칸을 채워요</span>
-            </div>
-
-            <div className="capture-row">
-              <label className="capture-drop">
-                {captureDataUrl ? (
-                  <img className="capture-thumb" src={captureDataUrl} alt="업로드한 캡처 미리보기" />
-                ) : (
-                  <span className="capture-drop-empty">
-                    <span className="capture-drop-icon" aria-hidden="true">
-                      🖼️
-                    </span>
-                    <span>캡처 이미지 선택</span>
-                    <span className="capture-drop-hint">또는 이 창에서 Ctrl+V 붙여넣기</span>
-                  </span>
+          {/* ============ 통합 검색·등록 바 (장소·주소·링크·JSON·캡처) ============ */}
+          <section className="smart-box" aria-label="통합 검색·등록 바">
+            <div className="smart-bar-row">
+              <div className="smart-input-wrap">
+                <input
+                  id="place-smart-input"
+                  className="smart-input"
+                  type="text"
+                  value={smartText}
+                  onChange={(e) => setSmartText(e.target.value)}
+                  onKeyDown={handleSmartKeyDown}
+                  placeholder="장소·주소·링크·캡처·JSON"
+                  aria-label="장소 검색·등록 입력"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                {smartText && (
+                  <button
+                    type="button"
+                    className="smart-clear-btn"
+                    onClick={() => setSmartText('')}
+                    aria-label="입력 지우기"
+                  >
+                    ✕
+                  </button>
                 )}
-                <input ref={captureInputRef} type="file" accept="image/*" onChange={handleCaptureInput} hidden />
-              </label>
+              </div>
+              <button
+                type="button"
+                className="smart-icon-btn smart-camera-btn"
+                onClick={() => captureInputRef.current?.click()}
+                aria-label="사진·캡처 선택"
+                title="사진·캡처 선택"
+              >
+                <span aria-hidden="true">📷</span>
+              </button>
+              <button
+                type="button"
+                className="smart-icon-btn smart-search-btn"
+                onClick={() => void runSmartAction()}
+                disabled={smartBusy}
+                aria-label={smartBusy ? '찾는 중' : '찾기'}
+                title="찾기 (Enter)"
+              >
+                <span aria-hidden="true">{smartBusy ? '…' : '🔍'}</span>
+              </button>
+              <input ref={captureInputRef} type="file" accept="image/*" onChange={handleCaptureInput} hidden />
+            </div>
+            <p className="smart-hint">
+              장소·주소·링크·JSON → 🔍 · 캡처는 📷 또는 Ctrl+V 붙여넣기
+            </p>
 
-              <div className="capture-actions">
+            {captureDataUrl && (
+              <div className="smart-capture-row">
+                <img className="smart-capture-thumb" src={captureDataUrl} alt="업로드한 캡처 미리보기" />
+                <div className="smart-capture-meta">
+                  <span className="smart-capture-name">{captureName}</span>
+                  <span className="smart-capture-provider">
+                    {activeProvider === 'gemini' ? 'Gemini 3.5 Flash-Lite' : 'GPT-4o mini'}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => captureInputRef.current?.click()}
-                >
-                  {captureDataUrl ? '다른 이미지' : '이미지 고르기'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-key btn-sm capture-run-btn"
+                  className="btn btn-key btn-sm smart-extract-btn"
                   onClick={() => void handleExtract()}
                   disabled={captureBusy}
                 >
-                  {captureBusy ? '추출 중…' : '✨ 캡처에서 자동 추출'}
+                  {captureBusy ? '추출 중…' : '✨ AI 추출'}
                 </button>
-                {captureDataUrl && (
-                  <span className="capture-file-meta">
-                    {captureName} · {activeProvider === 'gemini' ? 'Gemini 2.5 Flash' : 'GPT-4o mini'}
-                  </span>
-                )}
               </div>
-            </div>
+            )}
 
-            {noKey && (
+            {noKey && captureDataUrl && (
               <div className="info-banner warn">
                 <span>API 키가 아직 없어요. Gemini 무료 키만 넣으면 바로 쓸 수 있어요.</span>
                 <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenApiKeys}>
@@ -791,71 +858,14 @@ export function PlaceModal({
               </div>
             )}
             {captureDetails && <pre className="capture-details">{captureDetails}</pre>}
-          </section>
 
-          {/* ============ 링크 ============ */}
-          <div className="field">
-            <label className="field-label" htmlFor="place-url">
-              링크(URL)
-            </label>
-            <div className="input-with-btn">
-              <input
-                id="place-url"
-                type="url"
-                value={draft.url}
-                onChange={(e) => update('url', e.target.value)}
-                placeholder="https://map.naver.com/... 또는 예약 페이지 주소"
-              />
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleCheckLink()} disabled={linkBusy}>
-                {linkBusy ? '확인 중…' : '링크 확인'}
-              </button>
-            </div>
-            {linkMsg && (
-              <div className={`info-banner ${linkMsg.kind}`} role="status">
-                {linkMsg.text}
+            {barMsg && (
+              <div className={`info-banner ${barMsg.kind}`} role="status">
+                {barMsg.text}
               </div>
             )}
-          </div>
 
-          <div className="field">
-            <label className="field-label" htmlFor="place-title">
-              장소명 <span className="required">*</span>
-            </label>
-            <input
-              id="place-title"
-              type="text"
-              value={draft.title}
-              onChange={(e) => update('title', e.target.value)}
-              placeholder="예: 성밖숲 한옥 로스터리 / 성주순환로1길 8-3"
-            />
-          </div>
-
-          {/* ============ 장소·주소·사진 자동 찾기 ============ */}
-          <section className="kakao-box" aria-label="장소·주소·사진 자동 찾기">
-            <div className="kakao-box-head">
-              <h3 className="kakao-title">🔍 장소·주소·사진 자동 찾기</h3>
-              <span className="kakao-sub">
-                장소명이나 도로명·지번 주소(예: 성주순환로1길 8-3)로 주소·좌표·전화·대표 사진을 찾아요
-              </span>
-            </div>
-
-            <div className="kakao-actions">
-              <button
-                type="button"
-                className="btn btn-key btn-sm kakao-run-btn"
-                onClick={() => void handleKakaoSearch()}
-                disabled={kakaoBusy}
-              >
-                {kakaoBusy ? '찾는 중…' : '🔍 장소·주소·사진 자동 찾기'}
-              </button>
-              {kakaoQueryUsed && <span className="kakao-query-meta">검색어: {kakaoQueryUsed}</span>}
-            </div>
-
-            {kakaoMsg && (
-              <div className={`info-banner ${kakaoMsg.kind}`} role="status">
-                {kakaoMsg.text}
-              </div>
-            )}
+            {kakaoQueryUsed && <span className="kakao-query-meta">검색어: {kakaoQueryUsed}</span>}
 
             {kakaoPlaces.length > 0 && (
               <ul className="kakao-place-list" aria-label="장소 후보">
@@ -905,6 +915,43 @@ export function PlaceModal({
               </div>
             )}
           </section>
+
+          {/* ============ 링크 ============ */}
+          <div className="field">
+            <label className="field-label" htmlFor="place-url">
+              링크(URL)
+            </label>
+            <div className="input-with-btn">
+              <input
+                id="place-url"
+                type="url"
+                value={draft.url}
+                onChange={(e) => update('url', e.target.value)}
+                placeholder="https://map.naver.com/... 또는 예약 페이지 주소"
+              />
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleCheckLink()} disabled={linkBusy}>
+                {linkBusy ? '확인 중…' : '링크 확인'}
+              </button>
+            </div>
+            {linkMsg && (
+              <div className={`info-banner ${linkMsg.kind}`} role="status">
+                {linkMsg.text}
+              </div>
+            )}
+          </div>
+
+          <div className="field">
+            <label className="field-label" htmlFor="place-title">
+              장소명 <span className="required">*</span>
+            </label>
+            <input
+              id="place-title"
+              type="text"
+              value={draft.title}
+              onChange={(e) => update('title', e.target.value)}
+              placeholder="예: 성밖숲 한옥 로스터리 / 성주순환로1길 8-3"
+            />
+          </div>
 
           <div className="field">
             <label className="field-label" htmlFor="place-summary">
@@ -1114,32 +1161,6 @@ export function PlaceModal({
             💡 위도·경도를 비워 두면 <strong>미배치 장소</strong>로 남고, 폴라로이드 지도 탭의 「미배치 장소」 서랍에서 지도를 클릭해
             위치를 찍을 수 있어요.
           </p>
-
-          {/* ============ 수동 JSON fallback ============ */}
-          <details className="json-fallback">
-            <summary>🧩 캡처 JSON 채우기 (수동 대체 입력)</summary>
-            <p className="field-hint">
-              다른 AI(ChatGPT·Gemini 등)가 캡처에서 뽑아 준 JSON 을 붙여넣고 버튼을 누르면 빈 칸에 채워져요.
-            </p>
-            <textarea
-              rows={4}
-              value={jsonText}
-              onChange={(e) => setJsonText(e.target.value)}
-              spellCheck={false}
-              placeholder={'{\n  "title": "장소명",\n  "phone": "054-000-0000",\n  "address": "경북 성주군 ...",\n  "region": "성주",\n  "category": "카페",\n  "summary": "한두 문장 소개"\n}'}
-              aria-label="캡처 JSON 입력"
-            />
-            <div className="json-actions">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={handleJsonFill}>
-                캡처 JSON 채우기
-              </button>
-            </div>
-            {jsonMsg && (
-              <div className={`info-banner ${jsonMsg.kind}`} role="status">
-                {jsonMsg.text}
-              </div>
-            )}
-          </details>
 
           {formError && (
             <div className="info-banner error" role="alert">
