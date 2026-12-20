@@ -42,7 +42,7 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToast(''), 3000)
   }, [])
 
-  // 알 수 없는 경로는 수집 보드로 정리
+  // 알 수 없는 경로는 모아보기로 정리
   useEffect(() => {
     if (pathname !== '/' && pathname !== '/map') {
       navigate('/')
@@ -65,8 +65,8 @@ export default function App() {
       if (target) {
         showToast(
           target.status === 'visited'
-            ? `「${target.title}」 가본 곳 해제`
-            : `✓ 「${target.title}」 가본 곳으로 표시 (방문일 기록)`,
+            ? `「${target.title}」 다녀온 곳 해제`
+            : `✓ 「${target.title}」 다녀온 곳으로 표시 (방문일 기록)`,
         )
       }
     },
@@ -103,7 +103,7 @@ export default function App() {
           updated_at: now,
         }
         setPlaces((prev) => [place, ...prev])
-        showToast('새 장소를 추가했어요')
+        showToast('새 장소를 담았어요')
       }
       setModal({ open: false, place: null })
     },
@@ -121,7 +121,7 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     setPlaces(cloneStarterPlaces())
-    showToast('샘플 장소 6곳으로 되돌렸어요')
+    showToast('샘플 장소 6곳으로 복원했어요')
   }, [showToast])
 
   const handleSaveKeys = useCallback(
@@ -129,7 +129,7 @@ export default function App() {
       setKeys(next)
       saveApiKeys(next)
       setApiKeyOpen(false)
-      showToast(hasAnyApiKey(next) ? 'API 키를 저장했어요' : 'API 키를 비웠어요')
+      showToast(hasAnyApiKey(next) ? 'AI 설정을 저장했어요' : 'AI 설정을 비웠어요')
     },
     [showToast],
   )
