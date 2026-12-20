@@ -1,11 +1,10 @@
 interface TopBarProps {
   pathname: string
   navigate: (to: string) => void
-  onAdd: () => void
   count: number
 }
 
-export function TopBar({ pathname, navigate, onAdd, count }: TopBarProps) {
+export function TopBar({ pathname, navigate, count }: TopBarProps) {
   const isMap = pathname === '/map'
 
   return (
@@ -43,12 +42,6 @@ export function TopBar({ pathname, navigate, onAdd, count }: TopBarProps) {
             포토맵
           </button>
         </nav>
-
-        <div className="topbar-actions">
-          <button type="button" className="btn btn-key btn-sm" onClick={onAdd}>
-            + 장소 담기
-          </button>
-        </div>
       </div>
     </header>
   )

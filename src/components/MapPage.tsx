@@ -10,6 +10,8 @@ interface MapPageProps {
   places: Place[]
   onUpdatePlace: (id: string, patch: Partial<Place>) => void
   onEdit: (place: Place) => void
+  /** 핀 미리보기 카드가 열림/닫힘을 App 에 알려 — 카드와 겹치지 않게 플로팅 + 버튼을 숨긴다 */
+  onPreviewOpenChange?: (open: boolean) => void
 }
 
 type PinnedPlace = Place & { lat: number; lng: number }
@@ -78,7 +80,7 @@ function PreviewCover({ place }: { place: Place }) {
   return <img className="map-detail-cover" src={src} alt={place.title} referrerPolicy="no-referrer" onError={() => setErr(true)} />
 }
 
-export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
+export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange }: MapPageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markersLayerRef = useRef<L.LayerGroup | null>(null)
@@ -123,6 +125,15 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
     () => (selectedId ? places.find((p) => p.id === selectedId) ?? null : null),
     [places, selectedId],
   )
+  const previewOpen = selectedPlace !== null
+
+  // 미리보기 카드는 지도 하단(모바일은 전체 폭)에 떠서 우측 하단 플로팅 + 버튼과 겹칠 수 있다 → 열려 있는 동안 숨김
+  useEffect(() => {
+    onPreviewOpenChange?.(previewOpen)
+    return () => {
+      if (previewOpen) onPreviewOpenChange?.(false)
+    }
+  }, [previewOpen, onPreviewOpenChange])
   const selectedLinkUrl = selectedPlace ? getPlaceLinkUrl(selectedPlace) : ''
   const selectedLinkInfo = getLinkButtonInfo(selectedLinkUrl)
 

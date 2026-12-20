@@ -16,6 +16,8 @@ interface BoardPageProps {
   onReorderPlaces?: (orderedIds: string[]) => void
   /** 보기·필터·상태 탭을 바꿀 때 가볼 곳 위 / 다녀온 곳 아래로 순서를 한 번 정리해 달라는 요청 */
   onNormalizeOrder?: () => void
+  /** 꾹 누르기 편집 모드 진입/종료를 App 에 알려 플로팅 + 버튼을 숨기거나 되돌린다 */
+  onEditingChange?: (editing: boolean) => void
 }
 
 type StatusFilter = 'all' | PlaceStatus
@@ -113,7 +115,7 @@ function shouldClampDragX(grid: HTMLElement | null): boolean {
   return grid ? getGridColumnCount(grid) <= 1 : false
 }
 
-export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDeletePlace, onReorderPlaces, onNormalizeOrder }: BoardPageProps) {
+export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDeletePlace, onReorderPlaces, onNormalizeOrder, onEditingChange }: BoardPageProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -124,6 +126,14 @@ export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDele
   const [editMode, setEditMode] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<Place | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
+
+  // 편집 모드 상태를 App 에 알린다 — 편집 중에는 우측 하단 플로팅 + 버튼을 숨기고, 편집 종료·화면 이탈 시 되돌린다
+  useEffect(() => {
+    onEditingChange?.(editMode)
+    return () => {
+      if (editMode) onEditingChange?.(false)
+    }
+  }, [editMode, onEditingChange])
 
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map())
   const longPressRef = useRef<LongPressState | null>(null)
