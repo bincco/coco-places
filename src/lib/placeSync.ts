@@ -123,6 +123,14 @@ export function describeAuthError(message: string): string {
     return '비밀번호가 너무 단순해요. 다른 비밀번호로 만들어 주세요.'
   if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('security purposes'))
     return '요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.'
+  if (lower.includes('should be different from the old password'))
+    return '지금 쓰는 비밀번호와 다른 새 비밀번호를 입력해 주세요.'
+  if (lower.includes('auth session missing') || lower.includes('session not found'))
+    return '로그인이 필요해요. 다시 로그인한 뒤 시도해 주세요.'
+  if (lower.includes('jwt expired') || lower.includes('invalid jwt') || lower.includes('token is expired'))
+    return '로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요.'
+  if (lower.includes('unable to validate email address'))
+    return '이메일 주소를 정확히 입력해 주세요.'
   if (lower.includes('provider is not enabled') || lower.includes('unsupported provider'))
     return '이 로그인 방법이 아직 설정되지 않았어요. 다른 방법으로 로그인해 주세요.'
   if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed'))
@@ -159,6 +167,64 @@ export async function signOut(): Promise<{ error: string | null }> {
   if (!supabase) return { error: null }
   const { error } = await supabase.auth.signOut()
   return { error: error ? error.message : null }
+}
+
+/** 로그인한 계정의 비밀번호 변경 — supabase.auth.updateUser({ password }) */
+export async function updatePassword(password: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+  const { error } = await supabase.auth.updateUser({ password })
+  return { error: error ? describeAuthError(error.message) : null }
+}
+
+/**
+ * 비밀번호 찾기 — 가입한 이메일로 재설정 링크를 보낸다.
+ * 메일의 링크를 누르면 redirectTo(앱 첫 화면 '/') 로 돌아오며,
+ * App 의 onAuthStateChange 가 PASSWORD_RECOVERY 이벤트를 받아 새 비밀번호 설정 모달을 연다.
+ */
+export async function requestPasswordReset(email: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin + '/',
+    })
+    return { error: error ? describeAuthError(error.message) : null }
+  } catch (err) {
+    console.warn('[코코플레이스] 비밀번호 재설정 메일 요청 실패:', err)
+    return { error: '인터넷 연결을 확인하고 다시 시도해 주세요.' }
+  }
+}
+
+/**
+ * 회원 탈퇴 — 서버 함수(/api/delete-account)가 access token 으로 본인을 확인한 뒤
+ * public.places 의 내 장소와 계정을 모두 삭제한다. (service_role 키는 서버에만 있다)
+ */
+export async function deleteAccountWithServer(accessToken: string): Promise<{ error: string | null }> {
+  try {
+    const res = await fetch('/api/delete-account', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+    let payload: { error?: string; message?: string } | null = null
+    try {
+      payload = (await res.json()) as { error?: string; message?: string }
+    } catch {
+      payload = null
+    }
+    if (res.ok) return { error: null }
+    if (res.status === 401) {
+      return { error: '로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요.' }
+    }
+    if (payload && typeof payload.message === 'string' && payload.message.trim()) {
+      return { error: payload.message.trim() }
+    }
+    if (res.status === 404) {
+      return { error: '회원 탈퇴 기능을 찾을 수 없어요. 잠시 후 다시 시도해 주세요.' }
+    }
+    return { error: '회원 탈퇴에 실패했어요. 잠시 후 다시 시도해 주세요.' }
+  } catch (err) {
+    console.warn('[코코플레이스] 회원 탈퇴 요청 실패:', err)
+    return { error: '인터넷 연결을 확인하고 다시 시도해 주세요.' }
+  }
 }
 
 /** 원격 public.places 에서 이 사용자의 장소를 sort_order 오름차순으로 가져온다 */
