@@ -111,6 +111,27 @@ export async function signInWithGoogle(): Promise<{ error: string | null }> {
   return { error: error ? error.message : null }
 }
 
+/** 이메일 6자리 코드(OTP) 발송 — 앱 안에서 바로 로그인할 수 있게 메일로 숫자 코드를 보낸다 */
+export async function sendEmailOtp(email: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+  const { error } = await supabase.auth.signInWithOtp({
+    email: email.trim(),
+    options: { shouldCreateUser: true },
+  })
+  return { error: error ? error.message : null }
+}
+
+/** 이메일로 받은 6자리 코드 확인 로그인 — 성공 시 onAuthStateChange 가 세션·동기화를 이어서 처리한다 */
+export async function verifyEmailOtp(email: string, token: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+  const { error } = await supabase.auth.verifyOtp({
+    email: email.trim(),
+    token: token.trim(),
+    type: 'email',
+  })
+  return { error: error ? error.message : null }
+}
+
 /** 로그아웃 — 이 기기의 localStorage 장소는 그대로 남는다 */
 export async function signOut(): Promise<{ error: string | null }> {
   if (!supabase) return { error: null }
