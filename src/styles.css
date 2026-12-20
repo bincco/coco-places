@@ -3176,3 +3176,95 @@ body.cp-dragging * {
       0 0 0 1.5px rgb(27 29 34 / 0.92);
   }
 }
+
+/* ---------------- 리스트 · 앨범 보기의 다녀온 곳 원탭 토글 ---------------- */
+
+/* ☰ 리스트 행: 카테고리·링크 옆 컴팩트 상태 칩 — 누르면 바로 가볼 곳 ⇄ 다녀온 곳 */
+.list-visit-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: var(--amber);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    transform 120ms ease-out,
+    background 150ms ease-out,
+    color 150ms ease-out;
+}
+
+.list-visit-toggle:active {
+  transform: scale(0.95);
+}
+
+.list-visit-toggle.is-visited {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.board-page.is-editing .place-card .list-visit-toggle {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+/* ▦ 앨범 타일: 오른쪽 위 모서리 원형 체크 버튼 (다녀온 곳 = 초록 채움, 가볼 곳 = 반투명 어두운 원 + 빈 체크) */
+.album-visit-toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgb(255 255 255 / 0.9);
+  background: rgb(17 18 20 / 0.55);
+  color: rgb(255 255 255 / 0.52);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition:
+    transform 120ms ease-out,
+    background 150ms ease-out,
+    color 150ms ease-out;
+}
+
+.album-visit-toggle:active {
+  transform: scale(0.9);
+}
+
+.album-visit-toggle.is-visited {
+  background: var(--green);
+  color: #ffffff;
+}
+
+@media (min-width: 640px) {
+  .album-visit-toggle {
+    top: 8px;
+    right: 8px;
+    width: 30px;
+    height: 30px;
+    font-size: 15px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .album-visit-toggle {
+    border-color: rgb(255 255 255 / 0.82);
+    background: rgb(10 11 13 / 0.62);
+  }
+}
