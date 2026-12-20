@@ -23,7 +23,7 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
     - 장소 후보를 짧게 보여 주고, 클릭하면 **지도 링크(`url`)**, **좌표(`lat`/`lng`)**, **지역(비어 있으면 주소에서 추론)**, **메모(주소·전화, 비어 있거나 없는 항목만)**를 채웁니다. (후보가 1곳이면 바로 채워요)
     - 주소 형식의 검색어이거나 키워드 결과가 없으면 주소 검색 결과(좌표·도로명/지번 주소)도 함께 보여 줍니다. 주소 검색 결과에는 지도 링크가 없어 `https://map.kakao.com/link/map/…` 링크를 자동으로 만듭니다.
     - 이미지 검색 썸네일을 가로로 보여 주고, 클릭하면 대표 이미지(`image_url`)로 바로 적용됩니다. (대표 이미지가 비어 있으면 첫 번째 사진을 자동 선택)
-    - 외부 API 호출은 Vercel 서버리스 함수 `/api/kakao-place`가 대신하므로 브라우저에 API 키가 노출되지 않습니다. `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`가 설정돼 있으면 네이버 지역·이미지 검색 결과도 함께 합쳐 보여 줍니다(없어도 카카오만으로 동작).
+    - 외부 API 호출은 Vercel 서버리스 함수 `/api/kakao-place`가 대신하므로 브라우저에 API 키가 노출되지 않습니다. `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`(NAVER API HUB)이 설정돼 있으면 네이버 지역·이미지 검색 결과도 함께 합쳐 보여 줍니다(없어도 카카오만으로 동작).
   - **📸 캡처에서 자동 추출(핵심)**: 모달 안에 스크린샷을 올리거나 `Ctrl+V`로 붙여넣고 `✨ 캡처에서 자동 추출`을 누르면
     Gemini Vision(`gemini-3.5-flash-lite`) 또는 OpenAI(`gpt-4o-mini`)가 `{ title, phone, address, region, category, summary, photo_box }`를 뽑아 **빈 칸만** 채웁니다.
     `phone`·`address`는 메모가 비어 있을 때만 `전화: … / 주소: …` 형태로 메모에 들어가고, `photo_box`가 있으면 캡처에서 대표 사진 영역을 자동으로 잘라 대표 이미지로 넣습니다.
@@ -51,13 +51,13 @@ npm run build    # 타입 체크 + 프로덕션 빌드
 
 ## 🔍 장소·주소·사진 자동 찾기 (Vercel 서버리스 함수)
 
-`api/kakao-place.ts`는 Vercel Node 서버리스 함수입니다. `KAKAO_REST_API_KEY` 환경변수로 카카오 API를 서버에서 호출하고, `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`가 모두 있으면 네이버 검색 API도 함께 호출합니다.
+`api/kakao-place.ts`는 Vercel Node 서버리스 함수입니다. `KAKAO_REST_API_KEY` 환경변수로 카카오 API를 서버에서 호출하고, `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`가 모두 있으면 NAVER API HUB(네이버 클라우드 플랫폼) 검색 API도 함께 호출합니다.
 
 - 호출: `GET /api/kakao-place?query=<장소명 또는 도로명·지번 주소>` (프론트에서는 `src/lib/kakao.ts`의 `searchKakaoPlace()`가 호출)
 - 카카오 로컬 키워드 검색 `https://dapi.kakao.com/v2/local/search/keyword.json?query=…&size=5` → `places[]`의 `name`, `address`, `roadAddress`, `phone`, `placeUrl`, `lat`, `lng`, `category`, `region` (`place_url`이 없으면 `https://map.kakao.com/link/map/<이름>,<lat>,<lng>` 생성)
 - 카카오 로컬 주소 검색 `https://dapi.kakao.com/v2/local/search/address.json?query=…&size=5` → 키워드 결과가 없거나 주소 형식 질의(`성주순환로1길 8-3`, `성산리 123-4` 등)일 때 호출해 좌표·주소·지역을 보완
 - 카카오(다음) 이미지 검색 `https://dapi.kakao.com/v2/search/image?query=…&size=6` → `images[]`의 `imageUrl`, `thumbnailUrl`, `displaySitename`
-- (선택) 네이버 지역 검색 `https://openapi.naver.com/v1/search/local.json?query=…&display=5` / 이미지 검색 `https://openapi.naver.com/v1/search/image?query=…&display=6&sort=sim` → `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`가 모두 설정됐을 때만 호출합니다. 제목의 `<b>` 태그는 지우고, 카카오와 중복되는 장소·사진 URL은 걸러 합칩니다(`displaySitename: "네이버"`). 네이버 호출이 실패하거나 타임아웃이 나도 카카오 결과는 200으로 정상 반환하고 `naverError`를 함께 내려줍니다.
+- (선택) NAVER API HUB 지역 검색 `https://naverapihub.apigw.ntruss.com/search/v1/local?query=…&display=5` / 이미지 검색 `https://naverapihub.apigw.ntruss.com/search/v1/image?query=…&display=6&sort=sim` → 헤더 `X-NCP-APIGW-API-KEY-ID`(=`NAVER_CLIENT_ID`)·`X-NCP-APIGW-API-KEY`(=`NAVER_CLIENT_SECRET`)로 두 값이 모두 설정됐을 때만 호출합니다. 제목의 `<b>` 태그는 지우고, 카카오와 중복되는 장소·사진 URL은 걸러 합칩니다(`displaySitename: "네이버"`). 네이버 호출이 실패하거나 타임아웃이 나도 카카오 결과는 200으로 정상 반환하고 `naverError`를 함께 내려줍니다.
 - `KAKAO_REST_API_KEY`가 없으면 `500 { "error": "KAKAO_REST_API_KEY_MISSING", "message": "…" }`를 돌려주고, 모달에 안내 배너가 표시됩니다.
 - `vercel.json`의 rewrites는 `/api/` 경로를 SPA fallback(`index.html`)에서 제외해 `/api/kakao-place`가 서버리스 함수로 그대로 전달되게 합니다.
 
@@ -66,15 +66,17 @@ npm run build    # 타입 체크 + 프로덕션 빌드
 2. **앱 키**에서 **REST API 키**를 복사합니다.
 3. **카카오맵** 사용을 켜지 않아도 로컬 키워드·주소 검색은 REST API 키만으로 동작합니다. (카카오 개발자 콘솔의 API 사용 설정에서 `카카오맵`이 꺼져 있으면 켜 주세요.)
 
-### 1-1) (선택) 네이버 검색 API 키 발급
-1. [NAVER Developers](https://developers.naver.com)에 로그인 → **My Application** → **애플리케이션 등록**
-2. 사용 API에서 **검색**을 선택하고 비로그인 오픈 API 권한을 등록한 뒤 **Client ID**와 **Client Secret**을 복사합니다.
-3. Vercel 환경변수에 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`을 등록합니다. (둘 중 하나만 있으면 네이버 검색은 호출하지 않습니다.)
+### 1-1) (선택) NAVER API HUB 검색 API 키 발급
+1. [네이버 클라우드 플랫폼 콘솔](https://console.ncloud.com)에 로그인 → **Menu** → **All Services** → **Application Services** → **NAVER API HUB**
+2. **Subscription**에서 **서비스 이용 신청**을 마친 뒤 **Application** → **Application 등록** → 사용할 API(지역 검색·이미지 검색)를 선택하고 이름을 입력해 등록합니다.
+3. 등록한 Application의 **API 관리 → 인증 정보**에서 **Client ID**와 **Client Secret**을 복사합니다.
+4. Vercel 환경변수에 `NAVER_CLIENT_ID`(Client ID), `NAVER_CLIENT_SECRET`(Client Secret)을 등록합니다. (둘 중 하나만 있으면 네이버 검색은 호출하지 않습니다.)
+   - 기존 `developers.naver.com` 키는 NAVER API HUB 호출에 쓸 수 없어 새로 발급받아야 합니다.
 
 ### 2) Vercel 환경변수 등록 + Redeploy
 1. [Vercel](https://vercel.com) → 프로젝트 → **Settings** → **Environment Variables**
 2. Key: `KAKAO_REST_API_KEY` / Value: 복사한 REST API 키 → **Save** (Production·Preview·Development 모두 체크)
-   - 네이버 검색도 쓸 경우 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`도 같은 방법으로 추가합니다.
+   - 네이버 검색(NAVER API HUB)도 쓸 경우 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`도 같은 방법으로 추가합니다.
 3. **Deployments** 탭에서 최신 배포 오른쪽 `⋯` → **Redeploy** (환경변수는 새 배포부터 적용됩니다.)
 4. 배포가 끝나면 앱에서 `+ 장소 추가` → 장소명·주소 입력 → **🔍 장소·주소·사진 자동 찾기** 버튼으로 확인합니다.
 
