@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { TopBar } from './components/TopBar'
 import { BoardPage } from './components/BoardPage'
+import type { StatusFilter } from './components/BoardPage'
+import { BottomTabBar } from './components/BottomTabBar'
+import { MyInfoSheet } from './components/MyInfoSheet'
 import { MapPage } from './components/MapPage'
 import { PlaceModal } from './components/PlaceModal'
 import type { PlaceFormData } from './components/PlaceModal'
@@ -16,6 +19,7 @@ import type { PasswordModalMode } from './components/ChangePasswordModal'
 import { DeleteAccountModal } from './components/DeleteAccountModal'
 import { usePathname } from './hooks/usePathname'
 import { loadApiKeys, loadPlaces, newPlaceId, saveApiKeys, savePlaces } from './lib/storage'
+import { useThemeMode } from './lib/theme'
 import { hasAnyApiKey } from './lib/vision'
 import { groupPlacesByStatus } from './lib/placeOrder'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
@@ -55,8 +59,14 @@ interface ShowToastOptions {
 
 export default function App() {
   const { pathname, navigate } = usePathname()
+  // 화면 모드(기기 설정 · 라이트 · 다크) — localStorage 에 저장하고 <html data-theme> 로 적용
+  const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemeMode()
   // 불러온 순서가 예전 데이터라도 항상 가볼 곳 위 / 다녀온 곳 아래로 정렬해 시작
   const [places, setPlaces] = useState<Place[]>(() => groupPlacesByStatus(loadPlaces()))
+  // 방문 상태 필터 — 모바일 하단 탭바의 「가볼 곳」과 모아보기 상단 탭이 같은 값을 본다
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  // 모바일 하단 탭바의 「내 정보」 시트
+  const [myInfoOpen, setMyInfoOpen] = useState(false)
   const [keys, setKeys] = useState<ApiKeys>(() => loadApiKeys())
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
   // 상세 보기 모달(읽기 전용)에 보여 줄 장소 id — places 가 바뀌면(✓ 토글 등) 항상 최신 상태로 다시 그린다
@@ -225,6 +235,7 @@ export default function App() {
       return
     }
     setLoginOpen(false)
+    setMyInfoOpen(false)
     if (syncedUserIdRef.current === authUser.id) return
     void runLoginSync(authUser.id)
   }, [authUser, runLoginSync])
@@ -493,6 +504,32 @@ export default function App() {
     [navigate, normalizeOrder],
   )
 
+  /** 모바일 하단 탭바 「모아보기」 — 모아보기로 가고 상태 필터를 전체로 되돌린다 */
+  const handleBoardHome = useCallback(() => {
+    if (pathname !== '/') {
+      handleNavigate('/')
+    } else {
+      normalizeOrder()
+    }
+    setStatusFilter('all')
+  }, [pathname, handleNavigate, normalizeOrder])
+
+  /** 모바일 하단 탭바 「가볼 곳」 — 모아보기로 가서 가볼 곳만 보기 (다시 누르면 전체) */
+  const handleWishTabToggle = useCallback(() => {
+    if (pathname !== '/') {
+      handleNavigate('/')
+      setStatusFilter('wish')
+      return
+    }
+    normalizeOrder()
+    setStatusFilter((prev) => (prev === 'wish' ? 'all' : 'wish'))
+  }, [pathname, handleNavigate, normalizeOrder])
+
+  /** 헤더의 해/달 아이콘 빠른 전환 — 지금 보이는 테마의 반대로 바로 바꾼다 */
+  const handleToggleTheme = useCallback(() => {
+    setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')
+  }, [resolvedTheme, setThemeMode])
+
   // 브라우저 뒤로/앞으로 가기로 탭이 바뀔 때도 정리
   const prevPathnameRef = useRef(pathname)
   useEffect(() => {
@@ -522,6 +559,7 @@ export default function App() {
     !legalTab &&
     !passwordModal.open &&
     !deleteAccountOpen &&
+    !myInfoOpen &&
     !mapPreviewOpen
 
   return (
@@ -529,16 +567,37 @@ export default function App() {
       <TopBar
         pathname={pathname}
         navigate={handleNavigate}
-        count={places.length}
         isSupabaseConfigured={isSupabaseConfigured}
         user={authUser}
         syncStatus={syncStatus}
+        themeMode={themeMode}
+        resolvedTheme={resolvedTheme}
+        onThemeChange={setThemeMode}
+        onToggleTheme={handleToggleTheme}
+        onAdd={handleAdd}
         onLogin={() => setLoginOpen(true)}
         onLogout={handleLogout}
         onSyncNow={handleSyncNow}
         onChangePassword={() => setPasswordModal({ open: true, mode: 'change' })}
         onDeleteAccount={() => setDeleteAccountOpen(true)}
         onOpenLegal={setLegalTab}
+      />
+
+      <MyInfoSheet
+        open={myInfoOpen}
+        onClose={() => setMyInfoOpen(false)}
+        isSupabaseConfigured={isSupabaseConfigured}
+        user={authUser}
+        syncStatus={syncStatus}
+        themeMode={themeMode}
+        onThemeChange={setThemeMode}
+        onLogin={() => setLoginOpen(true)}
+        onLogout={handleLogout}
+        onSyncNow={handleSyncNow}
+        onChangePassword={() => setPasswordModal({ open: true, mode: 'change' })}
+        onDeleteAccount={() => setDeleteAccountOpen(true)}
+        onOpenLegal={setLegalTab}
+        suspended={legalTab !== null || passwordModal.open || deleteAccountOpen}
       />
 
       <LoginModal
@@ -585,6 +644,8 @@ export default function App() {
             onReorderPlaces={handleReorderPlaces}
             onNormalizeOrder={normalizeOrder}
             onEditingChange={setBoardEditing}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
           />
         )}
       </main>
@@ -634,6 +695,18 @@ export default function App() {
           </span>
         </button>
       )}
+
+      <BottomTabBar
+        pathname={pathname}
+        wishActive={statusFilter === 'wish'}
+        myInfoOpen={myInfoOpen}
+        editing={boardEditing}
+        onNavigate={handleNavigate}
+        onBoardHome={handleBoardHome}
+        onWishToggle={handleWishTabToggle}
+        onAdd={handleAdd}
+        onOpenMyInfo={() => setMyInfoOpen(true)}
+      />
 
       {toast && (
         <div

@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client'
 import 'leaflet/dist/leaflet.css'
 import './styles.css'
 import App from './App'
+import { applyTheme, loadThemeMode } from './lib/theme'
+
+// 첫 그리기 전에 저장된 화면 모드(기기 설정 · 라이트 · 다크)를 한 번 더 맞춘다 (index.html 인라인 스크립트와 같은 규칙)
+applyTheme(loadThemeMode())
 
 // ------------------------------------------------------------
 // 일반 화면의 핀치 줌(두 손가락 확대·축소) 차단
