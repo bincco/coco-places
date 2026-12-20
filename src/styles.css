@@ -67,6 +67,15 @@ body {
   word-break: keep-all;
   overflow-wrap: break-word;
   -webkit-tap-highlight-color: transparent;
+  /* 모바일에서 페이지가 좌우로 흔들리지 않도록 가로 오버플로를 잘라 냅니다 */
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+html {
+  /* iOS Safari 에서 input 포커스 시 자동 확대/좌우 패닝을 막기 위해 입력 글자 크기를 16px로 고정합니다 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 button,
@@ -1347,6 +1356,10 @@ button:disabled {
   align-items: flex-end;
   justify-content: center;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 @media (min-width: 640px) {
@@ -1358,7 +1371,8 @@ button:disabled {
 
 .modal-sheet {
   width: 100%;
-  max-width: 620px;
+  max-width: min(620px, 100%);
+  min-width: 0;
   max-height: 92vh;
   max-height: 92dvh;
   background: var(--card);
@@ -1399,21 +1413,36 @@ button:disabled {
   gap: 10px;
   padding: 16px 16px 10px;
   flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .modal-title {
   margin: 0;
   font-size: 17px;
   font-weight: 800;
+  min-width: 0;
 }
 
 .modal-body {
   padding: 4px 16px 16px;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 모달 안 어떤 자식도 가로로 넘쳐서 화면이 좌우로 움직이지 않게 고정 */
+.modal-body > * {
+  min-width: 0;
+  max-width: 100%;
+  /* 세로로 길어져도 flex 자식이 찌그러지지 않게 (스크롤로만 이동) */
+  flex-shrink: 0;
 }
 
 .modal-desc {
@@ -1431,6 +1460,8 @@ button:disabled {
   border-top: 1px solid var(--line);
   flex-shrink: 0;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .modal-footer-right {
@@ -1438,6 +1469,9 @@ button:disabled {
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 /* Fields */
@@ -1487,6 +1521,12 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.field-row > * {
+  min-width: 0;
 }
 
 @media (max-width: 520px) {
@@ -1502,11 +1542,20 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .input-with-btn input {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
+}
+
+.field input,
+.field textarea {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .input-with-btn .btn {
@@ -1544,10 +1593,13 @@ button:disabled {
   background: var(--fill);
   padding: 4px;
   border-radius: 14px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .seg-btn {
   flex: 1;
+  min-width: 0;
   border: none;
   background: transparent;
   color: var(--quiet);
@@ -1601,6 +1653,9 @@ button:disabled {
   border-radius: 12px;
   background: var(--fill);
   color: var(--text);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .info-banner.ok {
@@ -1666,12 +1721,16 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .smart-bar-row {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .smart-input-wrap {
@@ -1682,6 +1741,8 @@ button:disabled {
 
 .smart-input {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: 42px;
   padding: 0 34px 0 12px;
   border-radius: 12px;
@@ -1782,6 +1843,8 @@ button:disabled {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .smart-capture-thumb {
@@ -1835,6 +1898,9 @@ button:disabled {
   background: rgb(255 255 255 / 0.45);
   border-radius: 10px;
   padding: 8px 10px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1859,10 +1925,19 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kakao-place-list li {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .kakao-place-item {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   text-align: left;
   background: var(--card);
   border: 1px solid var(--line);
@@ -1889,26 +1964,36 @@ button:disabled {
 .kakao-place-name {
   font-size: 13px;
   font-weight: 800;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .kakao-place-addr {
   font-size: 11.5px;
   color: var(--quiet);
   line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .kakao-place-meta {
   font-size: 11px;
   color: var(--faint);
   line-height: 1.4;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .kakao-image-grid {
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  overflow-y: hidden;
   padding: 2px 2px 4px;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .kakao-image-btn {
@@ -2002,5 +2087,24 @@ button:disabled {
   to {
     transform: translate(-50%, 0);
     opacity: 1;
+  }
+}
+
+/* ---------------- Mobile input zoom guard ----------------
+   iOS Safari 는 글자 크기가 16px 미만인 입력칸에 포커스하면 화면을 확대해
+   좌우로 움직이는 것처럼 보입니다. 모바일에서는 입력 글자를 16px 로 고정합니다. */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea,
+  .smart-input,
+  .field input,
+  .field textarea,
+  .select-wrap select,
+  .search-wrap input {
+    font-size: 16px;
+  }
+  .smart-input::placeholder {
+    font-size: 14px;
   }
 }

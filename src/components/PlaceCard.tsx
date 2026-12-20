@@ -42,14 +42,14 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
           type="button"
           className={`visit-toggle${isVisited ? ' visited' : ''}`}
           aria-pressed={isVisited}
-          aria-label={isVisited ? `${place.title} 가본 곳 해제` : `${place.title} 가본 곳으로 표시`}
+          aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
           onClick={(e) => {
             e.stopPropagation()
             onToggleVisited(place.id)
           }}
         >
           <span aria-hidden="true">{isVisited ? '✓' : '+'}</span>
-          가본 곳
+          다녀온 곳
         </button>
       </div>
 

@@ -3,7 +3,7 @@ import type { Place } from '../types'
 /**
  * 첫 실행 시 보여 주는 샘플 장소 6곳.
  * starter-1, 2, 3, 6 은 lat/lng 와 pin_rotation 이 있어 /map 탭을 열자마자
- * 폴라로이드 핀이 지도 위에 꽂혀 보입니다. (4, 5 는 '미배치 장소')
+ * 폴라로이드 핀이 지도 위에 꽂혀 보입니다. (4, 5 는 '위치 미지정 장소')
  */
 export const STARTER_PLACES: Place[] = [
   {

@@ -54,7 +54,7 @@ export function ApiKeyModal({ open, keys, onSave, onClose }: ApiKeyModalProps) {
       <div className="modal-sheet api-key-sheet" role="dialog" aria-modal="true" aria-labelledby="api-key-title">
         <div className="modal-header">
           <h2 className="modal-title" id="api-key-title">
-            🔑 Vision AI API 키 설정
+            🔑 AI 설정
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
             ✕
@@ -63,7 +63,7 @@ export function ApiKeyModal({ open, keys, onSave, onClose }: ApiKeyModalProps) {
 
         <div className="modal-body">
           <p className="modal-desc">
-            캡처 이미지에서 장소명·전화·주소·지역·카테고리·요약을 자동으로 뽑으려면 Vision AI 키가 필요해요.
+            사진에서 장소명·전화·주소·지역·카테고리·요약을 자동으로 채우려면 Vision AI 키가 필요해요.
             입력한 키는 <strong>이 브라우저의 localStorage에만</strong> 저장되며 서버로 보내지지 않습니다.
           </p>
 
@@ -141,7 +141,7 @@ export function ApiKeyModal({ open, keys, onSave, onClose }: ApiKeyModalProps) {
             <strong>링크 OG 추출 함수:</strong>{' '}
             {envOg
               ? 'VITE_OG_FUNCTION_URL 이 설정되어 있어요.'
-              : 'VITE_OG_FUNCTION_URL 이 비어 있어 [링크 확인]은 안내 배너만 표시됩니다. (직접 입력·캡처 추출은 그대로 동작)'}
+              : 'VITE_OG_FUNCTION_URL 이 비어 있어 [링크 확인]은 안내 배너만 표시됩니다. (직접 입력·사진 자동 채우기는 그대로 동작)'}
           </div>
         </div>
 

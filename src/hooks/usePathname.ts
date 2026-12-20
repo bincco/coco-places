@@ -8,7 +8,7 @@ function normalize(pathname: string): string {
 
 /**
  * 아주 가벼운 History API 라우터 훅.
- * '/' → 수집 보드, '/map' → 폴라로이드 지도
+ * '/' → 모아보기, '/map' → 포토맵
  */
 export function usePathname(): { pathname: string; navigate: (to: string) => void } {
   const [pathname, setPathname] = useState<string>(() => normalize(window.location.pathname))
