@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place } from '../types'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { CoverFallback } from './CoverFallback'
@@ -8,6 +9,17 @@ interface PlaceCardProps {
   place: Place
   onToggleVisited: (id: string) => void
   onEdit: (place: Place) => void
+  /** 꾹 누르기 편집 모드 */
+  editing?: boolean
+  /** 이 카드를 드래그로 옮기는 중 */
+  dragging?: boolean
+  /** 이 카드의 ✕ 삭제 확인 UI 표시 중 */
+  confirmingDelete?: boolean
+  onRequestDelete?: (place: Place) => void
+  onConfirmDelete?: () => void
+  onCancelDelete?: () => void
+  onCardPointerDown?: (e: ReactPointerEvent<HTMLElement>, place: Place) => void
+  registerCard?: (id: string, el: HTMLElement | null) => void
 }
 
 function formatVisitedDate(iso: string | null): string {
@@ -17,7 +29,19 @@ function formatVisitedDate(iso: string | null): string {
   return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. 방문`
 }
 
-export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
+export function PlaceCard({
+  place,
+  onToggleVisited,
+  onEdit,
+  editing = false,
+  dragging = false,
+  confirmingDelete = false,
+  onRequestDelete,
+  onConfirmDelete,
+  onCancelDelete,
+  onCardPointerDown,
+  registerCard,
+}: PlaceCardProps) {
   const [imgError, setImgError] = useState(false)
   const imageSrc = place.image_url.trim()
   const isVisited = place.status === 'visited'
@@ -28,15 +52,74 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
     setImgError(false)
   }, [imageSrc])
 
+  const cardClass = [
+    'place-card',
+    isVisited ? 'is-visited' : '',
+    editing ? 'is-editing' : '',
+    dragging ? 'is-dragging' : '',
+    confirmingDelete ? 'is-confirming-delete' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <article className={`place-card${isVisited ? ' is-visited' : ''}`}>
+    <article
+      ref={(el) => registerCard?.(place.id, el)}
+      data-place-id={place.id}
+      className={cardClass}
+      onPointerDown={(e) => onCardPointerDown?.(e, place)}
+      onDragStart={(e) => {
+        if (editing) e.preventDefault()
+      }}
+    >
+      {editing && (
+        <button
+          type="button"
+          className="card-remove-btn"
+          aria-label={`${place.title} 삭제`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onRequestDelete?.(place)
+          }}
+        >
+          ✕
+        </button>
+      )}
+
+      {confirmingDelete && (
+        <div
+          className="card-delete-confirm"
+          role="alertdialog"
+          aria-label={`${place.title} 삭제 확인`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <p className="card-delete-title">
+            <span className="card-delete-name">「{place.title}」</span>
+            <br />
+            삭제할까요?
+          </p>
+          <div className="card-delete-actions">
+            <button type="button" className="card-delete-cancel-btn" onClick={onCancelDelete}>
+              취소
+            </button>
+            <button type="button" className="card-delete-confirm-btn" onClick={onConfirmDelete}>
+              삭제
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="card-media">
         {imageSrc && !imgError ? (
           <img
             className="card-img"
             src={imageSrc}
             alt={place.title}
-            loading="lazy" referrerPolicy="no-referrer"
+            loading="lazy"
+            draggable={false}
+            referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
           />
         ) : (
@@ -47,8 +130,10 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
           className={`visit-toggle${isVisited ? ' visited' : ''}`}
           aria-pressed={isVisited}
           aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
+          tabIndex={editing ? -1 : undefined}
           onClick={(e) => {
             e.stopPropagation()
+            if (editing) return
             onToggleVisited(place.id)
           }}
         >
@@ -73,7 +158,11 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
               href={linkUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
+              tabIndex={editing ? -1 : undefined}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (editing) e.preventDefault()
+              }}
             >
               {linkInfo.label}
             </a>
@@ -82,7 +171,16 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
               {linkInfo.label}
             </span>
           )}
-          <button type="button" className="edit-btn" onClick={() => onEdit(place)}>
+          <button
+            type="button"
+            className="edit-btn"
+            tabIndex={editing ? -1 : undefined}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (editing) return
+              onEdit(place)
+            }}
+          >
             ✏️ 수정/메모
           </button>
         </div>
