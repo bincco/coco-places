@@ -41,6 +41,8 @@ interface PlaceModalProps {
   onSave: (data: PlaceFormData, existingId: string | null) => void
   onDelete: (id: string) => void
   onOpenApiKeys: () => void
+  /** AI 키(Gemini/OpenAI)가 준비되어 있는지 — 모달 안 ⚙️ 버튼에 초록 점 표시 */
+  apiKeyReady: boolean
 }
 
 interface Draft {
@@ -133,6 +135,7 @@ export function PlaceModal({
   onSave,
   onDelete,
   onOpenApiKeys,
+  apiKeyReady,
 }: PlaceModalProps) {
   const [draft, setDraft] = useState<Draft>(() => draftFromPlace(place))
   const draftRef = useRef<Draft>(draft)
@@ -519,7 +522,7 @@ export function PlaceModal({
     if (!hasAnyApiKey(keys)) {
       setCaptureMsg({
         kind: 'error',
-        text: 'API 키가 없어 자동 채우기를 할 수 없어요. 상단 [AI 설정]에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
+        text: 'API 키가 없어 자동 채우기를 할 수 없어요. 위 입력창 옆 [⚙️] 버튼에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
       })
       return
     }
@@ -564,7 +567,7 @@ export function PlaceModal({
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       if (err instanceof NoApiKeyError) {
-        setCaptureMsg({ kind: 'error', text: 'API 키가 설정되지 않았어요. [AI 설정]에서 키를 입력해 주세요.' })
+        setCaptureMsg({ kind: 'error', text: 'API 키가 설정되지 않았어요. 위 입력창 옆 [⚙️] 버튼에서 키를 입력해 주세요.' })
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         setCaptureMsg({ kind: 'error', text: `자동 채우기 실패: ${msg}` })
@@ -821,6 +824,16 @@ export function PlaceModal({
                 title="찾기 (Enter)"
               >
                 <span aria-hidden="true">{smartBusy ? '…' : '🔍'}</span>
+              </button>
+              <button
+                type="button"
+                className="smart-icon-btn smart-settings-btn"
+                onClick={onOpenApiKeys}
+                aria-label="AI 설정"
+                title="AI 설정"
+              >
+                <span aria-hidden="true">⚙️</span>
+                {apiKeyReady && <span className="key-dot on smart-settings-dot" aria-hidden="true" />}
               </button>
               <input ref={captureInputRef} type="file" accept="image/*" onChange={handleCaptureInput} hidden />
             </div>
