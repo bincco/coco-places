@@ -10,7 +10,7 @@ interface TopBarProps {
   isSupabaseConfigured?: boolean
   user?: User | null
   syncStatus?: SyncStatus
-  /** 로그인 버튼을 누르면 통합 로그인 모달(LoginModal)을 연다 */
+  /** 로그인 버튼을 누르면 로그인 모달(LoginModal)을 연다 */
   onLogin?: () => void
   onLogout?: () => void
   onSyncNow?: () => void
@@ -109,8 +109,8 @@ export function TopBar({
               className="account-btn account-btn--login"
               onClick={() => onLogin?.()}
               aria-haspopup="dialog"
-              aria-label="로그인 창 열기 — Google·카카오·네이버·이메일 로그인"
-              title="Google·카카오·네이버 또는 코코플레이스 아이디로 로그인"
+              aria-label="로그인 창 열기"
+              title="코코플레이스 아이디로 로그인"
             >
               <span>로그인</span>
             </button>
