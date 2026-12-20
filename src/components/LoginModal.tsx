@@ -38,6 +38,64 @@ interface Notice {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD_LENGTH = 6
 
+/** 로그인 창 위쪽 — 폴라로이드 카드 3장이 겹쳐 있는 일러스트 (음식점 · 카페 · 전시·문화) */
+function LoginIllustration() {
+  return (
+    <svg className="login-illustration" viewBox="0 0 360 236" role="img" aria-label="폴라로이드 카드 세 장">
+      <defs>
+        <filter id="login-card-shadow" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="8" stdDeviation="9" floodColor="#2D241E" floodOpacity="0.14" />
+        </filter>
+      </defs>
+
+      {/* 왼쪽 카드 — 카페 (초록) */}
+      <g transform="rotate(-13 84 124)" filter="url(#login-card-shadow)">
+        <rect x="18" y="46" width="132" height="158" rx="16" fill="var(--login-card, #FFFFFF)" />
+        <rect x="28" y="56" width="112" height="94" rx="10" fill="#DCEDDD" />
+        <ellipse cx="84" cy="133" rx="36" ry="8" fill="#C2DBC5" />
+        <path d="M64 90h34v20a17 17 0 0 1-34 0V90Z" fill="#FFFFFF" />
+        <path d="M98 96h7a8 8 0 0 1 0 16h-7" fill="none" stroke="#FFFFFF" strokeWidth="6" />
+        <ellipse cx="81" cy="90" rx="17" ry="4.5" fill="#8A5A3C" />
+        <rect x="36" y="162" width="72" height="9" rx="4.5" fill="#EFE7DD" />
+        <rect x="36" y="179" width="46" height="9" rx="4.5" fill="#EFE7DD" />
+      </g>
+
+      {/* 오른쪽 카드 — 전시·문화 (라벤더) */}
+      <g transform="rotate(13 276 124)" filter="url(#login-card-shadow)">
+        <rect x="210" y="46" width="132" height="158" rx="16" fill="var(--login-card, #FFFFFF)" />
+        <rect x="220" y="56" width="112" height="94" rx="10" fill="#E3DDF7" />
+        <rect x="240" y="72" width="30" height="60" rx="5" fill="#8E79C4" />
+        <rect x="279" y="72" width="34" height="27" rx="5" fill="#B3A3DB" />
+        <rect x="279" y="105" width="34" height="27" rx="5" fill="#B3A3DB" />
+        <rect x="228" y="162" width="72" height="9" rx="4.5" fill="#EFE7DD" />
+        <rect x="228" y="179" width="46" height="9" rx="4.5" fill="#EFE7DD" />
+      </g>
+
+      {/* 가운데 카드 — 베이커리 (크림) */}
+      <g filter="url(#login-card-shadow)">
+        <rect x="114" y="20" width="132" height="178" rx="18" fill="var(--login-card, #FFFFFF)" />
+        <rect x="124" y="30" width="112" height="104" rx="12" fill="#F4E4CF" />
+        <ellipse cx="180" cy="121" rx="42" ry="8" fill="#FBF7F1" />
+        <path d="M150 108c0-19 13-34 30-34s30 15 30 34c0 4-4 7-9 7h-42c-5 0-9-3-9-7Z" fill="#C58B52" />
+        <path d="M163 84c4-4 9-6 15-6" stroke="#E3B98E" strokeWidth="4" fill="none" strokeLinecap="round" />
+        <path d="M168 64c1-5 4-6 4-11M190 64c1-5 4-6 4-11" stroke="#B98A5E" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+        <rect x="124" y="150" width="78" height="9" rx="4.5" fill="#EFE7DD" />
+        <rect x="124" y="167" width="54" height="9" rx="4.5" fill="#EFE7DD" />
+      </g>
+
+      {/* 코랄 지도핀 배지 */}
+      <g filter="url(#login-card-shadow)">
+        <rect x="152" y="150" width="56" height="56" rx="18" fill="var(--accent, #D94E28)" />
+        <path
+          d="M180 164c-6.4 0-11.5 5.1-11.5 11.5 0 8.6 11.5 20.5 11.5 20.5s11.5-11.9 11.5-20.5c0-6.4-5.1-11.5-11.5-11.5Z"
+          fill="#FFFFFF"
+        />
+        <circle cx="180" cy="176" r="4.2" fill="var(--accent, #D94E28)" />
+      </g>
+    </svg>
+  )
+}
+
 export function LoginModal({
   open,
   onClose,
@@ -194,6 +252,32 @@ export function LoginModal({
   const isSignup = passwordMode === 'signup'
   const isReset = passwordMode === 'reset'
 
+  const heroTitle = isReset ? (
+    <>
+      비밀번호를 잊으셨나요?
+      <br />
+      메일로 새 비밀번호를 정해요
+    </>
+  ) : isSignup ? (
+    <>
+      새 계정을 만들고
+      <br />
+      장소를 한곳에 모아두세요
+    </>
+  ) : (
+    <>
+      내가 찾은 장소를
+      <br />
+      한곳에 모아두세요
+    </>
+  )
+
+  const heroSub = isReset
+    ? '가입한 이메일 주소를 입력하면 새 비밀번호를 정할 수 있는 링크를 메일로 보내 드려요.'
+    : isSignup
+      ? '이메일과 비밀번호로 계정을 만들면 바로 로그인돼요'
+      : '로그인하면 어느 기기에서든 저장한 장소가 그대로 이어져요'
+
   return (
     <div
       className="modal-backdrop open"
@@ -208,23 +292,18 @@ export function LoginModal({
         ref={sheetRef}
       >
         <div className="sheet-handle" aria-hidden="true" />
-        <div className="modal-header">
-          <h2 className="modal-title" id="login-title">
-            {isReset ? '🔑 비밀번호 찾기' : '🔐 코코플레이스 로그인'}
-          </h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
-            ✕
-          </button>
-        </div>
+        <button type="button" className="icon-btn login-close-btn" onClick={onClose} aria-label="닫기">
+          ✕
+        </button>
 
         <div className="modal-body login-body">
-          <p className="modal-desc">
-            {isReset
-              ? '가입한 이메일 주소를 입력하면 새 비밀번호를 정할 수 있는 링크를 메일로 보내 드려요.'
-              : isSignup
-                ? '이메일과 비밀번호로 계정을 만들면 바로 로그인되고, 여러 기기에서 장소를 함께 보고 클라우드에 저장할 수 있어요.'
-                : '로그인하면 여러 기기에서 장소를 함께 보고 클라우드에 저장할 수 있어요.'}
-          </p>
+          <div className="login-hero">
+            <LoginIllustration />
+            <h2 className="login-hero-title" id="login-title">
+              {heroTitle}
+            </h2>
+            <p className="modal-desc login-hero-sub">{heroSub}</p>
+          </div>
 
           <form className="login-form" onSubmit={handlePasswordSubmit} noValidate>
             <div className="login-field">
@@ -328,6 +407,16 @@ export function LoginModal({
               </p>
             )}
 
+            {notice && (
+              <p
+                className={`login-notice login-notice--${notice.tone}`}
+                role={notice.tone === 'error' ? 'alert' : 'status'}
+                aria-live="polite"
+              >
+                {notice.text}
+              </p>
+            )}
+
             <button
               type="submit"
               className="login-submit-btn"
@@ -351,11 +440,11 @@ export function LoginModal({
                 <span>이미 계정이 있으세요?</span>
                 <button
                   type="button"
-                  className="login-link"
+                  className="login-link login-link--strong"
                   onClick={() => switchPasswordMode('login')}
                   disabled={busy !== null}
                 >
-                  로그인하기
+                  로그인
                 </button>
               </div>
             ) : isReset ? (
@@ -363,44 +452,30 @@ export function LoginModal({
                 <span>비밀번호가 기억나셨나요?</span>
                 <button
                   type="button"
-                  className="login-link"
+                  className="login-link login-link--strong"
                   onClick={() => switchPasswordMode('login')}
                   disabled={busy !== null}
                 >
-                  로그인하기
+                  로그인
                 </button>
               </div>
             ) : (
               <div className="login-switch-row">
-                <span>아직 계정이 없으세요?</span>
+                <span>처음이신가요?</span>
                 <button
                   type="button"
-                  className="login-link"
+                  className="login-link login-link--strong"
                   onClick={() => switchPasswordMode('signup')}
                   disabled={busy !== null}
                 >
-                  새 계정 만들기
+                  회원가입
                 </button>
               </div>
             )}
           </form>
 
-          {notice && (
-            <p
-              className={`login-notice login-notice--${notice.tone}`}
-              role={notice.tone === 'error' ? 'alert' : 'status'}
-              aria-live="polite"
-            >
-              {notice.text}
-            </p>
-          )}
-
           <div className="login-legal-links">
-            <button
-              type="button"
-              className="login-link"
-              onClick={() => onOpenLegal?.('privacy')}
-            >
+            <button type="button" className="login-link" onClick={() => onOpenLegal?.('privacy')}>
               개인정보처리방침
             </button>
             <span className="login-legal-dot" aria-hidden="true">

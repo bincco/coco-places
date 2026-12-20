@@ -18,9 +18,12 @@ interface BoardPageProps {
   onNormalizeOrder?: () => void
   /** 꾹 누르기 편집 모드 진입/종료를 App 에 알려 플로팅 + 버튼을 숨기거나 되돌린다 */
   onEditingChange?: (editing: boolean) => void
+  /** 방문 상태 필터 — 하단 탭바의 「가볼 곳」과 함께 쓰도록 App 에서 관리한다 */
+  statusFilter: StatusFilter
+  onStatusFilterChange: (value: StatusFilter) => void
 }
 
-type StatusFilter = 'all' | PlaceStatus
+export type StatusFilter = 'all' | PlaceStatus
 
 /** 꾹 누르기(롱프레스)로 편집 모드에 들어가기까지 기다리는 시간 */
 const LONG_PRESS_MS = 480
@@ -115,8 +118,18 @@ function shouldClampDragX(grid: HTMLElement | null): boolean {
   return grid ? getGridColumnCount(grid) <= 1 : false
 }
 
-export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDeletePlace, onReorderPlaces, onNormalizeOrder, onEditingChange }: BoardPageProps) {
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+export function BoardPage({
+  places,
+  onToggleVisited,
+  onOpenDetail,
+  onAdd,
+  onDeletePlace,
+  onReorderPlaces,
+  onNormalizeOrder,
+  onEditingChange,
+  statusFilter,
+  onStatusFilterChange,
+}: BoardPageProps) {
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [search, setSearch] = useState('')
@@ -507,7 +520,7 @@ export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDele
   const resetFilters = () => {
     // 필터를 풀어 전체 보기로 돌아갈 때 가볼 곳 위 / 다녀온 곳 아래로 한 번 정리
     onNormalizeOrder?.()
-    setStatusFilter('all')
+    onStatusFilterChange('all')
     setRegionFilter('all')
     setCategoryFilter('all')
     setSearch('')
@@ -515,8 +528,9 @@ export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDele
 
   /** 전체 / 가볼 곳 / 다녀온 곳 필터 탭 전환 — 이때 순서를 한 번 정리한다 */
   const handleStatusFilterChange = (value: StatusFilter) => {
+    if (value === statusFilter) return
     onNormalizeOrder?.()
-    setStatusFilter(value)
+    onStatusFilterChange(value)
   }
 
   /** 보기 전환 — 편집·드래그 중이었다면 안전하게 끝내고 전환한다 */
@@ -543,9 +557,40 @@ export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDele
     setPendingDelete(null)
   }, [])
 
+  const wishLeft = counts.wish
+  const heroSub =
+    places.length === 0
+      ? '아직 저장한 장소가 없어요. 가고 싶은 곳을 처음 담아 볼까요?'
+      : wishLeft === 0
+        ? `저장한 장소 ${places.length}곳 모두 다녀왔어요`
+        : `저장한 장소 ${places.length}곳 중 ${wishLeft}곳은 아직 가보기 전이에요`
+
   return (
     <section className={`board-page${editMode ? ' is-editing' : ''}`} aria-label="모아보기">
+      <div className="board-hero">
+        <h1 className="board-hero-title">
+          오늘은 어디 <br className="board-hero-br" />가볼까요?
+        </h1>
+        <p className="board-hero-sub">{heroSub}</p>
+      </div>
+
       <div className="filter-panel">
+        <div className="search-wrap">
+          <span className="search-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4.5 4.5" />
+            </svg>
+          </span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="장소명·메모 검색"
+            aria-label="장소 검색"
+          />
+        </div>
+
         <div className="status-tabs" role="tablist" aria-label="방문 상태 필터">
           {(
             [
@@ -559,9 +604,10 @@ export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDele
               type="button"
               role="tab"
               aria-selected={statusFilter === value}
-              className={`status-tab${statusFilter === value ? ' active' : ''}`}
+              className={`status-tab status-tab--${value}${statusFilter === value ? ' active' : ''}`}
               onClick={() => handleStatusFilterChange(value)}
             >
+              {value !== 'all' && <span className="status-tab-dot" aria-hidden="true" />}
               {label}
               <span className="status-tab-count">{n}</span>
             </button>
@@ -569,19 +615,19 @@ export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDele
         </div>
 
         <div className="filter-row">
-          <label className="select-wrap">
+          <label className="select-wrap select-wrap--region">
             <span className="sr-only">지역 필터</span>
             <select value={regionFilter} onChange={(e) => setRegionFilter(e.target.value)} aria-label="지역 필터">
-              <option value="all">전체 지역</option>
+              <option value="all">📍 전체 지역</option>
               {regions.map((r) => (
                 <option key={r} value={r}>
-                  {r}
+                  📍 {r}
                 </option>
               ))}
             </select>
           </label>
 
-          <label className="select-wrap">
+          <label className="select-wrap select-wrap--category">
             <span className="sr-only">카테고리 필터</span>
             <select
               value={categoryFilter}
@@ -596,19 +642,6 @@ export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDele
               ))}
             </select>
           </label>
-
-          <div className="search-wrap">
-            <span className="search-icon" aria-hidden="true">
-              🔍
-            </span>
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="장소명·메모 검색"
-              aria-label="장소 검색"
-            />
-          </div>
         </div>
       </div>
 
