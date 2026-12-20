@@ -1329,6 +1329,7 @@ button:disabled {
   max-width: 100%;
   overflow: hidden;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (min-width: 640px) {
@@ -1349,8 +1350,53 @@ button:disabled {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   box-shadow: var(--shadow);
   animation: modal-rise 180ms ease-out;
+}
+
+/* -------- iOS 시트 느낌: 상단 그랩 핸들 바 · 아래로 쓸어내려 닫기 -------- */
+.sheet-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--faint);
+  opacity: 0.45;
+  flex-shrink: 0;
+  margin: 8px auto 0;
+  touch-action: none;
+}
+
+/* 핸들 바로 아래 헤더는 위쪽 여백을 살짝 줄인다 */
+.sheet-handle + .modal-header {
+  padding-top: 8px;
+}
+
+/* 헤더 위 드래그는 브라우저 스크롤·바운스 대신 시트 이동으로만 쓴다 */
+.modal-header {
+  touch-action: none;
+}
+
+/* 손가락을 따라 내려오는 중 (transition off) */
+.modal-sheet.is-dragging {
+  animation: none;
+  transition: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 기준 미만으로 놓았을 때 제자리(0px) 복귀 — 0.22s ease */
+.modal-sheet.is-snapping {
+  animation: none;
+  transition: transform 0.22s ease;
+}
+
+/* 기준 이상으로 내렸을 때 아래로 슬라이드 아웃 후 닫기 */
+.modal-sheet.is-dismissing {
+  animation: none;
+  transition: transform 200ms ease-in;
+  pointer-events: none;
 }
 
 @media (min-width: 640px) {
@@ -1504,6 +1550,8 @@ button:disabled {
 .detail-body {
   gap: 12px;
   padding-bottom: 14px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .detail-media {
@@ -3458,6 +3506,8 @@ body.cp-dragging * {
 .quick-review-body {
   gap: 6px;
   padding: 4px 16px 12px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .quick-review-input {
@@ -3547,6 +3597,10 @@ body.cp-dragging * {
 @media (prefers-reduced-motion: reduce) {
   .fab-add,
   .toast-action-btn {
+    transition: none;
+  }
+  .modal-sheet.is-snapping,
+  .modal-sheet.is-dismissing {
     transition: none;
   }
 }
