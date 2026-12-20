@@ -120,12 +120,13 @@ button:disabled {
 .app-shell {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 12px 14px calc(28px + env(safe-area-inset-bottom));
+  /* 마지막 줄이 우측 하단 플로팅 + 버튼에 가리지 않도록 아래 여유를 넉넉히 둔다 */
+  padding: 12px 14px calc(96px + env(safe-area-inset-bottom));
 }
 
 @media (min-width: 640px) {
   .app-shell {
-    padding: 18px 24px calc(36px + env(safe-area-inset-bottom));
+    padding: 18px 24px calc(96px + env(safe-area-inset-bottom));
   }
 }
 
@@ -269,6 +270,7 @@ button:disabled {
   border-radius: 999px;
   gap: 4px;
   min-width: 0;
+  margin-left: auto;
   order: 2;
 }
 
@@ -293,15 +295,6 @@ button:disabled {
   box-shadow: var(--shadow-soft);
 }
 
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  order: 3;
-  flex-wrap: wrap;
-}
-
 .key-dot {
   width: 7px;
   height: 7px;
@@ -322,12 +315,10 @@ button:disabled {
   .brand {
     order: 1;
   }
-  .topbar-actions {
-    order: 2;
-  }
   .nav-tabs {
     order: 3;
     width: 100%;
+    margin-left: 0;
   }
   .nav-tab {
     flex: 1;
@@ -2192,23 +2183,69 @@ button:disabled {
   pointer-events: none;
 }
 
-/* Toast */
+/* Toast — 우측 하단 플로팅 + 버튼(높이 56px + bottom 20px) 위쪽에 뜨도록 아래 여유를 둔다 */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(22px + env(safe-area-inset-bottom));
+  bottom: calc(88px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  z-index: 900;
+  z-index: 1200;
   background: var(--key);
   color: var(--on-key);
-  border-radius: 999px;
-  padding: 10px 18px;
+  border-radius: 22px;
+  padding: 10px 16px;
   font-size: 13px;
   font-weight: 700;
+  line-height: 1.25;
   box-shadow: var(--shadow);
+  width: max-content;
   max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   text-align: center;
   animation: toast-in 160ms ease-out;
+}
+
+/* ✓ 체크 토스트: 문구 + `✏️ 한줄평` 버튼 */
+.toast--action {
+  border-radius: 999px;
+  padding: 7px 8px 7px 16px;
+  text-align: left;
+}
+
+.toast-text {
+  min-width: 0;
+}
+
+.toast-action-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--on-key);
+  color: var(--key);
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition:
+    transform 120ms ease-out,
+    filter 150ms ease-out;
+}
+
+.toast-action-btn:hover {
+  filter: brightness(0.9);
+}
+
+.toast-action-btn:active {
+  transform: scale(0.95);
 }
 
 @keyframes toast-in {
@@ -3371,5 +3408,145 @@ body.cp-dragging * {
   .photo-check {
     border-color: rgb(255 255 255 / 0.82);
     background: rgb(10 11 13 / 0.62);
+  }
+}
+
+/* ---------------- 한줄평 입력 팝업 (✓ 체크 토스트의 `✏️ 한줄평`) ---------------- */
+.quick-review-backdrop {
+  align-items: center;
+  padding: 16px;
+}
+
+@media (min-width: 640px) {
+  .quick-review-backdrop {
+    padding: 20px;
+  }
+}
+
+.quick-review-sheet {
+  max-width: 420px;
+  border-radius: 22px;
+  max-height: 86vh;
+  max-height: 86dvh;
+}
+
+.quick-review-header {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px 14px 6px 16px;
+}
+
+.quick-review-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.quick-review-emoji {
+  flex-shrink: 0;
+}
+
+.quick-review-title-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quick-review-body {
+  gap: 6px;
+  padding: 4px 16px 12px;
+}
+
+.quick-review-input {
+  width: 100%;
+  min-height: 92px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  transition: border-color 150ms ease-out;
+}
+
+.quick-review-input:focus {
+  border-color: var(--key);
+}
+
+.quick-review-input::placeholder {
+  color: var(--faint);
+}
+
+.quick-review-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--quiet);
+}
+
+.quick-review-footer {
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
+}
+
+/* iOS Safari 입력칸 포커스 확대 방지 — 모바일에서는 16px 유지 */
+@media (max-width: 640px) {
+  .quick-review-input {
+    font-size: 16px;
+  }
+}
+
+/* ---------------- 우측 하단 플로팅 + 버튼 (FAB) ---------------- */
+.fab-add {
+  position: fixed;
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 850;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--key);
+  color: var(--on-key);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 10px 26px rgb(0 0 0 / 0.26),
+    0 2px 8px rgb(0 0 0 / 0.18);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease-out,
+    box-shadow 150ms ease-out;
+}
+
+.fab-add:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 12px 30px rgb(0 0 0 / 0.3),
+    0 3px 10px rgb(0 0 0 / 0.2);
+}
+
+.fab-add:active {
+  transform: scale(0.94);
+}
+
+.fab-add-icon {
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
+  display: block;
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fab-add,
+  .toast-action-btn {
+    transition: none;
   }
 }
