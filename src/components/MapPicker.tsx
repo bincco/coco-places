@@ -82,31 +82,54 @@ export function MapPicker({ place, onClose }: MapPickerProps) {
 interface RegionMapButtonProps {
   place: Place
   className?: string
+  /** 'tag'(기본): 카드용 알약 태그 · 'list': 리스트 보기 왼쪽 열(상태별 핀 점 + 지역명) */
+  variant?: 'tag' | 'list'
 }
 
 /** 📍 지역 태그 버튼 — 누르면 지도 선택 팝업(4종)이 열립니다. */
-export function RegionMapButton({ place, className = 'tag tag-region' }: RegionMapButtonProps) {
+export function RegionMapButton({ place, className, variant = 'tag' }: RegionMapButtonProps) {
   const [open, setOpen] = useState(false)
   const ready = hasMapData(place)
+  const isList = variant === 'list'
+  const isVisited = place.status === 'visited'
+  const baseClass = isList
+    ? `list-region-btn region-map-btn${ready ? '' : ' is-empty'} ${isVisited ? 'is-visited' : 'is-wish'}`
+    : `${className ?? 'tag tag-region'} region-map-btn${ready ? '' : ' is-empty'}`
 
   return (
     <>
       <button
         type="button"
-        className={`${className} region-map-btn${ready ? '' : ' is-empty'}`}
+        className={baseClass}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`📍 ${place.region} — 지도에서 열기`}
+        aria-label={
+          isList
+            ? `📍 ${place.region || '지역 없음'} — 지도에서 열기 (${isVisited ? '다녀온 곳' : '가볼 곳'})`
+            : `📍 ${place.region} — 지도에서 열기`
+        }
         title={ready ? '지도 앱으로 열기' : '지도 링크·좌표 없음 — 장소명으로 검색'}
         onClick={(e) => {
           e.stopPropagation()
           setOpen(true)
         }}
       >
-        📍 {place.region}
-        <span className="region-map-caret" aria-hidden="true">
-          ▾
-        </span>
+        {isList ? (
+          <>
+            <span className="list-pin" aria-hidden="true" />
+            <span className="list-region-text">{place.region || '지역'}</span>
+            <span className="list-region-caret" aria-hidden="true">
+              ▾
+            </span>
+          </>
+        ) : (
+          <>
+            📍 {place.region}
+            <span className="region-map-caret" aria-hidden="true">
+              ▾
+            </span>
+          </>
+        )}
       </button>
       {open && <MapPicker place={place} onClose={() => setOpen(false)} />}
     </>

@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { Place } from '../types'
+import { CoverFallback } from './CoverFallback'
+
+export interface PlaceAlbumItemProps {
+  place: Place
+  onEdit: (place: Place) => void
+  /** 꾹 누르기 편집 모드 */
+  editing?: boolean
+  /** 이 타일을 드래그로 옮기는 중 */
+  dragging?: boolean
+  /** 이 타일의 ✕ 삭제 확인 UI 표시 중 */
+  confirmingDelete?: boolean
+  onRequestDelete?: (place: Place) => void
+  onConfirmDelete?: () => void
+  onCancelDelete?: () => void
+  onCardPointerDown?: (e: ReactPointerEvent<HTMLElement>, place: Place) => void
+  registerCard?: (id: string, el: HTMLElement | null) => void
+}
+
+/**
+ * ▦ 앨범 보기 정사각 타일 — 인스타 피드/갤러리 스타일.
+ * 사진 아래 그라데이션 위에 장소명 1줄, 왼쪽 위에 상태 점 + 지역 배지를 작게 표시합니다.
+ * 타일을 누르면 수정/상세 모달(onEdit), 꾹 누르면 다른 보기와 같은 편집 모드로 들어갑니다.
+ */
+export function PlaceAlbumItem({
+  place,
+  onEdit,
+  editing = false,
+  dragging = false,
+  confirmingDelete = false,
+  onRequestDelete,
+  onConfirmDelete,
+  onCancelDelete,
+  onCardPointerDown,
+  registerCard,
+}: PlaceAlbumItemProps) {
+  const [imgError, setImgError] = useState(false)
+  const imageSrc = place.image_url.trim()
+  const isVisited = place.status === 'visited'
+
+  useEffect(() => {
+    setImgError(false)
+  }, [imageSrc])
+
+  const tileClass = [
+    'place-card',
+    'place-card--album',
+    isVisited ? 'is-visited' : 'is-wish',
+    editing ? 'is-editing' : '',
+    dragging ? 'is-dragging' : '',
+    confirmingDelete ? 'is-confirming-delete' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  return (
+    <article
+      ref={(el) => registerCard?.(place.id, el)}
+      data-place-id={place.id}
+      className={tileClass}
+      onPointerDown={(e) => onCardPointerDown?.(e, place)}
+      onDragStart={(e) => {
+        if (editing) e.preventDefault()
+      }}
+      onClick={() => {
+        if (editing) return
+        onEdit(place)
+      }}
+    >
+      {editing && (
+        <button
+          type="button"
+          className="card-remove-btn"
+          aria-label={`${place.title} 삭제`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onRequestDelete?.(place)
+          }}
+        >
+          ✕
+        </button>
+      )}
+
+      {confirmingDelete && (
+        <div
+          className="card-delete-confirm"
+          role="alertdialog"
+          aria-label={`${place.title} 삭제 확인`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <p className="card-delete-title">
+            <span className="card-delete-name">「{place.title}」</span>
+            <br />
+            삭제할까요?
+          </p>
+          <div className="card-delete-actions">
+            <button type="button" className="card-delete-cancel-btn" onClick={onCancelDelete}>
+              취소
+            </button>
+            <button type="button" className="card-delete-confirm-btn" onClick={onConfirmDelete}>
+              삭제
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="album-media">
+        {imageSrc && !imgError ? (
+          <img
+            className="album-img"
+            src={imageSrc}
+            alt={place.title}
+            loading="lazy"
+            draggable={false}
+            referrerPolicy="no-referrer"
+            onError={() => setImgError(true)}
+          />
+        ) : (
+          <CoverFallback category={place.category} title={place.title} className="album-img cover-fallback" />
+        )}
+      </div>
+
+      {!editing && (
+        <span className={`album-badge${isVisited ? ' is-visited' : ' is-wish'}`}>
+          <span className="album-dot" aria-hidden="true" />
+          {place.region && <span className="album-region">{place.region}</span>}
+        </span>
+      )}
+
+      <div className="album-caption">
+        <span className="album-title">{place.title}</span>
+      </div>
+    </article>
+  )
+}

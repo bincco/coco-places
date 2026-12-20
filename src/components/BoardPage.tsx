@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import type { Place, PlaceStatus } from '../types'
+import type { Place, PlaceStatus, ViewMode } from '../types'
+import { loadViewMode, saveViewMode } from '../lib/storage'
 import { PlaceCard } from './PlaceCard'
+import { PlaceListItem } from './PlaceListItem'
+import { PlaceAlbumItem } from './PlaceAlbumItem'
 
 interface BoardPageProps {
   places: Place[]
@@ -27,10 +30,15 @@ const SWAP_COOLDOWN_MS = 260
 const SWAP_EDGE_MARGIN = 0.2
 /** 자리가 바뀐 다른 카드의 FLIP 이동 애니메이션 시간(ms) */
 const FLIP_DURATION_MS = 220
-/** 모바일·1열 그리드에서 드래그 카드의 가로 흔들림 허용 범위(px) */
+/** 1열(리스트)에서 드래그 행의 가로 흔들림 허용 범위(px) */
 const MOBILE_DRAG_X_LIMIT = 18
-/** 이 폭 미만이면 모바일 그리드로 본다 (styles.css 의 모바일 기준과 동일) */
-const MOBILE_MEDIA_QUERY = '(max-width: 639px)'
+
+/** 모아보기 보기 전환 스위치 — [값, 아이콘, 라벨] */
+const VIEW_OPTIONS: [ViewMode, string, string][] = [
+  ['card', '⊞', '카드'],
+  ['list', '☰', '리스트'],
+  ['album', '▦', '앨범'],
+]
 
 interface LongPressState {
   timer: number
@@ -52,7 +60,7 @@ interface DragState {
   ty: number
   /** 이 시각(performance.now)까지는 추가 교환을 하지 않는다 */
   cooldownUntil: number
-  /** 모바일·1열 그리드에서는 가로 이동을 ±MOBILE_DRAG_X_LIMIT px로 제한 */
+  /** 1열(리스트)일 때만 가로 이동을 ±MOBILE_DRAG_X_LIMIT px로 제한 */
   clampX: boolean
   onMove: (ev: PointerEvent) => void
   onEnd: (ev: PointerEvent) => void
@@ -85,16 +93,20 @@ function getLayoutBox(el: HTMLElement): Box {
   return { left, top, width: el.offsetWidth, height: el.offsetHeight }
 }
 
-/** 그리드의 현재 열 수 (computed grid-template-columns 의 트랙 수) */
+/** 그리드의 현재 열 수 (computed grid-template-columns 의 트랙 수). flex(리스트) 등 그리드가 아니면 1열로 본다 */
 function getGridColumnCount(grid: HTMLElement): number {
-  const template = window.getComputedStyle(grid).gridTemplateColumns
+  const cs = window.getComputedStyle(grid)
+  if (cs.display !== 'grid' && cs.display !== 'inline-grid') return 1
+  const template = cs.gridTemplateColumns
   if (!template || template === 'none') return 1
   return template.trim().split(/\s+/).filter(Boolean).length
 }
 
-/** 1열 그리드이거나 모바일 폭이면 드래그 카드의 가로 흔들림을 억제한다 */
+/**
+ * 실제 열 수가 1열일 때만(리스트 보기) 드래그 행의 가로 흔들림을 ±18px 로 억제한다.
+ * 카드(2~4열)·앨범(3~5열) 보기에서는 모바일 폭이라도 가로 이동을 막지 않아 옆 열로 자연스럽게 끌 수 있다.
+ */
 function shouldClampDragX(grid: HTMLElement | null): boolean {
-  if (window.matchMedia(MOBILE_MEDIA_QUERY).matches) return true
   return grid ? getGridColumnCount(grid) <= 1 : false
 }
 
@@ -103,6 +115,8 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [search, setSearch] = useState('')
+  // 마지막으로 고른 보기 방식(카드·리스트·앨범) — localStorage(coco_place_view_v1)에 저장해 새로고침 후에도 유지
+  const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode())
 
   const [editMode, setEditMode] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<Place | null>(null)
@@ -114,6 +128,10 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
   const rafRef = useRef<number | null>(null)
   const prevSlotsRef = useRef<Map<string, Box> | null>(null)
   const flipAnimsRef = useRef<Map<string, Animation>>(new Map())
+
+  useEffect(() => {
+    saveViewMode(viewMode)
+  }, [viewMode])
 
   const placesRef = useRef(places)
   placesRef.current = places
@@ -475,6 +493,13 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
     setSearch('')
   }
 
+  /** 보기 전환 — 편집·드래그 중이었다면 안전하게 끝내고 전환한다 */
+  const handleViewModeChange = (mode: ViewMode) => {
+    if (mode === viewMode) return
+    exitEditMode()
+    setViewMode(mode)
+  }
+
   const requestDelete = useCallback((place: Place) => {
     setPendingDelete(place)
   }, [])
@@ -493,26 +518,47 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
   return (
     <section className={`board-page${editMode ? ' is-editing' : ''}`} aria-label="모아보기">
       <div className="filter-panel">
-        <div className="status-tabs" role="tablist" aria-label="방문 상태 필터">
-          {(
-            [
-              ['all', '전체', counts.all],
-              ['wish', '가볼 곳', counts.wish],
-              ['visited', '다녀온 곳', counts.visited],
-            ] as [StatusFilter, string, number][]
-          ).map(([value, label, n]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === value}
-              className={`status-tab${statusFilter === value ? ' active' : ''}`}
-              onClick={() => setStatusFilter(value)}
-            >
-              {label}
-              <span className="status-tab-count">{n}</span>
-            </button>
-          ))}
+        <div className="filter-head">
+          <div className="status-tabs" role="tablist" aria-label="방문 상태 필터">
+            {(
+              [
+                ['all', '전체', counts.all],
+                ['wish', '가볼 곳', counts.wish],
+                ['visited', '다녀온 곳', counts.visited],
+              ] as [StatusFilter, string, number][]
+            ).map(([value, label, n]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === value}
+                className={`status-tab${statusFilter === value ? ' active' : ''}`}
+                onClick={() => setStatusFilter(value)}
+              >
+                {label}
+                <span className="status-tab-count">{n}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="view-switch" role="tablist" aria-label="보기 방식">
+            {VIEW_OPTIONS.map(([value, icon, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={viewMode === value}
+                data-view={value}
+                className={`view-switch-btn${viewMode === value ? ' active' : ''}`}
+                onClick={() => handleViewModeChange(value)}
+              >
+                <span className="view-switch-icon" aria-hidden="true">
+                  {icon}
+                </span>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="filter-row">
@@ -563,7 +609,7 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
         <div className="edit-bar" role="status" aria-live="polite">
           <div className="edit-bar-text">
             <span className="edit-bar-title">
-              {canReorder ? '✋ 카드를 끌어 순서를 바꾸거나 ✕로 삭제하세요' : '✕를 눌러 삭제할 수 있어요'}
+              {canReorder ? '✋ 장소를 끌어 순서를 바꾸거나 ✕로 삭제하세요' : '✕를 눌러 삭제할 수 있어요'}
             </span>
             {!canReorder && (
               <span className="edit-bar-sub">
@@ -593,26 +639,27 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
 
       {filtered.length > 0 ? (
         <div
-          className={`places-grid${editMode ? ' is-editing' : ''}${editMode && canReorder ? ' can-reorder' : ''}${
-            draggingId ? ' is-dragging-active' : ''
-          }`}
+          className={`places-grid view-${viewMode}${editMode ? ' is-editing' : ''}${
+            editMode && canReorder ? ' can-reorder' : ''
+          }${draggingId ? ' is-dragging-active' : ''}`}
         >
-          {filtered.map((place) => (
-            <PlaceCard
-              key={place.id}
-              place={place}
-              onToggleVisited={onToggleVisited}
-              onEdit={onEdit}
-              editing={editMode}
-              dragging={draggingId === place.id}
-              confirmingDelete={pendingDelete?.id === place.id}
-              onRequestDelete={requestDelete}
-              onConfirmDelete={confirmDelete}
-              onCancelDelete={cancelDelete}
-              onCardPointerDown={handleCardPointerDown}
-              registerCard={registerCard}
-            />
-          ))}
+          {filtered.map((place) => {
+            const itemProps = {
+              place,
+              onEdit,
+              editing: editMode,
+              dragging: draggingId === place.id,
+              confirmingDelete: pendingDelete?.id === place.id,
+              onRequestDelete: requestDelete,
+              onConfirmDelete: confirmDelete,
+              onCancelDelete: cancelDelete,
+              onCardPointerDown: handleCardPointerDown,
+              registerCard,
+            }
+            if (viewMode === 'list') return <PlaceListItem key={place.id} {...itemProps} />
+            if (viewMode === 'album') return <PlaceAlbumItem key={place.id} {...itemProps} />
+            return <PlaceCard key={place.id} {...itemProps} onToggleVisited={onToggleVisited} />
+          })}
         </div>
       ) : (
         <div className="empty-card">
