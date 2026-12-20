@@ -106,7 +106,7 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
         aria-label={
           isList
             ? `📍 ${place.region || '지역 없음'} — 지도에서 열기 (${isVisited ? '다녀온 곳' : '가볼 곳'})`
-            : `📍 ${place.region} — 지도에서 열기`
+            : `📍 ${place.region || '지역'} — 지도에서 열기`
         }
         title={ready ? '지도 앱으로 열기' : '지도 링크·좌표 없음 — 장소명으로 검색'}
         onClick={(e) => {
@@ -124,7 +124,7 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
           </>
         ) : (
           <>
-            📍 {place.region}
+            📍 {place.region || '지역'}
             <span className="region-map-caret" aria-hidden="true">
               ▾
             </span>

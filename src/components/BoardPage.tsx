@@ -9,7 +9,8 @@ import { PlaceAlbumItem } from './PlaceAlbumItem'
 interface BoardPageProps {
   places: Place[]
   onToggleVisited: (id: string) => void
-  onEdit: (place: Place) => void
+  /** 카드·행·타일을 누르면 상세 보기 모달(PlaceDetailModal) 열기 */
+  onOpenDetail: (place: Place) => void
   onAdd: () => void
   onDeletePlace?: (id: string) => void
   onReorderPlaces?: (orderedIds: string[]) => void
@@ -112,7 +113,7 @@ function shouldClampDragX(grid: HTMLElement | null): boolean {
   return grid ? getGridColumnCount(grid) <= 1 : false
 }
 
-export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlace, onReorderPlaces, onNormalizeOrder }: BoardPageProps) {
+export function BoardPage({ places, onToggleVisited, onOpenDetail, onAdd, onDeletePlace, onReorderPlaces, onNormalizeOrder }: BoardPageProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -665,7 +666,7 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
             const itemProps = {
               place,
               onToggleVisited,
-              onEdit,
+              onOpenDetail,
               editing: editMode,
               dragging: draggingId === place.id,
               confirmingDelete: pendingDelete?.id === place.id,

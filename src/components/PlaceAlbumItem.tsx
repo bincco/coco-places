@@ -7,7 +7,8 @@ export interface PlaceAlbumItemProps {
   place: Place
   /** 타일 오른쪽 위 원형 체크 버튼 — 누르면 바로 가볼 곳 ⇄ 다녀온 곳 */
   onToggleVisited?: (id: string) => void
-  onEdit: (place: Place) => void
+  /** 타일을 누르면 상세 보기 모달 열기 — 편집 모드에서는 열리지 않음 */
+  onOpenDetail: (place: Place) => void
   /** 꾹 누르기 편집 모드 */
   editing?: boolean
   /** 이 타일을 드래그로 옮기는 중 */
@@ -24,12 +25,12 @@ export interface PlaceAlbumItemProps {
 /**
  * ▦ 앨범 보기 정사각 타일 — 인스타 피드/갤러리 스타일.
  * 사진 아래 그라데이션 위에 장소명 1줄, 왼쪽 위에 상태 점 + 지역 배지를 작게 표시합니다.
- * 타일을 누르면 수정/상세 모달(onEdit), 꾹 누르면 다른 보기와 같은 편집 모드로 들어갑니다.
+ * 타일을 누르면 상세 보기 모달(onOpenDetail), 꾹 누르면 다른 보기와 같은 편집 모드로 들어갑니다.
  */
 export function PlaceAlbumItem({
   place,
   onToggleVisited,
-  onEdit,
+  onOpenDetail,
   editing = false,
   dragging = false,
   confirmingDelete = false,
@@ -69,7 +70,7 @@ export function PlaceAlbumItem({
       }}
       onClick={() => {
         if (editing) return
-        onEdit(place)
+        onOpenDetail(place)
       }}
     >
       {editing && (
