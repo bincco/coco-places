@@ -2,47 +2,11 @@ import type { Place } from '../types'
 
 /**
  * 첫 실행 시 보여 주는 샘플 장소 6곳.
+ * `가볼 곳(wish)` 3곳을 먼저, `다녀온 곳(visited)` 3곳을 뒤에 둬서 첫 화면이 항상 가볼 곳 위 / 다녀온 곳 아래 순서로 보입니다.
  * starter-1, 2, 3, 6 은 lat/lng 와 pin_rotation 이 있어 /map 탭을 열자마자
  * 폴라로이드 핀이 지도 위에 꽂혀 보입니다. (4, 5 는 '위치 미지정 장소')
  */
 export const STARTER_PLACES: Place[] = [
-  {
-    id: 'starter-1',
-    title: '성밖숲 한옥 로스터리',
-    summary:
-      '오래된 왕버들 숲이 보이는 고즈넉한 한옥 카페. 주말 오후 햇살이 좋고 디저트가 깔끔해요.',
-    region: '성주',
-    category: '카페',
-    image_url: '/covers/hanok-cafe.svg',
-    status: 'visited',
-    visited_at: '2026-12-06T14:30:00+09:00',
-    lat: 35.9189,
-    lng: 128.2827,
-    pin_rotation: -3.5,
-    map_url: 'https://map.naver.com/p/search/%EC%84%B1%EC%A3%BC%20%EC%84%B1%EB%B0%96%EC%88%B2%20%ED%95%9C%EC%98%A5%20%EB%A1%9C%EC%8A%A4%ED%84%B0%EB%A6%AC',
-    url: 'https://www.instagram.com/seongbak_roastery',
-    memo: '아이스 아메리카노랑 흑임자 크림라떼 추천. 서윤이랑 유모차 끌고 가기 편함.',
-    created_at: '2026-12-05T10:00:00+09:00',
-  },
-  {
-    id: 'starter-2',
-    title: '수성못 산책길 & 전망 데크',
-    summary:
-      '아이와 유모차 끌고 가볍게 한 바퀴 돌기 좋은 호수 산책 코스. 해 질 녘 야경이 예뻐요.',
-    region: '대구',
-    category: '여행지',
-    image_url: '/covers/lake-park.svg',
-    status: 'visited',
-    visited_at: '2026-12-11T17:10:00+09:00',
-    lat: 35.8286,
-    lng: 128.6177,
-    pin_rotation: 2.5,
-    map_url:
-      'https://map.kakao.com/link/map/%EC%88%98%EC%84%B1%EB%AA%BB%20%EC%82%B0%EC%B1%85%EA%B8%B8%20%26%20%EC%A0%84%EB%A7%9D%20%EB%8D%B0%ED%81%AC,35.8286,128.6177',
-    url: 'https://blog.naver.com/suseong_lake_walk',
-    memo: '주말엔 주차장 혼잡하니 오전이나 늦은 오후 방문.',
-    created_at: '2026-12-08T11:20:00+09:00',
-  },
   {
     id: 'starter-3',
     title: '소금빵이 맛있는 골목 베이커리',
@@ -96,6 +60,43 @@ export const STARTER_PLACES: Place[] = [
     url: '',
     memo: '저녁 방문 시 미리 예약 필수.',
     created_at: '2026-12-14T19:00:00+09:00',
+  },
+  {
+    id: 'starter-1',
+    title: '성밖숲 한옥 로스터리',
+    summary:
+      '오래된 왕버들 숲이 보이는 고즈넉한 한옥 카페. 주말 오후 햇살이 좋고 디저트가 깔끔해요.',
+    region: '성주',
+    category: '카페',
+    image_url: '/covers/hanok-cafe.svg',
+    status: 'visited',
+    visited_at: '2026-12-06T14:30:00+09:00',
+    lat: 35.9189,
+    lng: 128.2827,
+    pin_rotation: -3.5,
+    map_url: 'https://map.naver.com/p/search/%EC%84%B1%EC%A3%BC%20%EC%84%B1%EB%B0%96%EC%88%B2%20%ED%95%9C%EC%98%A5%20%EB%A1%9C%EC%8A%A4%ED%84%B0%EB%A6%AC',
+    url: 'https://www.instagram.com/seongbak_roastery',
+    memo: '아이스 아메리카노랑 흑임자 크림라떼 추천. 서윤이랑 유모차 끌고 가기 편함.',
+    created_at: '2026-12-05T10:00:00+09:00',
+  },
+  {
+    id: 'starter-2',
+    title: '수성못 산책길 & 전망 데크',
+    summary:
+      '아이와 유모차 끌고 가볍게 한 바퀴 돌기 좋은 호수 산책 코스. 해 질 녘 야경이 예뻐요.',
+    region: '대구',
+    category: '여행지',
+    image_url: '/covers/lake-park.svg',
+    status: 'visited',
+    visited_at: '2026-12-11T17:10:00+09:00',
+    lat: 35.8286,
+    lng: 128.6177,
+    pin_rotation: 2.5,
+    map_url:
+      'https://map.kakao.com/link/map/%EC%88%98%EC%84%B1%EB%AA%BB%20%EC%82%B0%EC%B1%85%EA%B8%B8%20%26%20%EC%A0%84%EB%A7%9D%20%EB%8D%B0%ED%81%AC,35.8286,128.6177',
+    url: 'https://blog.naver.com/suseong_lake_walk',
+    memo: '주말엔 주차장 혼잡하니 오전이나 늦은 오후 방문.',
+    created_at: '2026-12-08T11:20:00+09:00',
   },
   {
     id: 'starter-6',
