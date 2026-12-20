@@ -1,8 +1,9 @@
 import { cloneStarterPlaces } from '../data/starterPlaces'
-import type { ApiKeys, Place } from '../types'
+import type { ApiKeys, Place, ViewMode } from '../types'
 
 export const PLACES_KEY = 'coco_place_v1'
 export const API_KEYS_KEY = 'coco_place_api_keys_v1'
+export const VIEW_MODE_KEY = 'coco_place_view_v1'
 
 function safeGet(key: string): string | null {
   try {
@@ -90,6 +91,17 @@ export function loadApiKeys(): ApiKeys {
 
 export function saveApiKeys(keys: ApiKeys): void {
   safeSet(API_KEYS_KEY, JSON.stringify(keys))
+}
+
+/** 마지막으로 고른 모아보기 보기 방식. 저장값이 없거나 알 수 없으면 'card' */
+export function loadViewMode(): ViewMode {
+  const raw = safeGet(VIEW_MODE_KEY)
+  if (raw === 'list' || raw === 'album' || raw === 'card') return raw
+  return 'card'
+}
+
+export function saveViewMode(mode: ViewMode): void {
+  safeSet(VIEW_MODE_KEY, mode)
 }
 
 export function newPlaceId(): string {
