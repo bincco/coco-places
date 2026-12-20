@@ -137,9 +137,10 @@ export function PlaceAlbumItem({
       {!editing && onToggleVisited && (
         <button
           type="button"
-          className={`album-visit-toggle${isVisited ? ' is-visited' : ' is-wish'}`}
+          className={`photo-check photo-check--album${isVisited ? ' is-visited' : ' is-wish'}`}
           aria-pressed={isVisited}
           aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
+          title={isVisited ? '다녀온 곳 해제' : '다녀온 곳으로 표시'}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()

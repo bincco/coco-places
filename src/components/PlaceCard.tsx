@@ -125,21 +125,23 @@ export function PlaceCard({
         ) : (
           <CoverFallback category={place.category} title={place.title} className="card-img cover-fallback" />
         )}
-        <button
-          type="button"
-          className={`visit-toggle${isVisited ? ' visited' : ''}`}
-          aria-pressed={isVisited}
-          aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
-          tabIndex={editing ? -1 : undefined}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (editing) return
-            onToggleVisited(place.id)
-          }}
-        >
-          <span aria-hidden="true">{isVisited ? '✓' : '+'}</span>
-          다녀온 곳
-        </button>
+        {!editing && (
+          <button
+            type="button"
+            className={`photo-check photo-check--card${isVisited ? ' is-visited' : ' is-wish'}`}
+            aria-pressed={isVisited}
+            aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
+            title={isVisited ? '다녀온 곳 해제' : '다녀온 곳으로 표시'}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (editing) return
+              onToggleVisited(place.id)
+            }}
+          >
+            <span aria-hidden="true">✓</span>
+          </button>
+        )}
       </div>
 
       <div className="card-body">
@@ -181,7 +183,7 @@ export function PlaceCard({
               onEdit(place)
             }}
           >
-            ✏️ 수정/메모
+            ✏️ 수정
           </button>
         </div>
       </div>

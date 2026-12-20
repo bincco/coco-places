@@ -533,47 +533,26 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
   return (
     <section className={`board-page${editMode ? ' is-editing' : ''}`} aria-label="모아보기">
       <div className="filter-panel">
-        <div className="filter-head">
-          <div className="status-tabs" role="tablist" aria-label="방문 상태 필터">
-            {(
-              [
-                ['all', '전체', counts.all],
-                ['wish', '가볼 곳', counts.wish],
-                ['visited', '다녀온 곳', counts.visited],
-              ] as [StatusFilter, string, number][]
-            ).map(([value, label, n]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === value}
-                className={`status-tab${statusFilter === value ? ' active' : ''}`}
-                onClick={() => setStatusFilter(value)}
-              >
-                {label}
-                <span className="status-tab-count">{n}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="view-switch" role="tablist" aria-label="보기 방식">
-            {VIEW_OPTIONS.map(([value, icon, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={viewMode === value}
-                data-view={value}
-                className={`view-switch-btn${viewMode === value ? ' active' : ''}`}
-                onClick={() => handleViewModeChange(value)}
-              >
-                <span className="view-switch-icon" aria-hidden="true">
-                  {icon}
-                </span>
-                {label}
-              </button>
-            ))}
-          </div>
+        <div className="status-tabs" role="tablist" aria-label="방문 상태 필터">
+          {(
+            [
+              ['all', '전체', counts.all],
+              ['wish', '가볼 곳', counts.wish],
+              ['visited', '다녀온 곳', counts.visited],
+            ] as [StatusFilter, string, number][]
+          ).map(([value, label, n]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === value}
+              className={`status-tab${statusFilter === value ? ' active' : ''}`}
+              onClick={() => setStatusFilter(value)}
+            >
+              {label}
+              <span className="status-tab-count">{n}</span>
+            </button>
+          ))}
         </div>
 
         <div className="filter-row">
@@ -642,14 +621,36 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
       )}
 
       <div className="board-summary">
-        <span>
-          {filtered.length}곳 표시 중 <span className="quiet">· 전체 {places.length}곳</span>
-        </span>
-        {(statusFilter !== 'all' || regionFilter !== 'all' || categoryFilter !== 'all' || search.trim() !== '') && (
-          <button type="button" className="text-btn" onClick={resetFilters}>
-            필터 초기화
-          </button>
-        )}
+        <div className="board-summary-info">
+          <span>
+            {filtered.length}곳 표시 중 <span className="quiet">· 전체 {places.length}곳</span>
+          </span>
+          {(statusFilter !== 'all' || regionFilter !== 'all' || categoryFilter !== 'all' || search.trim() !== '') && (
+            <button type="button" className="text-btn" onClick={resetFilters}>
+              필터 초기화
+            </button>
+          )}
+        </div>
+
+        <div className="view-switch" role="tablist" aria-label="보기 방식">
+          {VIEW_OPTIONS.map(([value, icon, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={viewMode === value}
+              data-view={value}
+              className={`view-switch-btn${viewMode === value ? ' active' : ''}`}
+              aria-label={`${label} 보기`}
+              title={`${label} 보기`}
+              onClick={() => handleViewModeChange(value)}
+            >
+              <span className="view-switch-icon" aria-hidden="true">
+                {icon}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {filtered.length > 0 ? (

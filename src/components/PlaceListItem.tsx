@@ -49,7 +49,7 @@ export function PlaceListItem({
   const hasLink = Boolean(linkUrl) && !linkInfo.disabled
   // 요약이 비어 있으면 사용자가 적은 메모를 대신 2줄 요약으로 보여 준다
   const description = (place.summary.trim() || place.memo.trim())
-  const hasMeta = Boolean(place.category) || hasLink || Boolean(onToggleVisited)
+  const hasMeta = Boolean(place.category) || hasLink
 
   useEffect(() => {
     setImgError(false)
@@ -143,44 +143,41 @@ export function PlaceListItem({
                 {linkInfo.label}
               </a>
             )}
-            {onToggleVisited && (
-              <button
-                type="button"
-                className={`list-visit-toggle${isVisited ? ' is-visited' : ''}`}
-                aria-pressed={isVisited}
-                aria-label={
-                  isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`
-                }
-                disabled={editing}
-                tabIndex={editing ? -1 : undefined}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  if (editing) return
-                  onToggleVisited(place.id)
-                }}
-              >
-                <span aria-hidden="true">{isVisited ? '✓' : '○'}</span>
-                {isVisited ? '다녀온 곳' : '가볼 곳'}
-              </button>
-            )}
           </div>
         )}
       </div>
 
-      <div className="list-thumb" onClick={openEdit}>
-        {imageSrc && !imgError ? (
-          <img
-            className="list-thumb-img"
-            src={imageSrc}
-            alt={place.title}
-            loading="lazy"
-            draggable={false}
-            referrerPolicy="no-referrer"
-            onError={() => setImgError(true)}
-          />
-        ) : (
-          <CoverFallback category={place.category} title={place.title} className="list-thumb-img cover-fallback" />
+      <div className="list-thumb-wrap">
+        <div className="list-thumb" onClick={openEdit}>
+          {imageSrc && !imgError ? (
+            <img
+              className="list-thumb-img"
+              src={imageSrc}
+              alt={place.title}
+              loading="lazy"
+              draggable={false}
+              referrerPolicy="no-referrer"
+              onError={() => setImgError(true)}
+            />
+          ) : (
+            <CoverFallback category={place.category} title={place.title} className="list-thumb-img cover-fallback" />
+          )}
+        </div>
+        {!editing && onToggleVisited && (
+          <button
+            type="button"
+            className={`photo-check photo-check--list${isVisited ? ' is-visited' : ' is-wish'}`}
+            aria-pressed={isVisited}
+            aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
+            title={isVisited ? '다녀온 곳 해제' : '다녀온 곳으로 표시'}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggleVisited(place.id)
+            }}
+          >
+            <span aria-hidden="true">✓</span>
+          </button>
         )}
       </div>
     </article>
