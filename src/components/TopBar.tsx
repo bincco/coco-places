@@ -1,11 +1,69 @@
+import { useEffect, useRef, useState } from 'react'
+import type { User } from '@supabase/supabase-js'
+import type { SyncStatus } from '../lib/placeSync'
+
 interface TopBarProps {
   pathname: string
   navigate: (to: string) => void
   count: number
+  /** Supabase 환경변수가 설정돼 있을 때만 계정/동기화 버튼을 보여 준다 */
+  isSupabaseConfigured?: boolean
+  user?: User | null
+  syncStatus?: SyncStatus
+  onLogin?: () => void
+  onLogout?: () => void
+  onSyncNow?: () => void
 }
 
-export function TopBar({ pathname, navigate, count }: TopBarProps) {
+interface GoogleMeta {
+  full_name?: string
+  name?: string
+  avatar_url?: string
+  picture?: string
+}
+
+export function TopBar({
+  pathname,
+  navigate,
+  count,
+  isSupabaseConfigured = false,
+  user = null,
+  syncStatus = 'idle',
+  onLogin,
+  onLogout,
+  onSyncNow,
+}: TopBarProps) {
   const isMap = pathname === '/map'
+  const [menuOpen, setMenuOpen] = useState(false)
+  const accountRef = useRef<HTMLDivElement>(null)
+
+  // 메뉴 바깥을 누르거나 Esc 를 누르면 닫는다
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (ev: PointerEvent) => {
+      if (accountRef.current && !accountRef.current.contains(ev.target as Node)) setMenuOpen(false)
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
+
+  // 로그인/로그아웃으로 user 가 바뀌면 열려 있던 메뉴를 닫는다
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [user])
+
+  const meta = (user?.user_metadata ?? {}) as GoogleMeta
+  const displayName = String(meta.full_name || meta.name || user?.email || '').trim()
+  const avatarUrl = typeof meta.avatar_url === 'string' ? meta.avatar_url : typeof meta.picture === 'string' ? meta.picture : ''
+  const initial = (displayName || user?.email || '?').trim().charAt(0).toUpperCase()
+  const statusLabel = syncStatus === 'syncing' ? '동기화 중' : syncStatus === 'error' ? '동기화 오류' : '클라우드 연결됨'
 
   return (
     <header className="topbar">
@@ -42,6 +100,80 @@ export function TopBar({ pathname, navigate, count }: TopBarProps) {
             포토맵
           </button>
         </nav>
+
+        {isSupabaseConfigured && !user && (
+          <button
+            type="button"
+            className="account-btn account-btn--login"
+            onClick={onLogin}
+            aria-label="구글 로그인으로 클라우드 동기화 시작"
+            title="구글 로그인으로 여러 기기에서 장소를 함께 보기"
+          >
+            <span className="account-google-mark" aria-hidden="true">
+              G
+            </span>
+            <span>구글 로그인</span>
+          </button>
+        )}
+
+        {isSupabaseConfigured && user && (
+          <div className="account-menu-wrap" ref={accountRef}>
+            <button
+              type="button"
+              className={`account-btn account-btn--user${syncStatus === 'syncing' ? ' is-syncing' : ''}${
+                syncStatus === 'error' ? ' is-error' : ''
+              }`}
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={`${statusLabel} — ${displayName || '계정'} 메뉴 열기`}
+              title={displayName || '계정'}
+            >
+              {avatarUrl ? (
+                <img className="account-avatar" src={avatarUrl} alt="" referrerPolicy="no-referrer" />
+              ) : (
+                <span className="account-avatar account-avatar--initial" aria-hidden="true">
+                  {initial}
+                </span>
+              )}
+              <span className="account-status">{statusLabel}</span>
+            </button>
+
+            {menuOpen && (
+              <div className="account-popover" role="menu" aria-label="계정 메뉴">
+                <div className="account-popover-head">
+                  <strong className="account-popover-name">{displayName || '구글 계정'}</strong>
+                  {user.email && user.email !== displayName && (
+                    <span className="account-popover-email">{user.email}</span>
+                  )}
+                </div>
+                <p className="account-popover-note">이 구글 계정의 클라우드에 장소가 저장돼요.</p>
+                <button
+                  type="button"
+                  className="account-popover-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onSyncNow?.()
+                  }}
+                >
+                  🔄 지금 다시 동기화
+                </button>
+                <button
+                  type="button"
+                  className="account-popover-item account-popover-item--danger"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onLogout?.()
+                  }}
+                >
+                  로그아웃
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </header>
   )
