@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Place } from '../types'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
+import { useBodyScrollLock } from '../lib/scrollLock'
+import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
 
@@ -29,6 +31,7 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
   const open = place !== null
   const [imgError, setImgError] = useState(false)
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  const sheetRef = useRef<HTMLDivElement | null>(null)
 
   const placeId = place?.id ?? null
   const imageSrc = place?.image_url.trim() ?? ''
@@ -42,12 +45,15 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
     if (bodyRef.current) bodyRef.current.scrollTop = 0
   }, [placeId])
 
-  // Esc 닫기 + 배경 스크롤 잠금
+  // iOS Safari 뒷페이지 스크롤 완전 잠금 (참조 카운트 — 모달 전환 시 스크롤 위치 유지)
+  useBodyScrollLock(open)
+  // 헤더·그랩 핸들(또는 맨 위 본문)에서 아래로 쓸어내리면 닫기
+  useSwipeToDismiss(sheetRef, open, onClose)
+
+  // Esc 닫기
   // (지도 선택 팝업이 열려 있으면 팝업이 Esc 를 먼저 처리하므로 상세 창은 닫지 않는다)
   useEffect(() => {
     if (!open) return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       if (document.querySelector('.map-picker')) return
@@ -55,7 +61,6 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
     }
     window.addEventListener('keydown', onKey)
     return () => {
-      document.body.style.overflow = prevOverflow
       window.removeEventListener('keydown', onKey)
     }
   }, [open, onClose])
@@ -85,7 +90,9 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
         aria-modal="true"
         aria-labelledby="place-detail-title"
         data-testid="place-detail-modal"
+        ref={sheetRef}
       >
+        <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header detail-header">
           <h2 className="modal-title detail-header-title" id="place-detail-title">
             <span className="detail-header-pin" aria-hidden="true">

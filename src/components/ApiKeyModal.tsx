@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ApiKeys, Provider } from '../types'
+import { useBodyScrollLock } from '../lib/scrollLock'
+import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 
 interface ApiKeyModalProps {
   open: boolean
@@ -9,11 +11,17 @@ interface ApiKeyModalProps {
 }
 
 export function ApiKeyModal({ open, keys, onSave, onClose }: ApiKeyModalProps) {
+  // iOS Safari 뒷페이지 스크롤 완전 잠금 — PlaceModal 위에 겹쳐 떠도 참조 카운트로 안전
+  useBodyScrollLock(open)
   const [provider, setProvider] = useState<Provider>(keys.provider)
   const [gemini, setGemini] = useState(keys.gemini)
   const [openai, setOpenai] = useState(keys.openai)
   const [showGemini, setShowGemini] = useState(false)
   const [showOpenai, setShowOpenai] = useState(false)
+  const sheetRef = useRef<HTMLDivElement | null>(null)
+
+  // 헤더·그랩 핸들(또는 맨 위 본문)에서 아래로 쓸어내리면 닫기
+  useSwipeToDismiss(sheetRef, open, onClose)
 
   useEffect(() => {
     if (open) {
@@ -51,7 +59,14 @@ export function ApiKeyModal({ open, keys, onSave, onClose }: ApiKeyModalProps) {
 
   return (
     <div className="modal-backdrop open" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal-sheet api-key-sheet" role="dialog" aria-modal="true" aria-labelledby="api-key-title">
+      <div
+        className="modal-sheet api-key-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="api-key-title"
+        ref={sheetRef}
+      >
+        <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
           <h2 className="modal-title" id="api-key-title">
             🔑 AI 설정

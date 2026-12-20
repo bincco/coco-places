@@ -6,6 +6,8 @@ import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
 import { buildKakaoQuery, inferRegionFromAddress, searchKakaoPlace, suggestCategoryFromKakao } from '../lib/kakao'
 import type { KakaoImage, KakaoPlace } from '../lib/kakao'
 import { isMapUrl } from '../lib/mapLinks'
+import { useBodyScrollLock } from '../lib/scrollLock'
+import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import {
   NoApiKeyError,
   cropImageByBox,
@@ -183,6 +185,7 @@ export function PlaceModal({
   const [kakaoQueryUsed, setKakaoQueryUsed] = useState('')
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({})
   const kakaoAbortRef = useRef<AbortController | null>(null)
+  const sheetRef = useRef<HTMLDivElement | null>(null)
 
   // 모달 열림/대상 변경 시 초기화
   useEffect(() => {
@@ -225,17 +228,19 @@ export function PlaceModal({
     setImagePreviewError(false)
   }, [draft.image_url])
 
-  // Esc 닫기 + 배경 스크롤 잠금
+  // iOS Safari 뒷페이지 스크롤 완전 잠금 (참조 카운트 — 모달 전환 시 스크롤 위치 유지)
+  useBodyScrollLock(open)
+  // 헤더·그랩 핸들(또는 맨 위 본문)에서 아래로 쓸어내리면 닫기
+  useSwipeToDismiss(sheetRef, open, onClose)
+
+  // Esc 닫기
   useEffect(() => {
     if (!open) return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !suspended) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => {
-      document.body.style.overflow = prevOverflow
       window.removeEventListener('keydown', onKey)
     }
   }, [open, suspended, onClose])
@@ -787,7 +792,14 @@ export function PlaceModal({
         if (e.target === e.currentTarget && !suspended) onClose()
       }}
     >
-      <div className="modal-sheet place-modal" role="dialog" aria-modal="true" aria-labelledby="place-modal-title">
+      <div
+        className="modal-sheet place-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="place-modal-title"
+        ref={sheetRef}
+      >
+        <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
           <h2 className="modal-title" id="place-modal-title">
             {place ? '✏️ 장소 수정 · 메모' : '＋ 장소 담기'}

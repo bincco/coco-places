@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Place } from '../types'
+import { useBodyScrollLock } from '../lib/scrollLock'
+import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 
 interface QuickReviewModalProps {
   /** 한줄평을 남길 장소. null 이면 닫힘 */
@@ -20,6 +22,7 @@ export function QuickReviewModal({ place, onClose, onSave }: QuickReviewModalPro
   const initialMemo = place?.memo ?? ''
   const [memo, setMemo] = useState(initialMemo)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const sheetRef = useRef<HTMLDivElement | null>(null)
 
   // 팝업이 열릴 때(장소가 바뀔 때) 기존 메모를 기본값으로 채운다
   useEffect(() => {
@@ -34,17 +37,19 @@ export function QuickReviewModal({ place, onClose, onSave }: QuickReviewModalPro
     return () => window.clearTimeout(timer)
   }, [open, placeId])
 
-  // Esc 닫기 + 배경 스크롤 잠금
+  // iOS Safari 뒷페이지 스크롤 완전 잠금 (참조 카운트 — 모달 전환 시 스크롤 위치 유지)
+  useBodyScrollLock(open)
+  // 헤더·그랩 핸들에서 아래로 쓸어내리면 닫기 (입력칸 textarea 는 제스처를 방해하지 않는다)
+  useSwipeToDismiss(sheetRef, open, onClose)
+
+  // Esc 닫기
   useEffect(() => {
     if (!open) return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => {
-      document.body.style.overflow = prevOverflow
       window.removeEventListener('keydown', onKey)
     }
   }, [open, onClose])
@@ -71,7 +76,9 @@ export function QuickReviewModal({ place, onClose, onSave }: QuickReviewModalPro
         aria-modal="true"
         aria-labelledby="quick-review-title"
         data-testid="quick-review-modal"
+        ref={sheetRef}
       >
+        <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header quick-review-header">
           <h2 className="modal-title quick-review-title" id="quick-review-title">
             <span className="quick-review-emoji" aria-hidden="true">
