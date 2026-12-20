@@ -13,6 +13,8 @@ function createSupabaseClient(): SupabaseClient | null {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        // OAuth 로그인을 PKCE 코드 교환 방식으로 처리한다 (돌아온 URL 의 ?code= 를 세션으로 바꿈)
+        flowType: 'pkce',
       },
     })
   } catch (err) {

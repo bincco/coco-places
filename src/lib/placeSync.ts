@@ -145,7 +145,15 @@ export async function signInWithKakao(): Promise<{ error: string | null }> {
   if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'kakao',
-    options: { redirectTo: window.location.origin },
+    options: {
+      redirectTo: window.location.origin + '/',
+      // Supabase 의 카카오 기본 scope(account_email · profile_image · profile_nickname)는 그대로 두면
+      // 비즈 앱이 아닌 카카오 앱에서 account_email 동의항목이 비활성이라 KOE205 오류가 난다.
+      // options.scopes 는 기본 scope 에 덧붙이기만 해서 account_email 을 뺄 수 없으므로,
+      // Supabase authorize 로 함께 넘기는 단수형 scope 쿼리로 기본 scope 목록을 덮어써
+      // 닉네임(profile_nickname) · 프로필 사진(profile_image)만 요청한다.
+      queryParams: { scope: 'profile_nickname profile_image' },
+    },
   })
   return { error: error ? describeAuthError(error.message) : null }
 }
