@@ -101,6 +101,35 @@ export function rowToPlace(raw: Partial<RemotePlaceRow> & { image_url?: string }
   }
 }
 
+/** 회원가입 결과 — error 가 없어도 이메일 확인이 필요하면 아직 로그인되지 않는다 */
+export interface SignUpResult {
+  error: string | null
+  needsEmailConfirmation?: boolean
+}
+
+/** Supabase Auth 가 돌려주는 영문 오류를 사용자에게 보여 줄 한국어로 바꾼다 */
+export function describeAuthError(message: string): string {
+  const raw = (message ?? '').trim()
+  const lower = raw.toLowerCase()
+  if (!raw) return '로그인에 실패했어요. 잠시 후 다시 시도해 주세요.'
+  if (lower.includes('invalid login credentials')) return '이메일 또는 비밀번호가 올바르지 않아요.'
+  if (lower.includes('email not confirmed'))
+    return '이메일 확인이 아직 안 됐어요. 메일함(스팸함 포함)의 확인 메일을 눌러 주세요.'
+  if (lower.includes('user already registered') || lower.includes('already been registered'))
+    return '이미 가입된 이메일이에요. 이메일·비밀번호로 로그인하거나 6자리 코드로 로그인해 보세요.'
+  if (lower.includes('password should be at least') || lower.includes('password is too short'))
+    return '비밀번호는 6자 이상으로 만들어 주세요.'
+  if (lower.includes('weak password') || lower.includes('password should contain'))
+    return '비밀번호가 너무 단순해요. 다른 비밀번호로 만들어 주세요.'
+  if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('security purposes'))
+    return '요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.'
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider'))
+    return '이 로그인 방법이 아직 설정되지 않았어요. 다른 방법으로 로그인해 주세요.'
+  if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed'))
+    return '인터넷 연결을 확인하고 다시 시도해 주세요.'
+  return raw
+}
+
 /** 구글 OAuth 로그인 시작 — 성공하면 Google 동의 화면으로 이동한다 */
 export async function signInWithGoogle(): Promise<{ error: string | null }> {
   if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
@@ -108,7 +137,41 @@ export async function signInWithGoogle(): Promise<{ error: string | null }> {
     provider: 'google',
     options: { redirectTo: window.location.origin },
   })
-  return { error: error ? error.message : null }
+  return { error: error ? describeAuthError(error.message) : null }
+}
+
+/** 카카오 OAuth 로그인 시작 — Supabase 대시보드에서 Kakao provider 를 켜 두어야 동작한다 */
+export async function signInWithKakao(): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'kakao',
+    options: { redirectTo: window.location.origin },
+  })
+  return { error: error ? describeAuthError(error.message) : null }
+}
+
+/** 코코플레이스 아이디 로그인 — 이메일 + 비밀번호 (구글·네이버·카카오 계정 비밀번호와는 별개) */
+export async function signInWithEmailPassword(
+  email: string,
+  password: string,
+): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+  return { error: error ? describeAuthError(error.message) : null }
+}
+
+/** 코코플레이스 아이디 회원가입 — 이메일 + 비밀번호(6자 이상) */
+export async function signUpWithEmailPassword(email: string, password: string): Promise<SignUpResult> {
+  if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+  const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
+  if (error) return { error: describeAuthError(error.message) }
+  // 이메일 확인이 켜져 있으면 이미 가입된 이메일은 오류 대신 identities: [] 로 돌아온다(이메일 중복 노출 방지)
+  const identities = data.user?.identities
+  if (!data.session && Array.isArray(identities) && identities.length === 0) {
+    return { error: '이미 가입된 이메일이에요. 이메일·비밀번호로 로그인하거나 6자리 코드로 로그인해 보세요.' }
+  }
+  // 세션이 없으면 Supabase 가 보낸 가입 확인 메일을 눌러야 로그인이 된다
+  return { error: null, needsEmailConfirmation: !data.session }
 }
 
 /** 이메일 6자리 코드(OTP) 발송 — 앱 안에서 바로 로그인할 수 있게 메일로 숫자 코드를 보낸다 */
@@ -118,7 +181,7 @@ export async function sendEmailOtp(email: string): Promise<{ error: string | nul
     email: email.trim(),
     options: { shouldCreateUser: true },
   })
-  return { error: error ? error.message : null }
+  return { error: error ? describeAuthError(error.message) : null }
 }
 
 /** 이메일로 받은 6자리 코드 확인 로그인 — 성공 시 onAuthStateChange 가 세션·동기화를 이어서 처리한다 */
@@ -129,7 +192,36 @@ export async function verifyEmailOtp(email: string, token: string): Promise<{ er
     token: token.trim(),
     type: 'email',
   })
-  return { error: error ? error.message : null }
+  return { error: error ? describeAuthError(error.message) : null }
+}
+
+/** 네이버 로그인 콜백 — /api/naver-auth 가 발급한 magiclink token_hash 로 세션을 만든다 */
+export async function completeNaverLogin(tokenHash: string): Promise<{ error: string | null }> {
+  if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+  const hash = tokenHash.trim()
+  if (!hash) return { error: '네이버 로그인 정보가 비어 있어요. 다시 시도해 주세요.' }
+  const { error } = await supabase.auth.verifyOtp({ token_hash: hash, type: 'magiclink' })
+  return { error: error ? describeAuthError(error.message) : null }
+}
+
+/** /api/naver-auth · 콜백 주소에 붙어 돌아오는 auth_error 코드를 한국어 안내로 바꾼다 */
+export function describeNaverAuthError(code: string): string {
+  switch ((code ?? '').trim()) {
+    case 'naver_not_configured':
+      return '네이버 로그인이 아직 설정되지 않았어요. Google·카카오·이메일로 로그인해 주세요.'
+    case 'naver_denied':
+      return '네이버 로그인을 취소했어요.'
+    case 'naver_no_email':
+      return '네이버 계정에 이메일 주소가 없어 로그인할 수 없어요. 네이버 계정에 이메일을 등록하거나 다른 방법으로 로그인해 주세요.'
+    case 'naver_state_mismatch':
+      return '네이버 로그인 확인에 실패했어요. 다시 시도해 주세요.'
+    case 'naver_token_failed':
+    case 'naver_profile_failed':
+    case 'naver_link_failed':
+      return '네이버 로그인 처리에 실패했어요. 잠시 후 다시 시도해 주세요.'
+    default:
+      return '네이버 로그인 중 오류가 발생했어요. 다시 시도해 주세요.'
+  }
 }
 
 /** 로그아웃 — 이 기기의 localStorage 장소는 그대로 남는다 */
