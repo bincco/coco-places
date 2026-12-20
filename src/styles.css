@@ -460,15 +460,24 @@ button:disabled {
   opacity: 0.75;
 }
 
+/* 장소 수 표시 줄: 왼쪽에 `N곳 표시 중 · 전체 N곳`(+ 필터 초기화), 오른쪽에 아이콘 전용 보기 전환 스위치 */
 .board-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 12px 4px 10px;
+  margin: 10px 4px 8px;
   font-size: 13px;
   font-weight: 600;
   color: var(--quiet);
+}
+
+.board-summary-info {
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .places-grid {
@@ -549,37 +558,6 @@ button:disabled {
   width: 100%;
   height: 100%;
   display: block;
-}
-
-.visit-toggle {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: none;
-  background: rgb(17 18 20 / 0.68);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  transition:
-    transform 120ms ease-out,
-    background 150ms ease-out;
-}
-
-.visit-toggle:active {
-  transform: scale(0.95);
-}
-
-.visit-toggle.visited {
-  background: var(--green);
-  color: #ffffff;
 }
 
 .card-body {
@@ -2511,8 +2489,7 @@ button:disabled {
   touch-action: none;
 }
 
-/* 편집 중 카드 내부 링크·버튼은 비활성 (오직 ✕·드래그만) */
-.board-page.is-editing .place-card .visit-toggle,
+/* 편집 중 카드 내부 링크·버튼은 비활성 (오직 ✕·드래그만) — 사진 위 체크 버튼은 편집 중 아예 숨김 */
 .board-page.is-editing .place-card .region-map-btn,
 .board-page.is-editing .place-card .link-btn,
 .board-page.is-editing .place-card .edit-btn {
@@ -2690,55 +2667,26 @@ body.cp-dragging * {
 }
 
 /* ============================================================
-   🔀 모아보기 보기 전환 (⊞ 카드 · ☰ 리스트 · ▦ 앨범)
+   🔀 모아보기 보기 전환 (⊞ 카드 · ☰ 리스트 · ▦ 앨범) — `N곳` 줄 오른쪽 아이콘 전용 스위치
    ============================================================ */
-
-/* 필터 패널 첫 줄: 상태 탭 + 보기 전환 스위치 */
-.filter-head {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  min-width: 0;
-}
-
-@media (min-width: 640px) {
-  .filter-head {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .filter-head .status-tabs {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-}
-
 .view-switch {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 3px;
+  padding: 2px;
   border-radius: 999px;
   background: var(--fill);
-  align-self: flex-end;
   flex-shrink: 0;
   max-width: 100%;
-}
-
-@media (min-width: 640px) {
-  .view-switch {
-    align-self: center;
-  }
 }
 
 .view-switch-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 9px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: none;
   border-radius: 999px;
   background: transparent;
@@ -2764,7 +2712,7 @@ body.cp-dragging * {
 }
 
 .view-switch-icon {
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1;
 }
 
@@ -2953,11 +2901,25 @@ body.cp-dragging * {
   line-height: 1.2;
 }
 
-/* 오른쪽: 정사각 둥근 썸네일 */
-.list-thumb {
+/* 오른쪽: 정사각 둥근 썸네일 + 오른쪽 위 원형 ✓ 체크 버튼 */
+.list-thumb-wrap {
+  position: relative;
   flex: 0 0 68px;
   width: 68px;
   height: 68px;
+}
+
+@media (min-width: 640px) {
+  .list-thumb-wrap {
+    flex-basis: 76px;
+    width: 76px;
+    height: 76px;
+  }
+}
+
+.list-thumb {
+  width: 100%;
+  height: 100%;
   border-radius: 14px;
   overflow: hidden;
   background: var(--fill);
@@ -2967,9 +2929,6 @@ body.cp-dragging * {
 
 @media (min-width: 640px) {
   .list-thumb {
-    flex-basis: 76px;
-    width: 76px;
-    height: 76px;
     border-radius: 16px;
   }
 }
@@ -3177,58 +3136,21 @@ body.cp-dragging * {
   }
 }
 
-/* ---------------- 리스트 · 앨범 보기의 다녀온 곳 원탭 토글 ---------------- */
-
-/* ☰ 리스트 행: 카테고리·링크 옆 컴팩트 상태 칩 — 누르면 바로 가볼 곳 ⇄ 다녀온 곳 */
-.list-visit-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 20px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 999px;
-  background: var(--amber-bg);
-  color: var(--amber);
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 1.2;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition:
-    transform 120ms ease-out,
-    background 150ms ease-out,
-    color 150ms ease-out;
-}
-
-.list-visit-toggle:active {
-  transform: scale(0.95);
-}
-
-.list-visit-toggle.is-visited {
-  background: var(--green-bg);
-  color: var(--green);
-}
-
-.board-page.is-editing .place-card .list-visit-toggle {
-  pointer-events: none;
-  opacity: 0.45;
-}
-
-/* ▦ 앨범 타일: 오른쪽 위 모서리 원형 체크 버튼 (다녀온 곳 = 초록 채움, 가볼 곳 = 반투명 어두운 원 + 빈 체크) */
-.album-visit-toggle {
+/* ---------------- 사진 오른쪽 위 원형 ✓ 다녀온 곳 체크 (카드 · 리스트 · 앨범 공통) ----------------
+   다녀온 곳 = 초록 채움 + 흰 체크, 가볼 곳 = 반투명 어두운 원 + 흰 테두리 + 흐린 체크 */
+.photo-check {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  right: 8px;
   z-index: 3;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border-radius: 50%;
   border: 1.5px solid rgb(255 255 255 / 0.9);
   background: rgb(17 18 20 / 0.55);
   color: rgb(255 255 255 / 0.52);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 800;
   line-height: 1;
   display: inline-flex;
@@ -3237,23 +3159,63 @@ body.cp-dragging * {
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
+  -webkit-tap-highlight-color: transparent;
   transition:
     transform 120ms ease-out,
     background 150ms ease-out,
     color 150ms ease-out;
 }
 
-.album-visit-toggle:active {
+.photo-check:active {
   transform: scale(0.9);
 }
 
-.album-visit-toggle.is-visited {
+.photo-check.is-visited {
   background: var(--green);
   color: #ffffff;
 }
 
+/* 카드 보기: 대표 이미지 오른쪽 위 */
+.photo-check--card {
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+}
+
 @media (min-width: 640px) {
-  .album-visit-toggle {
+  .photo-check--card {
+    top: 10px;
+    right: 10px;
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+}
+
+/* 리스트 보기: 68~76px 정사각 썸네일 안에 24px 컴팩트 */
+.photo-check--list {
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border-width: 1.25px;
+  font-size: 12px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+}
+
+/* 앨범 보기: 정사각 타일 오른쪽 위 */
+.photo-check--album {
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+
+@media (min-width: 640px) {
+  .photo-check--album {
     top: 8px;
     right: 8px;
     width: 30px;
@@ -3263,7 +3225,7 @@ body.cp-dragging * {
 }
 
 @media (prefers-color-scheme: dark) {
-  .album-visit-toggle {
+  .photo-check {
     border-color: rgb(255 255 255 / 0.82);
     background: rgb(10 11 13 / 0.62);
   }
