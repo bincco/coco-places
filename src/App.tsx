@@ -18,6 +18,8 @@ import {
   diffPlaces,
   signInWithGoogle,
   signOut,
+  sendEmailOtp,
+  verifyEmailOtp,
   syncPlacesOnLogin,
   upsertRemotePlaces,
 } from './lib/placeSync'
@@ -471,6 +473,8 @@ export default function App() {
         onLogin={handleLogin}
         onLogout={handleLogout}
         onSyncNow={handleSyncNow}
+        onSendOtpCode={sendEmailOtp}
+        onVerifyOtpCode={verifyEmailOtp}
       />
 
       <main>

@@ -67,6 +67,9 @@ body {
   word-break: keep-all;
   overflow-wrap: break-word;
   -webkit-tap-highlight-color: transparent;
+  /* 일반 화면에서는 두 손가락 확대·축소(핀치 줌)와 더블탭 확대를 막고 한 손가락 스크롤만 허용합니다.
+     Leaflet 지도(.leaflet-container)는 Leaflet 기본 touch-action: none 이 유지되도록 여기서 덮어쓰지 않습니다. */
+  touch-action: pan-x pan-y;
   /* 모바일에서 페이지가 좌우로 흔들리지 않도록 가로 오버플로를 잘라 냅니다 */
   max-width: 100%;
   overflow-x: hidden;
@@ -85,6 +88,17 @@ textarea,
 a {
   font: inherit;
   color: inherit;
+}
+
+/* 버튼·링크 같은 일반 UI는 탭 반응은 빠르게(더블탭 확대 없이) 유지합니다.
+   .sheet-handle·.modal-header·드래그 카드처럼 touch-action: none 을 쓰는 요소는 클래스 규칙이 우선합니다. */
+button,
+a,
+[role='button'],
+input,
+select,
+textarea {
+  touch-action: manipulation;
 }
 
 button {
@@ -480,6 +494,195 @@ button:disabled {
   color: var(--red);
 }
 
+/* 로그인 전 계정 팝오버 — 구글 로그인 + 이메일 6자리 코드(OTP) 로그인 */
+.account-popover--login {
+  width: 296px;
+  padding: 10px;
+  gap: 8px;
+}
+
+.account-google-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+  transition:
+    background 150ms ease-out,
+    transform 120ms ease-out;
+}
+
+.account-google-btn:hover {
+  background: var(--fill);
+}
+
+.account-google-btn:active {
+  transform: scale(0.98);
+}
+
+.account-otp-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.account-otp-divider::before,
+.account-otp-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.account-otp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.account-otp-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.account-otp-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--quiet);
+}
+
+.account-otp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.account-otp-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  color: var(--text);
+  font-size: 16px; /* iOS Safari 포커스 시 자동 확대 방지 */
+  line-height: 1.2;
+}
+
+.account-otp-input::placeholder {
+  color: var(--faint);
+}
+
+.account-otp-input:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: -1px;
+  background: var(--card);
+}
+
+.account-otp-input:disabled {
+  opacity: 0.6;
+}
+
+.account-otp-input--code {
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  font-variant-numeric: tabular-nums;
+  padding-left: calc(11px + 0.32em);
+}
+
+.account-otp-btn {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 700;
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+.account-otp-btn--primary {
+  background: var(--key);
+  color: var(--on-key);
+}
+
+.account-otp-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.account-otp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.account-otp-sent {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--quiet);
+  word-break: break-all;
+}
+
+.account-otp-sent strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.account-otp-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.account-otp-link {
+  border: none;
+  background: none;
+  padding: 4px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.account-otp-link:disabled {
+  opacity: 0.5;
+}
+
+.account-otp-notice {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--quiet);
+  word-break: break-word;
+}
+
+.account-otp-notice--error {
+  color: var(--red);
+}
+
+.account-otp-notice--ok {
+  color: var(--green);
+}
+
 @keyframes account-pop-in {
   from {
     opacity: 0;
@@ -506,6 +709,8 @@ button:disabled {
 
 @media (prefers-reduced-motion: reduce) {
   .account-btn,
+  .account-google-btn,
+  .account-otp-btn,
   .account-popover {
     transition: none;
     animation: none;
