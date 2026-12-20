@@ -15,17 +15,11 @@ import { hasAnyApiKey } from './lib/vision'
 import { groupPlacesByStatus } from './lib/placeOrder'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import {
-  completeNaverLogin,
   deleteRemotePlaces,
-  describeNaverAuthError,
   diffPlaces,
   signInWithEmailPassword,
-  signInWithGoogle,
-  signInWithKakao,
   signOut,
   signUpWithEmailPassword,
-  sendEmailOtp,
-  verifyEmailOtp,
   syncPlacesOnLogin,
   upsertRemotePlaces,
 } from './lib/placeSync'
@@ -61,7 +55,7 @@ export default function App() {
   const [detailId, setDetailId] = useState<string | null>(null)
   const detailPlace = detailId ? places.find((p) => p.id === detailId) ?? null : null
   const [apiKeyOpen, setApiKeyOpen] = useState(false)
-  // 통합 로그인 모달(이메일·구글·카카오·네이버 + 이메일 6자리 코드)
+  // 로그인 모달(이메일·비밀번호 로그인 / 새 계정 만들기)
   const [loginOpen, setLoginOpen] = useState(false)
   // ✓ 체크 토스트의 `✏️ 한줄평` 버튼으로 여는 한줄평 입력 팝업 — places 가 바뀌면 항상 최신 장소로 다시 그린다
   const [quickReviewId, setQuickReviewId] = useState<string | null>(null)
@@ -72,7 +66,7 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null)
   const toastTimer = useRef<number | null>(null)
 
-  // 클라우드 동기화(Supabase + 소셜/이메일 로그인) 상태 — 환경변수가 없으면 아무것도 하지 않는다
+  // 클라우드 동기화(Supabase + 이메일·비밀번호 로그인) 상태 — 환경변수가 없으면 아무것도 하지 않는다
   const [authUser, setAuthUser] = useState<User | null>(null)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
   const placesRef = useRef(places)
@@ -175,11 +169,11 @@ export default function App() {
     if (!supabase) return
     let active = true
 
-    // 구글 로그인이 취소·실패하면 Supabase 가 URL 해시에 error_description 을 담아 돌려보낸다
+    // 로그인이 실패하면 Supabase 가 URL 해시에 error_description 을 담아 돌려보낸다
     if (window.location.hash.includes('error_description=')) {
       const params = new URLSearchParams(window.location.hash.replace(/^#/, ''))
       const message = params.get('error_description')
-      if (message) showToast(`구글 로그인에 실패했어요: ${message}`, { duration: 4500 })
+      if (message) showToast(`로그인에 실패했어요: ${message}`, { duration: 4500 })
       window.history.replaceState({}, '', window.location.pathname + window.location.search)
     }
 
@@ -213,30 +207,6 @@ export default function App() {
     if (syncedUserIdRef.current === authUser.id) return
     void runLoginSync(authUser.id)
   }, [authUser, runLoginSync])
-
-  // 네이버 로그인 콜백(?naver_token_hash=… · ?auth_error=…) 처리 — 앱 시작 시 한 번 실행하고 URL 쿼리를 정리한다
-  useEffect(() => {
-    const url = new URL(window.location.href)
-    const tokenHash = url.searchParams.get('naver_token_hash')
-    const authError = url.searchParams.get('auth_error')
-    if (!tokenHash && !authError) return
-
-    url.searchParams.delete('naver_token_hash')
-    url.searchParams.delete('auth_error')
-    const search = url.searchParams.toString()
-    window.history.replaceState({}, '', url.pathname + (search ? `?${search}` : '') + url.hash)
-
-    if (authError) {
-      showToast(describeNaverAuthError(authError), { duration: 5000 })
-      return
-    }
-    if (tokenHash) {
-      void completeNaverLogin(tokenHash).then(({ error }) => {
-        if (error) showToast(`네이버 로그인에 실패했어요: ${error}`, { duration: 5000 })
-        // 성공하면 onAuthStateChange / getSession 이 세션을 반영하고 초기 동기화가 이어진다
-      })
-    }
-  }, [showToast])
 
   // 로컬 상태가 바뀌면(추가·수정·삭제·방문 체크·한줄평·순서 변경) 바뀐 것만 원격에 반영한다
   useEffect(() => {
@@ -512,12 +482,8 @@ export default function App() {
       <LoginModal
         open={loginOpen}
         onClose={() => setLoginOpen(false)}
-        onGoogleLogin={signInWithGoogle}
-        onKakaoLogin={signInWithKakao}
         onEmailLogin={signInWithEmailPassword}
         onEmailSignUp={signUpWithEmailPassword}
-        onSendOtpCode={sendEmailOtp}
-        onVerifyOtpCode={verifyEmailOtp}
       />
 
       <main>
