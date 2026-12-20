@@ -53,3 +53,9 @@ drop policy if exists "places_delete_own" on public.places;
 create policy "places_delete_own"
   on public.places for delete
   using (auth.uid() = user_id);
+
+-- 3) 서버 전용(service_role) 테이블 권한
+--    Vercel 서버 함수(/api/delete-account)가 회원 탈퇴 때 그 사용자의 장소 행을 지우려면 필요합니다.
+--    (RLS 는 service_role 에 적용되지 않지만, 테이블 권한은 따로 있어야 합니다)
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.places to service_role;
