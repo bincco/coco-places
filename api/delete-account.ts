@@ -8,7 +8,11 @@
  *   1) Authorization 헤더의 access_token 을 supabaseAdmin.auth.getUser(token) 으로 검증한다.
  *      토큰이 없거나 유효하지 않으면 401 을 돌려주고 아무것도 삭제하지 않는다.
  *   2) public.places 에서 그 사용자(user_id)의 행을 모두 삭제한다.
+ *      - 먼저 service_role admin 클라이언트로 삭제를 시도하고(schema.sql 의 service_role GRANT 가 있는 경우),
+ *        테이블 권한이 없어 실패하면 이용자 본인의 access_token + RLS(places_delete_own) 로 다시 삭제한다.
+ *        어느 쪽이든 로그인한 본인(user_id = auth.uid())의 행만 지울 수 있다.
  *   3) supabaseAdmin.auth.admin.deleteUser(user.id) 로 인증 계정을 완전히 삭제한다.
+ *      (auth.users 삭제 시 public.places 의 남은 행도 ON DELETE CASCADE 로 함께 지워진다)
  *
  * 필요한 환경변수 (Vercel → Project Settings → Environment Variables, 서버 전용 · VITE_ 접두사 금지):
  *   VITE_SUPABASE_URL (또는 SUPABASE_URL)
@@ -32,9 +36,24 @@ interface ApiResponse {
   end(body?: string): unknown
 }
 
+interface ServerConfig {
+  supabaseUrl: string
+  serviceRoleKey: string
+  /** PostgREST apikey 헤더용 — anon 키가 있으면 anon, 없으면 service_role 키 */
+  apiKey: string
+}
+
 function readEnv(name: string): string {
   const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
   return (proc?.env?.[name] ?? '').trim()
+}
+
+function readServerConfig(): ServerConfig | null {
+  const supabaseUrl = (readEnv('VITE_SUPABASE_URL') || readEnv('SUPABASE_URL')).replace(/\/+$/, '')
+  const serviceRoleKey = readEnv('SUPABASE_SERVICE_ROLE_KEY')
+  if (!supabaseUrl || !serviceRoleKey) return null
+  const apiKey = readEnv('VITE_SUPABASE_ANON_KEY') || serviceRoleKey
+  return { supabaseUrl, serviceRoleKey, apiKey }
 }
 
 function getHeader(req: ApiRequest, name: string): string {
@@ -56,13 +75,9 @@ function sendJson(res: ApiResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body))
 }
 
-/** 서버 전용 Supabase admin 클라이언트 — service_role 키가 없으면 null */
-function createAdminClient(): SupabaseClient | null {
-  const supabaseUrl = (readEnv('VITE_SUPABASE_URL') || readEnv('SUPABASE_URL')).replace(/\/+$/, '')
-  const serviceRoleKey = readEnv('SUPABASE_SERVICE_ROLE_KEY')
-  if (!supabaseUrl || !serviceRoleKey) return null
+function createAdminClient(config: ServerConfig): SupabaseClient | null {
   try {
-    return createClient(supabaseUrl, serviceRoleKey, {
+    return createClient(config.supabaseUrl, config.serviceRoleKey, {
       auth: {
         persistSession: false,
         autoRefreshToken: false,
@@ -72,6 +87,58 @@ function createAdminClient(): SupabaseClient | null {
   } catch (err) {
     console.error('[delete-account] Supabase admin 클라이언트 생성 실패:', err)
     return null
+  }
+}
+
+/**
+ * 로그인한 사용자의 public.places 행을 모두 지운다.
+ * 1) service_role admin 클라이언트(테이블 GRANT 가 있으면 한 번에 삭제)
+ * 2) 실패하면 이용자 토큰 + RLS(places_delete_own) 로 삭제
+ */
+async function deleteUserPlaces(
+  admin: SupabaseClient,
+  config: ServerConfig,
+  accessToken: string,
+  userId: string,
+): Promise<{ error: string | null; deleted: number }> {
+  try {
+    const { data, error } = await admin.from('places').delete().eq('user_id', userId).select('id')
+    if (!error) return { error: null, deleted: Array.isArray(data) ? data.length : 0 }
+    console.warn('[delete-account] admin places 삭제 불가 — 이용자 토큰(RLS)으로 재시도:', error.message)
+  } catch (err) {
+    console.warn('[delete-account] admin places 삭제 오류 — 이용자 토큰(RLS)으로 재시도:', err)
+  }
+
+  try {
+    const url = `${config.supabaseUrl}/rest/v1/places?user_id=eq.${encodeURIComponent(userId)}&select=id`
+    const res = await fetch(url, {
+      method: 'DELETE',
+      headers: {
+        apikey: config.apiKey,
+        Authorization: `Bearer ${accessToken}`,
+        Prefer: 'return=representation',
+      },
+    })
+    if (!res.ok) {
+      let detail = ''
+      try {
+        detail = (await res.text()).slice(0, 200)
+      } catch {
+        detail = ''
+      }
+      console.error('[delete-account] places 삭제 실패:', res.status, detail)
+      return { error: '저장된 장소를 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.', deleted: 0 }
+    }
+    let rows: unknown = null
+    try {
+      rows = await res.json()
+    } catch {
+      rows = null
+    }
+    return { error: null, deleted: Array.isArray(rows) ? rows.length : 0 }
+  } catch (err) {
+    console.error('[delete-account] places 삭제 요청 오류:', err)
+    return { error: '저장된 장소를 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.', deleted: 0 }
   }
 }
 
@@ -91,8 +158,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return
   }
 
-  const admin = createAdminClient()
-  if (!admin) {
+  const config = readServerConfig()
+  const admin = config ? createAdminClient(config) : null
+  if (!config || !admin) {
     sendJson(res, 500, {
       error: 'SERVER_NOT_CONFIGURED',
       message: '회원 탈퇴 기능이 아직 설정되지 않았어요. 관리자에게 문의해 주세요.',
@@ -131,17 +199,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
 
   // ---------- 2) 클라우드 장소 삭제 → 3) 계정 삭제 ----------
   try {
-    const { data: deletedRows, error: placesError } = await admin
-      .from('places')
-      .delete()
-      .eq('user_id', userId)
-      .select('id')
-    if (placesError) {
-      console.error('[delete-account] places 삭제 실패:', placesError.message)
-      sendJson(res, 500, {
-        error: 'PLACES_DELETE_FAILED',
-        message: '저장된 장소를 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.',
-      })
+    const places = await deleteUserPlaces(admin, config, accessToken, userId)
+    if (places.error) {
+      sendJson(res, 500, { error: 'PLACES_DELETE_FAILED', message: places.error })
       return
     }
 
@@ -155,8 +215,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       return
     }
 
-    const deletedPlaces = Array.isArray(deletedRows) ? deletedRows.length : 0
-    sendJson(res, 200, { ok: true, deletedPlaces })
+    sendJson(res, 200, { ok: true, deletedPlaces: places.deleted })
   } catch (err) {
     console.error('[delete-account] 회원 탈퇴 처리 실패:', err)
     sendJson(res, 500, {
