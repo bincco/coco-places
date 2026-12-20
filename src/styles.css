@@ -2497,6 +2497,15 @@ button:disabled {
   animation: none;
 }
 
+/* 실제로 한 카드를 잡고 끌고 있는 동안(.is-dragging-active)에는 모든 카드의 흔들림을 잠시 정지 —
+   다른 카드가 깔끔하게 자리만 비켜주고, 손을 떼면 다시 편집 모드 흔들림으로 돌아온다 */
+.places-grid.is-dragging-active .place-card,
+.board-page.is-editing .places-grid.is-dragging-active .place-card,
+.board-page.is-editing .places-grid.is-dragging-active .place-card:nth-child(even),
+.board-page.is-editing .places-grid.is-dragging-active .place-card:nth-child(3n + 1) {
+  animation: none;
+}
+
 /* 전체 보기(순서 변경 가능)일 때만 touch-action: none (필터 중에는 카드로 스크롤 가능) */
 .places-grid.is-editing.can-reorder .place-card {
   touch-action: none;
