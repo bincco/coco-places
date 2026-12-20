@@ -1,21 +1,27 @@
 /**
  * 코코플레이스 — Vercel 서버리스 함수
  *
- *   GET /api/kakao-place?query=<장소명 또는 장소명 지역>
+ *   GET /api/kakao-place?query=<장소명 또는 도로명·지번 주소>
  *
- * 카카오 로컬 키워드 검색(주소·좌표·전화·카카오맵 링크)과
- * 카카오(다음) 이미지 검색(대표 사진 후보)을 서버에서 호출해 한 번에 돌려줍니다.
- * 브라우저에는 KAKAO_REST_API_KEY 가 노출되지 않습니다.
+ * 통합 장소 검색:
+ *   - 카카오 로컬 키워드 검색(주소·좌표·전화·카카오맵 링크)
+ *   - 카카오 로컬 주소 검색(키워드 결과가 없거나 주소 형식 질의일 때)
+ *   - 카카오(다음) 이미지 검색(대표 사진 후보)
+ *   - (선택) 네이버 지역 검색·이미지 검색 — NAVER_CLIENT_ID·NAVER_CLIENT_SECRET 이
+ *     모두 설정되어 있을 때만 호출하고, 실패하거나 느려도 카카오 결과만으로 200 을 반환합니다.
+ * 브라우저에는 KAKAO_REST_API_KEY·NAVER_CLIENT_SECRET 이 노출되지 않습니다.
  *
  * 필요한 환경변수 (Vercel → Project Settings → Environment Variables):
  *   KAKAO_REST_API_KEY = 카카오 개발자 센터 > 내 애플리케이션 > 앱 키 > REST API 키
+ *   NAVER_CLIENT_ID / NAVER_CLIENT_SECRET = 네이버 개발자 센터 > 애플리케이션 > 인증 정보 (선택)
  *
  * 응답(성공 200):
  *   {
  *     query: string,
  *     places: [{ id, name, address, roadAddress, phone, placeUrl, lat, lng, category, region }],
  *     images: [{ imageUrl, thumbnailUrl, displaySitename }],
- *     imageError?: { error, message }
+ *     imageError?: { error, message },
+ *     naverError?: { error, message }
  *   }
  * 응답(실패): { error, message }
  */
@@ -45,10 +51,42 @@ interface KakaoLocalDocument {
   place_url?: string
 }
 
+interface KakaoAddressDocument {
+  address_name?: string
+  address_type?: string
+  x?: string
+  y?: string
+  address?: {
+    address_name?: string
+  } | null
+  road_address?: {
+    address_name?: string
+    building_name?: string
+  } | null
+}
+
 interface KakaoImageDocument {
   image_url?: string
   thumbnail_url?: string
   display_sitename?: string
+}
+
+interface NaverLocalItem {
+  title?: string
+  link?: string
+  category?: string
+  description?: string
+  telephone?: string
+  address?: string
+  roadAddress?: string
+  mapx?: string
+  mapy?: string
+}
+
+interface NaverImageItem {
+  title?: string
+  link?: string
+  thumbnail?: string
 }
 
 interface KakaoPlaceResult {
@@ -71,17 +109,23 @@ interface KakaoImageResult {
 }
 
 const LOCAL_KEYWORD_URL = 'https://dapi.kakao.com/v2/local/search/keyword.json'
+const LOCAL_ADDRESS_URL = 'https://dapi.kakao.com/v2/local/search/address.json'
 const IMAGE_SEARCH_URL = 'https://dapi.kakao.com/v2/search/image'
+const NAVER_LOCAL_URL = 'https://openapi.naver.com/v1/search/local.json'
+const NAVER_IMAGE_URL = 'https://openapi.naver.com/v1/search/image'
 const UPSTREAM_TIMEOUT_MS = 9000
+const NAVER_TIMEOUT_MS = 6000
 const PLACE_RESULT_SIZE = 5
 const IMAGE_RESULT_SIZE = 6
+const NAVER_PLACE_RESULT_SIZE = 5
+const NAVER_IMAGE_RESULT_SIZE = 6
 
-class KakaoUpstreamError extends Error {
+class UpstreamError extends Error {
   status: number
 
   constructor(status: number, message: string) {
     super(message)
-    this.name = 'KakaoUpstreamError'
+    this.name = 'UpstreamError'
     this.status = status
   }
 }
@@ -128,22 +172,33 @@ function extractDocuments<T>(payload: unknown): T[] {
   return Array.isArray(docs) ? (docs as T[]) : []
 }
 
-function pickKakaoErrorMessage(payload: unknown): string {
-  if (!payload || typeof payload !== 'object') return ''
-  const message = (payload as { message?: unknown }).message
-  return typeof message === 'string' ? message.trim() : ''
+function extractItems<T>(payload: unknown): T[] {
+  if (!payload || typeof payload !== 'object') return []
+  const items = (payload as { items?: unknown }).items
+  return Array.isArray(items) ? (items as T[]) : []
 }
 
-async function fetchKakao(url: string, apiKey: string): Promise<unknown> {
+function pickUpstreamErrorMessage(payload: unknown): string {
+  if (!payload || typeof payload !== 'object') return ''
+  const record = payload as { message?: unknown; errorMessage?: unknown; error_description?: unknown }
+  for (const key of ['message', 'errorMessage', 'error_description'] as const) {
+    const value = record[key]
+    if (typeof value === 'string' && value.trim()) return value.trim()
+  }
+  return ''
+}
+
+async function fetchUpstream(
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs = UPSTREAM_TIMEOUT_MS,
+): Promise<unknown> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const res = await fetch(url, {
       method: 'GET',
-      headers: {
-        Authorization: `KakaoAK ${apiKey}`,
-        Accept: 'application/json',
-      },
+      headers: { ...headers, Accept: 'application/json' },
       signal: controller.signal,
     })
     const text = await res.text()
@@ -154,16 +209,16 @@ async function fetchKakao(url: string, apiKey: string): Promise<unknown> {
       payload = null
     }
     if (!res.ok) {
-      const detail = pickKakaoErrorMessage(payload)
-      throw new KakaoUpstreamError(res.status, detail || `Kakao API ${res.status}`)
+      const detail = pickUpstreamErrorMessage(payload)
+      throw new UpstreamError(res.status, detail || `Upstream API ${res.status}`)
     }
     return payload
   } catch (err) {
-    if (err instanceof KakaoUpstreamError) throw err
+    if (err instanceof UpstreamError) throw err
     if (err instanceof Error && err.name === 'AbortError') {
-      throw new KakaoUpstreamError(504, 'timeout')
+      throw new UpstreamError(504, 'timeout')
     }
-    throw new KakaoUpstreamError(502, err instanceof Error ? err.message : 'network error')
+    throw new UpstreamError(502, err instanceof Error ? err.message : 'network error')
   } finally {
     clearTimeout(timer)
   }
@@ -189,16 +244,33 @@ function inferRegionFromAddress(address: string): string {
   return first
 }
 
+/** 도로명·지번처럼 숫자가 들어간 주소 형식의 검색어인지 판단합니다. 예) '성주순환로1길 8-3', '성산리 123-4' */
+function looksLikeAddressQuery(query: string): boolean {
+  const q = query.trim()
+  if (!q || !/\d/.test(q)) return false
+  if (/[가-힣A-Za-z](?:로|길)\s*\d+(?:-\d+)?/.test(q)) return true
+  if (/(?:동|읍|면|리|가)\s*\d+(?:-\d+)?(?:\s|$)/.test(q)) return true
+  if (/\d+\s*번지/.test(q)) return true
+  if (/^\d{5}$/.test(q)) return true
+  if (/^\d{1,4}-\d{1,4}$/.test(q)) return true
+  return false
+}
+
+function mapLinkFor(name: string, lat: number, lng: number): string {
+  return `https://map.kakao.com/link/map/${encodeURIComponent(name)},${lat},${lng}`
+}
+
 function toPlaceResult(doc: KakaoLocalDocument): KakaoPlaceResult | null {
   const name = (doc.place_name ?? '').trim()
-  const placeUrl = (doc.place_url ?? '').trim()
   const rawX = String(doc.x ?? '').trim()
   const rawY = String(doc.y ?? '').trim()
   const lat = Number(rawY)
   const lng = Number(rawX)
   if (!name || !rawX || !rawY || !Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
   const address = (doc.address_name ?? '').trim()
   const roadAddress = (doc.road_address_name ?? '').trim()
+  const placeUrl = (doc.place_url ?? '').trim() || mapLinkFor(name, lat, lng)
   return {
     id: String(doc.id ?? '').trim() || placeUrl || `${name}-${lat}-${lng}`,
     name,
@@ -209,6 +281,33 @@ function toPlaceResult(doc: KakaoLocalDocument): KakaoPlaceResult | null {
     lat,
     lng,
     category: (doc.category_name ?? '').trim(),
+    region: inferRegionFromAddress(roadAddress || address),
+  }
+}
+
+/** 카카오 주소 검색 문서를 장소 후보로 바꿉니다. (주소 검색 결과에는 장소명이 없어 건물명·주소로 이름을 정하고 지도 링크를 생성) */
+function toAddressPlaceResult(doc: KakaoAddressDocument, query: string): KakaoPlaceResult | null {
+  const rawX = String(doc.x ?? '').trim()
+  const rawY = String(doc.y ?? '').trim()
+  const lat = Number(rawY)
+  const lng = Number(rawX)
+  if (!rawX || !rawY || !Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null
+  const roadAddress = (doc.road_address?.address_name ?? '').trim()
+  const address = (doc.address?.address_name ?? doc.address_name ?? '').trim()
+  const buildingName = (doc.road_address?.building_name ?? '').trim()
+  const name = buildingName || roadAddress || address || query.trim()
+  if (!name) return null
+  return {
+    id: `addr-${roadAddress || address || `${lat},${lng}`}`,
+    name,
+    address,
+    roadAddress,
+    phone: '',
+    placeUrl: mapLinkFor(name, lat, lng),
+    lat,
+    lng,
+    category: '',
     region: inferRegionFromAddress(roadAddress || address),
   }
 }
@@ -228,6 +327,115 @@ function toImageResult(doc: KakaoImageDocument): KakaoImageResult | null {
   }
 }
 
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&amp;/gi, '&')
+}
+
+/** 네이버 검색 결과 제목에서 <b> 같은 HTML 태그와 엔티티를 제거합니다. */
+function stripHtmlTags(text: string): string {
+  return decodeHtmlEntities(text.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim()
+}
+
+/** 네이버 지역 검색의 mapx(경도)·mapy(위도)는 WGS84 * 1e7 문자열입니다. 범위 밖이면 null 로 무시합니다. */
+function parseNaverCoordinate(raw: string | undefined, kind: 'lat' | 'lng'): number | null {
+  const text = String(raw ?? '').trim()
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null
+  const value = Number(text)
+  if (!Number.isFinite(value) || value === 0) return null
+  const scaled = value / 1e7
+  const limit = kind === 'lat' ? 90 : 180
+  if (!Number.isFinite(scaled) || scaled < -limit || scaled > limit) return null
+  if (Math.abs(scaled) < 1e-9) return null
+  return Math.round(scaled * 1e7) / 1e7
+}
+
+function toNaverLocalResult(item: NaverLocalItem): KakaoPlaceResult | null {
+  const name = stripHtmlTags(String(item.title ?? ''))
+  if (!name) return null
+  const lat = parseNaverCoordinate(item.mapy, 'lat')
+  const lng = parseNaverCoordinate(item.mapx, 'lng')
+  if (lat === null || lng === null) return null
+  const address = String(item.address ?? '').trim()
+  const roadAddress = String(item.roadAddress ?? '').trim()
+  const link = String(item.link ?? '').trim()
+  const placeUrl = link ? preferHttps(link) : mapLinkFor(name, lat, lng)
+  return {
+    id: `naver-${normalizeText(name)}-${lat.toFixed(5)}-${lng.toFixed(5)}`,
+    name,
+    address,
+    roadAddress,
+    phone: String(item.telephone ?? '').trim(),
+    placeUrl,
+    lat,
+    lng,
+    category: String(item.category ?? '').trim(),
+    region: inferRegionFromAddress(roadAddress || address),
+  }
+}
+
+function toNaverImageResult(item: NaverImageItem): KakaoImageResult | null {
+  const imageUrl = preferHttps(String(item.link ?? '').trim())
+  if (!imageUrl) return null
+  const thumbnailUrl = preferHttps(String(item.thumbnail ?? '').trim()) || imageUrl
+  return {
+    imageUrl,
+    thumbnailUrl,
+    displaySitename: '네이버',
+  }
+}
+
+function normalizeText(text: string): string {
+  return text.toLowerCase().replace(/[\s\-·,.'"()[\]]+/g, '')
+}
+
+function digitsOnly(text: string): string {
+  return text.replace(/\D+/g, '')
+}
+
+/** 같은 장소인지(주소·좌표·전화·이름) 비교해 중복 후보를 걸러냅니다. */
+function isSamePlace(a: KakaoPlaceResult, b: KakaoPlaceResult): boolean {
+  const aRoad = normalizeText(a.roadAddress)
+  const bRoad = normalizeText(b.roadAddress)
+  if (aRoad && aRoad === bRoad) return true
+  const aAddress = normalizeText(a.address)
+  const bAddress = normalizeText(b.address)
+  if (aAddress && aAddress === bAddress) return true
+  const aPhone = digitsOnly(a.phone)
+  const bPhone = digitsOnly(b.phone)
+  if (aPhone && aPhone === bPhone) return true
+  const close = Math.abs(a.lat - b.lat) < 0.002 && Math.abs(a.lng - b.lng) < 0.002
+  if (close && normalizeText(a.name) === normalizeText(b.name)) return true
+  return false
+}
+
+function dedupePlaces(places: KakaoPlaceResult[]): KakaoPlaceResult[] {
+  const result: KakaoPlaceResult[] = []
+  for (const place of places) {
+    if (!result.some((existing) => isSamePlace(existing, place))) result.push(place)
+  }
+  return result
+}
+
+function dedupeImages(images: KakaoImageResult[]): KakaoImageResult[] {
+  const seen = new Set<string>()
+  const result: KakaoImageResult[] = []
+  for (const image of images) {
+    if (seen.has(image.imageUrl) || seen.has(image.thumbnailUrl)) continue
+    seen.add(image.imageUrl)
+    seen.add(image.thumbnailUrl)
+    result.push(image)
+  }
+  return result
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   const method = (req.method ?? 'GET').toUpperCase()
   if (method !== 'GET') {
@@ -244,7 +452,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     query = ''
   }
   if (!query) {
-    sendJson(res, 400, { error: 'QUERY_REQUIRED', message: '검색할 장소명(query)을 입력해 주세요.' })
+    sendJson(res, 400, { error: 'QUERY_REQUIRED', message: '검색할 장소명이나 주소(query)를 입력해 주세요.' })
     return
   }
   if (query.length > 120) query = query.slice(0, 120)
@@ -259,17 +467,36 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return
   }
 
-  const localUrl = `${LOCAL_KEYWORD_URL}?query=${encodeURIComponent(query)}&size=${PLACE_RESULT_SIZE}`
-  const imageUrl = `${IMAGE_SEARCH_URL}?query=${encodeURIComponent(query)}&size=${IMAGE_RESULT_SIZE}`
+  const naverClientId = readEnv('NAVER_CLIENT_ID')
+  const naverClientSecret = readEnv('NAVER_CLIENT_SECRET')
+  const useNaver = Boolean(naverClientId && naverClientSecret)
+  const naverHeaders: Record<string, string> = {
+    'X-Naver-Client-Id': naverClientId,
+    'X-Naver-Client-Secret': naverClientSecret,
+  }
 
-  const [localSettled, imageSettled] = await Promise.allSettled([
-    fetchKakao(localUrl, apiKey),
-    fetchKakao(imageUrl, apiKey),
+  const encodedQuery = encodeURIComponent(query)
+  const localUrl = `${LOCAL_KEYWORD_URL}?query=${encodedQuery}&size=${PLACE_RESULT_SIZE}`
+  const addressUrl = `${LOCAL_ADDRESS_URL}?query=${encodedQuery}&size=${PLACE_RESULT_SIZE}`
+  const imageUrl = `${IMAGE_SEARCH_URL}?query=${encodedQuery}&size=${IMAGE_RESULT_SIZE}`
+  const naverLocalUrl = `${NAVER_LOCAL_URL}?query=${encodedQuery}&display=${NAVER_PLACE_RESULT_SIZE}`
+  const naverImageUrl = `${NAVER_IMAGE_URL}?query=${encodedQuery}&display=${NAVER_IMAGE_RESULT_SIZE}&sort=sim`
+  const kakaoHeaders = { Authorization: `KakaoAK ${apiKey}` }
+
+  const addressLike = looksLikeAddressQuery(query)
+  const shouldCallAddressUpfront = addressLike
+
+  const [localSettled, imageSettled, addressSettled, naverLocalSettled, naverImageSettled] = await Promise.allSettled([
+    fetchUpstream(localUrl, kakaoHeaders),
+    fetchUpstream(imageUrl, kakaoHeaders),
+    shouldCallAddressUpfront ? fetchUpstream(addressUrl, kakaoHeaders) : Promise.resolve(null),
+    useNaver ? fetchUpstream(naverLocalUrl, naverHeaders, NAVER_TIMEOUT_MS) : Promise.resolve(null),
+    useNaver ? fetchUpstream(naverImageUrl, naverHeaders, NAVER_TIMEOUT_MS) : Promise.resolve(null),
   ])
 
   if (localSettled.status === 'rejected') {
     const reason = localSettled.reason
-    const upstreamStatus = reason instanceof KakaoUpstreamError ? reason.status : 502
+    const upstreamStatus = reason instanceof UpstreamError ? reason.status : 502
     sendJson(res, clientStatusForUpstream(upstreamStatus), {
       error: errorCodeForUpstream(upstreamStatus),
       message: describeUpstreamError(upstreamStatus),
@@ -277,9 +504,44 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return
   }
 
-  const places = extractDocuments<KakaoLocalDocument>(localSettled.value)
+  const keywordPlaces = extractDocuments<KakaoLocalDocument>(localSettled.value)
     .map(toPlaceResult)
     .filter((place): place is KakaoPlaceResult => place !== null)
+
+  let addressPlaces: KakaoPlaceResult[] = []
+  if (shouldCallAddressUpfront) {
+    if (addressSettled.status === 'fulfilled') {
+      addressPlaces = extractDocuments<KakaoAddressDocument>(addressSettled.value)
+        .map((doc) => toAddressPlaceResult(doc, query))
+        .filter((place): place is KakaoPlaceResult => place !== null)
+    }
+  } else if (keywordPlaces.length === 0) {
+    // 키워드 검색 결과가 없을 때만 주소 검색을 한 번 더 시도합니다.
+    try {
+      const payload = await fetchUpstream(addressUrl, kakaoHeaders)
+      addressPlaces = extractDocuments<KakaoAddressDocument>(payload)
+        .map((doc) => toAddressPlaceResult(doc, query))
+        .filter((place): place is KakaoPlaceResult => place !== null)
+    } catch {
+      addressPlaces = []
+    }
+  }
+
+  // 주소 형식 질의면 주소 검색 결과를 먼저 보여 주고, 나머지는 중복을 걸러 합칩니다.
+  const orderedKakaoPlaces = addressLike ? [...addressPlaces, ...keywordPlaces] : [...keywordPlaces, ...addressPlaces]
+  const places = dedupePlaces(orderedKakaoPlaces)
+
+  const naverErrorParts: string[] = []
+  if (useNaver && naverLocalSettled.status === 'fulfilled') {
+    const naverPlaces = extractItems<NaverLocalItem>(naverLocalSettled.value)
+      .map(toNaverLocalResult)
+      .filter((place): place is KakaoPlaceResult => place !== null)
+    for (const place of naverPlaces) {
+      if (!places.some((existing) => isSamePlace(existing, place))) places.push(place)
+    }
+  } else if (useNaver) {
+    naverErrorParts.push('지역 검색')
+  }
 
   let images: KakaoImageResult[] = []
   let imageError: { error: string; message: string } | undefined
@@ -289,10 +551,30 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       .filter((image): image is KakaoImageResult => image !== null)
   } else {
     const reason = imageSettled.reason
-    const upstreamStatus = reason instanceof KakaoUpstreamError ? reason.status : 502
+    const upstreamStatus = reason instanceof UpstreamError ? reason.status : 502
     imageError = {
       error: errorCodeForUpstream(upstreamStatus),
       message: describeUpstreamError(upstreamStatus),
+    }
+  }
+
+  if (useNaver) {
+    if (naverImageSettled.status === 'fulfilled') {
+      const naverImages = extractItems<NaverImageItem>(naverImageSettled.value)
+        .map(toNaverImageResult)
+        .filter((image): image is KakaoImageResult => image !== null)
+      images = [...images, ...naverImages]
+    } else {
+      naverErrorParts.push('사진 검색')
+    }
+  }
+  images = dedupeImages(images)
+
+  let naverError: { error: string; message: string } | undefined
+  if (naverErrorParts.length > 0) {
+    naverError = {
+      error: 'NAVER_UPSTREAM_ERROR',
+      message: `네이버 ${naverErrorParts.join('·')}이 응답하지 않아 카카오 검색 결과만 보여 드려요.`,
     }
   }
 
@@ -301,5 +583,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     places,
     images,
     ...(imageError ? { imageError } : {}),
+    ...(naverError ? { naverError } : {}),
   })
 }

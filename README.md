@@ -19,10 +19,11 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
   - 핀 클릭 시 미리보기 카드(수정/원본 링크/위치 다시 찍기)
 - **장소 추가·수정 모달**
   - 링크(URL) + `링크 확인`, 장소명, 요약, 대표 이미지 URL/파일 업로드(미리보기), 지역, 카테고리, 방문 상태, 방문일, 메모, `lat`/`lng`, `pin_rotation` 슬라이더
-  - **🗺️ 카카오로 맵주소·사진 찾기**: 장소명(있으면 지역도 함께 조합)으로 카카오 로컬 키워드 검색 + 카카오(다음) 이미지 검색을 호출해
-    - 장소 후보를 짧게 보여 주고, 클릭하면 **카카오맵 링크(`url`)**, **좌표(`lat`/`lng`)**, **지역(비어 있으면 주소에서 추론)**, **메모(주소·전화, 비어 있거나 없는 항목만)**를 채웁니다. (후보가 1곳이면 바로 채워요)
+  - **🔍 장소·주소·사진 자동 찾기**: 장소명이나 도로명·지번 주소(예: `성주순환로1길 8-3`, 있으면 지역도 함께 조합)로 통합 검색을 호출해
+    - 장소 후보를 짧게 보여 주고, 클릭하면 **지도 링크(`url`)**, **좌표(`lat`/`lng`)**, **지역(비어 있으면 주소에서 추론)**, **메모(주소·전화, 비어 있거나 없는 항목만)**를 채웁니다. (후보가 1곳이면 바로 채워요)
+    - 주소 형식의 검색어이거나 키워드 결과가 없으면 주소 검색 결과(좌표·도로명/지번 주소)도 함께 보여 줍니다. 주소 검색 결과에는 지도 링크가 없어 `https://map.kakao.com/link/map/…` 링크를 자동으로 만듭니다.
     - 이미지 검색 썸네일을 가로로 보여 주고, 클릭하면 대표 이미지(`image_url`)로 바로 적용됩니다. (대표 이미지가 비어 있으면 첫 번째 사진을 자동 선택)
-    - 실제 카카오 API 호출은 Vercel 서버리스 함수 `/api/kakao-place`가 대신하므로 브라우저에 REST API 키가 노출되지 않습니다.
+    - 외부 API 호출은 Vercel 서버리스 함수 `/api/kakao-place`가 대신하므로 브라우저에 API 키가 노출되지 않습니다. `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`가 설정돼 있으면 네이버 지역·이미지 검색 결과도 함께 합쳐 보여 줍니다(없어도 카카오만으로 동작).
   - **📸 캡처에서 자동 추출(핵심)**: 모달 안에 스크린샷을 올리거나 `Ctrl+V`로 붙여넣고 `✨ 캡처에서 자동 추출`을 누르면
     Gemini Vision(`gemini-3.5-flash-lite`) 또는 OpenAI(`gpt-4o-mini`)가 `{ title, phone, address, region, category, summary, photo_box }`를 뽑아 **빈 칸만** 채웁니다.
     `phone`·`address`는 메모가 비어 있을 때만 `전화: … / 주소: …` 형태로 메모에 들어가고, `photo_box`가 있으면 캡처에서 대표 사진 영역을 자동으로 잘라 대표 이미지로 넣습니다.
@@ -48,30 +49,38 @@ npm run dev      # http://localhost:5173
 npm run build    # 타입 체크 + 프로덕션 빌드
 ```
 
-## 🗺️ 카카오로 맵주소·사진 찾기 (Vercel 서버리스 함수)
+## 🔍 장소·주소·사진 자동 찾기 (Vercel 서버리스 함수)
 
-`api/kakao-place.ts`는 Vercel Node 서버리스 함수입니다. `KAKAO_REST_API_KEY` 환경변수로 카카오 API를 서버에서 호출합니다.
+`api/kakao-place.ts`는 Vercel Node 서버리스 함수입니다. `KAKAO_REST_API_KEY` 환경변수로 카카오 API를 서버에서 호출하고, `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`가 모두 있으면 네이버 검색 API도 함께 호출합니다.
 
-- 호출: `GET /api/kakao-place?query=<장소명 또는 장소명 지역>` (프론트에서는 `src/lib/kakao.ts`의 `searchKakaoPlace()`가 호출)
-- 카카오 로컬 키워드 검색 `https://dapi.kakao.com/v2/local/search/keyword.json?query=…&size=5` → `places[]`의 `name`, `address`, `roadAddress`, `phone`, `placeUrl`, `lat`, `lng`, `category`, `region`
+- 호출: `GET /api/kakao-place?query=<장소명 또는 도로명·지번 주소>` (프론트에서는 `src/lib/kakao.ts`의 `searchKakaoPlace()`가 호출)
+- 카카오 로컬 키워드 검색 `https://dapi.kakao.com/v2/local/search/keyword.json?query=…&size=5` → `places[]`의 `name`, `address`, `roadAddress`, `phone`, `placeUrl`, `lat`, `lng`, `category`, `region` (`place_url`이 없으면 `https://map.kakao.com/link/map/<이름>,<lat>,<lng>` 생성)
+- 카카오 로컬 주소 검색 `https://dapi.kakao.com/v2/local/search/address.json?query=…&size=5` → 키워드 결과가 없거나 주소 형식 질의(`성주순환로1길 8-3`, `성산리 123-4` 등)일 때 호출해 좌표·주소·지역을 보완
 - 카카오(다음) 이미지 검색 `https://dapi.kakao.com/v2/search/image?query=…&size=6` → `images[]`의 `imageUrl`, `thumbnailUrl`, `displaySitename`
+- (선택) 네이버 지역 검색 `https://openapi.naver.com/v1/search/local.json?query=…&display=5` / 이미지 검색 `https://openapi.naver.com/v1/search/image?query=…&display=6&sort=sim` → `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`가 모두 설정됐을 때만 호출합니다. 제목의 `<b>` 태그는 지우고, 카카오와 중복되는 장소·사진 URL은 걸러 합칩니다(`displaySitename: "네이버"`). 네이버 호출이 실패하거나 타임아웃이 나도 카카오 결과는 200으로 정상 반환하고 `naverError`를 함께 내려줍니다.
 - `KAKAO_REST_API_KEY`가 없으면 `500 { "error": "KAKAO_REST_API_KEY_MISSING", "message": "…" }`를 돌려주고, 모달에 안내 배너가 표시됩니다.
 - `vercel.json`의 rewrites는 `/api/` 경로를 SPA fallback(`index.html`)에서 제외해 `/api/kakao-place`가 서버리스 함수로 그대로 전달되게 합니다.
 
 ### 1) 카카오 REST API 키 발급
 1. [Kakao Developers](https://developers.kakao.com)에 로그인 → **내 애플리케이션** → 애플리케이션 선택(없으면 **애플리케이션 추가하기**로 새로 만들기)
 2. **앱 키**에서 **REST API 키**를 복사합니다.
-3. **카카오맵** 사용을 켜지 않아도 로컬 키워드 검색은 REST API 키만으로 동작합니다. (카카오 개발자 콘솔의 API 사용 설정에서 `카카오맵`이 꺼져 있으면 켜 주세요.)
+3. **카카오맵** 사용을 켜지 않아도 로컬 키워드·주소 검색은 REST API 키만으로 동작합니다. (카카오 개발자 콘솔의 API 사용 설정에서 `카카오맵`이 꺼져 있으면 켜 주세요.)
+
+### 1-1) (선택) 네이버 검색 API 키 발급
+1. [NAVER Developers](https://developers.naver.com)에 로그인 → **My Application** → **애플리케이션 등록**
+2. 사용 API에서 **검색**을 선택하고 비로그인 오픈 API 권한을 등록한 뒤 **Client ID**와 **Client Secret**을 복사합니다.
+3. Vercel 환경변수에 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`을 등록합니다. (둘 중 하나만 있으면 네이버 검색은 호출하지 않습니다.)
 
 ### 2) Vercel 환경변수 등록 + Redeploy
 1. [Vercel](https://vercel.com) → 프로젝트 → **Settings** → **Environment Variables**
 2. Key: `KAKAO_REST_API_KEY` / Value: 복사한 REST API 키 → **Save** (Production·Preview·Development 모두 체크)
+   - 네이버 검색도 쓸 경우 `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`도 같은 방법으로 추가합니다.
 3. **Deployments** 탭에서 최신 배포 오른쪽 `⋯` → **Redeploy** (환경변수는 새 배포부터 적용됩니다.)
-4. 배포가 끝나면 앱에서 `+ 장소 추가` → 장소명 입력 → **🗺️ 카카오로 맵주소·사진 찾기** 버튼으로 확인합니다.
+4. 배포가 끝나면 앱에서 `+ 장소 추가` → 장소명·주소 입력 → **🔍 장소·주소·사진 자동 찾기** 버튼으로 확인합니다.
 
 ### 로컬에서 `/api` 함수까지 테스트하려면
-- `vercel dev`(Vercel CLI)로 실행하면 `/api/kakao-place`도 함께 실행됩니다. (`KAKAO_REST_API_KEY`는 `.env` 또는 셸 환경변수로 지정)
-- `npm run dev`(Vite)만 실행하면 `/api` 함수가 없으므로 검색 버튼은 "카카오 검색 API를 찾지 못했어요" 안내를 보여 줍니다.
+- `vercel dev`(Vercel CLI)로 실행하면 `/api/kakao-place`도 함께 실행됩니다. (`KAKAO_REST_API_KEY`과 필요 시 `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`은 `.env` 또는 셸 환경변수로 지정)
+- `npm run dev`(Vite)만 실행하면 `/api` 함수가 없으므로 검색 버튼은 "검색 API(/api/kakao-place)를 찾지 못했어요" 안내를 보여 줍니다.
 
 ## 🔑 캡처 자동 추출 테스트 방법
 
@@ -119,7 +128,7 @@ coco-place/
 ├─ tsconfig.json
 ├─ .env.example
 ├─ api/
-│  └─ kakao-place.ts         # Vercel 서버리스 함수: 카카오 로컬 + 이미지 검색
+│  └─ kakao-place.ts         # Vercel 서버리스 함수: 카카오 키워드·주소·이미지 + (선택) 네이버 지역·이미지 검색
 ├─ public/covers/            # 샘플 카드용 SVG 커버 6종
 └─ src/
    ├─ main.tsx
@@ -140,14 +149,14 @@ coco-place/
       ├─ PlaceCard.tsx
       ├─ CoverFallback.tsx
       ├─ MapPage.tsx         # leaflet 직접 사용 + 폴라로이드 핀
-      ├─ PlaceModal.tsx      # 추가/수정 + 카카오 검색 + 캡처 자동 추출 + JSON 대체
+      ├─ PlaceModal.tsx      # 추가/수정 + 장소·주소·사진 자동 찾기 + 캡처 자동 추출 + JSON 대체
       └─ ApiKeyModal.tsx     # Vision API 키 설정
 ```
 
 ## 🧪 기술 메모
 
 - **의존성**: `react@18`, `react-dom@18`, `leaflet@1.9`, `@types/leaflet`, `vite@6`, `typescript`, `@vitejs/plugin-react`
-- **서버리스 함수**: `api/kakao-place.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
+- **서버리스 함수**: `api/kakao-place.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
 - `react-leaflet`은 React 18/19 peer dependency 충돌이 잦아 사용하지 않았고, `MapPage.tsx`의 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. (StrictMode에서도 깨지지 않게 cleanup에서 `map.remove()` 처리)
 - 지도 타일은 OpenStreetMap 공개 타일(`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`)을 사용합니다. 대량 트래픽에는 OSM 타일 사용 정책을 확인하세요.
 - 모든 데이터는 브라우저 `localStorage`에만 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키)

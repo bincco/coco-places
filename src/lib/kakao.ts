@@ -1,8 +1,8 @@
 /**
- * 카카오 로컬(장소) 검색 + 카카오(다음) 이미지 검색 클라이언트.
- * 실제 카카오 API 호출은 Vercel 서버리스 함수 `/api/kakao-place` 가 대신하며
- * (REST API 키는 서버 환경변수 `KAKAO_REST_API_KEY` 에만 있음),
- * 이 파일은 그 함수를 호출하고 응답을 정리합니다.
+ * 통합 장소 검색(/api/kakao-place) 클라이언트 — 장소명·도로명·지번 주소로
+ * 장소 후보(주소·좌표·전화·지도 링크)와 대표 사진 후보를 가져옵니다.
+ * 실제 외부 API 호출은 Vercel 서버리스 함수 `/api/kakao-place`가 대신하며
+ * (API 키는 서버 환경변수에만 있음), 이 파일은 그 함수를 호출하고 응답을 정리합니다.
  */
 
 export interface KakaoPlace {
@@ -30,6 +30,7 @@ export interface KakaoPlaceSearchResult {
   places: KakaoPlace[]
   images: KakaoImage[]
   imageError?: { error: string; message: string }
+  naverError?: { error: string; message: string }
 }
 
 export class KakaoPlaceSearchError extends Error {
@@ -148,7 +149,7 @@ function errorMessageForCode(code: string, status: number): string {
 /** `/api/kakao-place?query=…` 를 호출해 장소 후보와 이미지 후보를 가져옵니다. */
 export async function searchKakaoPlace(query: string, signal?: AbortSignal): Promise<KakaoPlaceSearchResult> {
   const q = query.trim()
-  if (!q) throw new KakaoPlaceSearchError('QUERY_REQUIRED', '먼저 장소명을 입력해 주세요.')
+  if (!q) throw new KakaoPlaceSearchError('QUERY_REQUIRED', '먼저 장소명이나 도로명·지번 주소를 입력해 주세요.')
 
   let res: Response
   try {
@@ -161,7 +162,7 @@ export async function searchKakaoPlace(query: string, signal?: AbortSignal): Pro
     if (err instanceof DOMException && err.name === 'AbortError') throw err
     throw new KakaoPlaceSearchError(
       'NETWORK_ERROR',
-      '카카오 검색 서버에 연결하지 못했어요. 네트워크 상태를 확인하고 다시 시도해 주세요.',
+      '검색 서버에 연결하지 못했어요. 네트워크 상태를 확인하고 다시 시도해 주세요.',
     )
   }
 
@@ -178,12 +179,12 @@ export async function searchKakaoPlace(query: string, signal?: AbortSignal): Pro
     if (res.status === 404) {
       throw new KakaoPlaceSearchError(
         'ENDPOINT_NOT_FOUND',
-        '카카오 검색 API(/api/kakao-place)를 찾지 못했어요. Vercel 배포가 끝난 뒤 사용할 수 있어요.',
+        '검색 API(/api/kakao-place)를 찾지 못했어요. Vercel 배포가 끝난 뒤 사용할 수 있어요.',
       )
     }
     throw new KakaoPlaceSearchError(
       'NOT_JSON',
-      '카카오 검색 API가 JSON이 아닌 응답을 보냈어요. Vercel 배포와 /api 라우팅(vercel.json)을 확인해 주세요.',
+      '검색 API가 JSON이 아닌 응답을 보냈어요. Vercel 배포와 /api 라우팅(vercel.json)을 확인해 주세요.',
     )
   }
 
@@ -196,6 +197,7 @@ export async function searchKakaoPlace(query: string, signal?: AbortSignal): Pro
   const rawPlaces = Array.isArray(payload.places) ? payload.places : []
   const rawImages = Array.isArray(payload.images) ? payload.images : []
   const rawImageError = payload.imageError
+  const rawNaverError = payload.naverError
 
   const places = rawPlaces.map(toKakaoPlace).filter((place): place is KakaoPlace => place !== null)
   const images = rawImages.map(toKakaoImage).filter((image): image is KakaoImage => image !== null)
@@ -209,10 +211,20 @@ export async function searchKakaoPlace(query: string, signal?: AbortSignal): Pro
     }
   }
 
+  let naverError: KakaoPlaceSearchResult['naverError']
+  if (rawNaverError && typeof rawNaverError === 'object') {
+    const ne = rawNaverError as Record<string, unknown>
+    naverError = {
+      error: asString(ne.error) || 'NAVER_SEARCH_FAILED',
+      message: asString(ne.message) || '네이버 검색 일부에 실패했어요.',
+    }
+  }
+
   return {
     query: asString(payload.query) || q,
     places,
     images,
     ...(imageError ? { imageError } : {}),
+    ...(naverError ? { naverError } : {}),
   }
 }
