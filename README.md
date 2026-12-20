@@ -18,12 +18,16 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
   - **사진 오른쪽 위 원형 `✓` 체크 버튼(세 보기 공통)**: 누르면 바로 `다녀온 곳`을 토글합니다(`visited_at`에 방문 시각 기록, `aria-pressed`·`aria-label`·`title` 제공). 토글 순간에는 목록 순서를 바꾸지 않아 카드가 제자리에서 색·상태만 바뀝니다. 다녀온 곳이면 초록 채움 + 흰 체크, 가볼 곳이면 반투명 어두운 원 + 흰 테두리 + 흐린 체크. 편집 모드에서는 숨겨집니다.
   - **✓ 체크 토스트 `[✏️ 한줄평]` 버튼**: `가볼 곳 → 다녀온 곳`으로 체크할 때만 하단 토스트에 `✓ 다녀온 곳으로 체크했어요` + `✏️ 한줄평` 버튼이 4.5초 동안 함께 뜹니다. 버튼을 누르면 토스트가 닫히고 작고 가벼운 한줄평 입력 팝업(`「{장소명}」 어땠나요?`, placeholder `예: 아기의자 있고 크림파스타가 맛있었어요`)이 열립니다. 기존 `memo`가 있으면 기본값으로 채워 두어 실수로 날리지 않으며, `저장`을 누르면 해당 장소의 `memo`·`updated_at`이 갱신되고 `한줄평을 남겼어요` 토스트가 표시된 뒤 상세 보기 `📝 내 메모`에 그대로 나타납니다(`취소`·`Esc`·배경 클릭으로 닫힘). 체크 해제(`다녀온 곳 → 가볼 곳`) 때는 일반 토스트만 뜹니다.
   - **상단 바·우측 하단 플로팅 `+` 버튼**: 상단 바에는 `📍 코코플레이스 {개수}`와 `모아보기 · 포토맵` 탭만 남기고, 장소 담기는 화면 우측 하단의 동그란 **`+` 버튼**(56px, `right: 20px`, `bottom: 20px + 안전영역`, `aria-label`·`title`=`장소 담기`)으로 옮겼습니다. 누르면 `+ 장소 담기` 등록 모달이 열립니다. 꾹 누르기 편집 모드·모든 모달(등록/수정·상세 보기·한줄평 팝업·AI 설정)·포토맵 미리보기 카드가 열려 있으면 숨고, 토스트는 `+` 버튼 위쪽(`bottom: 88px + 안전영역`)에 떠서 겹치지 않습니다.
-  - **상단 계정/동기화 버튼 (Supabase 환경변수가 설정됐을 때만)**: 상단 바 오른쪽에 작은 알약 버튼이 붙습니다. 비로그인이면 **`로그인`** 버튼(누르면 로그인 모달), 로그인 상태면 유저 아바타/이니셜 + **`동기화 중` / `클라우드 연결됨`**(실패 시 `동기화 오류`) 표시 + 클릭 시 간단한 메뉴(**지금 다시 동기화** · **로그아웃**). `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 비어 있으면 버튼 자체가 보이지 않고 기존 `localStorage` 전용 모드로 똑같이 동작합니다.
-  - **로그인 모달 (`src/components/LoginModal.tsx`)**: `로그인` 버튼을 누르면 중앙/바텀시트 모달(스크롤 잠금 · 아래로 쓸어내려 닫기)이 열립니다. **이메일·비밀번호**(`signInWithPassword`) 로그인과 **새 계정 만들기**(`signUp`, 비밀번호 6자 이상·비밀번호 확인)만 있습니다. Supabase 대시보드 `Confirm email` 이 꺼져 있으면 가입 즉시 세션이 생겨 바로 로그인·클라우드 동기화가 이어지고, 켜져 있으면 가입 확인 메일 안내를 보여 줍니다.
+  - **상단 계정/동기화 버튼 (Supabase 환경변수가 설정됐을 때만)**: 상단 바 오른쪽에 작은 알약 버튼이 붙습니다. 비로그인이면 **`로그인`** 버튼(누르면 로그인 모달), 로그인 상태면 유저 아바타/이니셜 + **`동기화 중` / `클라우드 연결됨`**(실패 시 `동기화 오류`) 표시 + 클릭 시 계정 메뉴(**🔄 지금 다시 동기화** · **🔑 비밀번호 변경** · **📄 개인정보처리방침** · **📜 이용약관** · **로그아웃** · 빨간 경고 스타일 **⚠️ 회원 탈퇴**). `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 비어 있으면 버튼 자체가 보이지 않고 기존 `localStorage` 전용 모드로 똑같이 동작합니다.
+  - **로그인 모달 (`src/components/LoginModal.tsx`)**: `로그인` 버튼을 누르면 중앙/바텀시트 모달(스크롤 잠금 · 아래로 쓸어내려 닫기)이 열립니다. **이메일·비밀번호**(`signInWithPassword`) 로그인과 **새 계정 만들기**(`signUp`, 비밀번호 6자 이상·비밀번호 확인), 비밀번호를 잊었을 때의 **`비밀번호를 잊으셨나요?`**(`resetPasswordForEmail`, `redirectTo = origin + '/'`)가 있습니다. 하단에는 **개인정보처리방침** · **이용약관** 링크가 있습니다. Supabase 대시보드 `Confirm email` 이 꺼져 있으면 가입 즉시 세션이 생겨 바로 로그인·클라우드 동기화가 이어지고, 켜져 있으면 가입 확인 메일 안내를 보여 줍니다.
+  - **비밀번호 변경 · 찾기 (`ChangePasswordModal`)**: 로그인 상태에서 계정 메뉴의 **🔑 비밀번호 변경** → 새 비밀번호(6자 이상)·확인 입력 → `supabase.auth.updateUser({ password })`. 비밀번호 찾기 메일의 링크를 누르면 앱(`/`)으로 돌아오는데, App 의 `onAuthStateChange` 가 `PASSWORD_RECOVERY` 이벤트를 받아 **새 비밀번호 설정 모달**을 자동으로 열어 같은 모달에서 새 비밀번호를 저장합니다.
+  - **회원 탈퇴 (`DeleteAccountModal` + `/api/delete-account`)**: 계정 메뉴의 빨간 **⚠️ 회원 탈퇴** → 확인 모달(“저장된 클라우드 장소와 계정이 모두 삭제되며 복구할 수 없어요. 정말 탈퇴할까요?”) → 확인 시 `POST /api/delete-account`(`Authorization: Bearer <access_token>`). 서버 함수가 `getUser(token)` 으로 본인을 확인한 뒤 `public.places` 의 내 장소를 지우고 `auth.admin.deleteUser` 로 계정을 완전히 삭제합니다. 성공하면 이 기기의 로컬 세션을 정리하고 `회원 탈퇴가 완료되었어요.` 토스트를 띄웁니다(기기의 로컬 장소는 남음).
+  - **개인정보처리방침 · 이용약관 (`src/components/LegalModal.tsx`)**: 로그인 모달 하단과 계정 메뉴에서 언제든 열리는 탭 모달(스크롤 잠금 · 아래로 쓸어내려 닫기). 수집 항목(이메일, 저장한 장소·메모·사진 URL), 보관·처리 위탁(Supabase·Vercel), AI 자동 채우기·카카오/네이버 검색 시 외부 전송, 회원 탈퇴 시 즉시 파기, 문의처(앱 내 문의처 추후 등록 예정)를 실제 동작대로 적었습니다.
   - 지역·카테고리 태그, 제목, 요약, 도메인별 링크 버튼(`인스타 ↗`·`블로그 ↗`·`유튜브 ↗`·`바로가기 ↗`, 링크가 없으면 `링크 없음`) — 카드 겉면에서 `✏️ 수정` 버튼은 뺐습니다.
   - **📍 지역 태그**를 누르면 지도 선택 팝업(4종)이 열립니다: **카카오맵**(저장된 `map_url` 우선, 없으면 좌표 또는 장소명 검색) · **네이버지도** · **티맵**(모바일 앱 전용 딥링크) · **구글지도**
-- **모달 공통 동작 — iOS Safari 뒷페이지 스크롤 잠금 · 아래로 쓸어내려 닫기**
-  - 모달(장소 담기·수정, 상세 보기, 한줄평 팝업, AI 설정)이 하나라도 열려 있는 동안 `src/lib/scrollLock.ts`가 `body`를 `position: fixed; top: -${scrollY}px; left: 0; right: 0; width: 100%;`로 고정합니다(참조 카운트라 상세 → 수정 전환, AI 설정 겹침처럼 모달이 이어져도 스크롤 위치가 튀지 않음). 모두 닫히면 원래 `scrollY`로 복원합니다.
+- **모달 공통 동작 — iOS Safari 뒷페이지 스크롤 잠금 · 아래로 쓸어내려 닫기 · 가상 키보드 대응**
+  - 모달(장소 담기·수정, 상세 보기, 한줄평 팝업, AI 설정, 로그인, 약관, 비밀번호, 탈퇴 확인)이 하나라도 열려 있는 동안 `src/lib/scrollLock.ts`가 `body`를 `position: fixed; top: -${scrollY}px; left: 0; right: 0; width: 100%;`로 고정합니다(참조 카운트라 상세 → 수정 전환, AI 설정 겹침처럼 모달이 이어져도 스크롤 위치가 튀지 않음). 모두 닫히면 원래 `scrollY`로 복원합니다.
+  - **iOS 가상 키보드 대응 (`src/lib/useVisualViewportFit.ts`)**: 모달이 열려 있는 동안에만 `window.visualViewport` 의 `resize`·`scroll` 를 감지해 보이는 영역(키보드 위)을 `--modal-vv-height`·`--modal-vv-top` CSS 변수와 `html.modal-keyboard-open` 클래스로 반영합니다. `.modal-backdrop` 이 그 영역에 맞춰지고 `.modal-sheet` 는 키보드 위에서만 스크롤되며, 입력칸에 포커스가 가면 키보드가 올라온 뒤 `scrollIntoView({ block: 'center', behavior: 'smooth' })` 로 입력칸이 가운데 보이게 합니다. 모달이 닫히면 변수를 지워 일반 화면·데스크톱에는 영향이 없습니다.
   - `.modal-backdrop`·`.modal-sheet`·`.modal-body`·`.detail-body`에 `overscroll-behavior: contain; -webkit-overflow-scrolling: touch;`를 두고, 헤더·그랩 핸들·배경 위 `touchmove`는 뒷페이지 스크롤을 막습니다(5px 이내 미세 움직임·버튼 탭·입력칸 조작은 그대로 유지).
   - 각 모달 상단 헤더 위에 iOS 시트 느낌의 작은 **그랩 핸들 막대**(`.sheet-handle`, 36×4px 연한 회색)가 있습니다. 헤더·그랩 핸들(또는 본문 `scrollTop === 0`)을 아래로 끌면 시트가 손가락을 따라 `translateY(dy)`로 내려오고, 손을 뗐을 때 **`dy >= 85px` 또는 아래 방향 속도 `vy > 0.45px/ms`**면 아래로 슬라이드 아웃되며 닫힙니다. 기준 미만(예: 30px)이면 `transition: transform 0.22s ease`로 `translateY(0)`에 제자리 복귀합니다.
   - 본문이 이미 아래로 스크롤된 상태(`scrollTop > 0`)에서는 드래그해도 시트가 내려오지 않고 보통처럼 내용 스크롤이 먼저 동작합니다. `input`·`textarea`·`select` 위 터치는 시트 제스처로 가로채지 않습니다.
@@ -92,8 +96,10 @@ npm run build    # 타입 체크 + 프로덕션 빌드
   3. 원격에 데이터가 이미 있으면 `starter-` 샘플은 건너뛰고 **로컬에만 있는 사용자 장소만** 원격으로 upsert 해 병합(폰에 담아 둔 장소가 날아가지 않음)
   4. `가볼 곳 위 · 다녀온 곳 아래`로 정리한 결과를 화면과 `localStorage`에 캐시
 - **실시간 CRUD 동기화**: 추가·수정·삭제·방문 체크·한줄평·드래그 순서 변경은 로컬에 즉시 반영(낙관적 UI) 후, 이전 동기화 목록과 달라진 행만 `upsert`/`delete`를 큐에 넣어 순서대로 백그라운드 실행합니다. 실패해도 앱은 멈추지 않고 콘솔 경고 + 토스트(`클라우드 동기화에 실패했어요 — 이 기기에는 저장돼요`) 후 버튼이 `동기화 오류`로 바뀝니다.
-- **계정 메뉴**: 로그인 상태 버튼을 누르면 **🔄 지금 다시 동기화**(못 올린 변경을 먼저 밀어 넣고 다시 불러와 병합) · **로그아웃**.
-- **보안**: 테이블은 RLS 로 `auth.uid() = user_id` 행만 SELECT/INSERT/UPDATE/DELETE 가능합니다. anon 키는 공개돼도 되는 공개 키이고, 로그인한 본인 행만 접근됩니다.
+- **계정 메뉴**: 로그인 상태 버튼을 누르면 **🔄 지금 다시 동기화** · **🔑 비밀번호 변경** · **📄 개인정보처리방침** · **📜 이용약관** · **로그아웃** · **⚠️ 회원 탈퇴**.
+- **비밀번호 찾기**: 로그인 모달의 `비밀번호를 잊으셨나요?` → `supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/' })`. Supabase **Authentication → URL Configuration → Redirect URLs** 에 `https://coco-places.vercel.app` (과 로컬 테스트용 `http://localhost:5173`)이 들어 있어야 메일 링크가 앱으로 돌아옵니다. 돌아오면 `PASSWORD_RECOVERY` 이벤트로 새 비밀번호 설정 모달이 자동으로 열립니다.
+- **회원 탈퇴 (`api/delete-account.ts`)**: `POST /api/delete-account` + `Authorization: Bearer <Supabase access_token>`. 서버 함수가 `supabaseAdmin.auth.getUser(token)` 으로 본인을 확인(토큰 없음·무효 → 401, 다른 메서드 → 405)한 뒤 `public.places` 에서 `user_id` 행을 지우고 `supabaseAdmin.auth.admin.deleteUser(user.id)` 로 계정을 삭제합니다. Vercel 환경변수 **`SUPABASE_SERVICE_ROLE_KEY`**(서버 전용 · `VITE_` 접두사 금지)가 필요합니다.
+- **보안**: 테이블은 RLS 로 `auth.uid() = user_id` 행만 SELECT/INSERT/UPDATE/DELETE 가능합니다. anon 키는 공개돼도 되는 공개 키이고, 로그인한 본인 행만 접근됩니다. `SUPABASE_SERVICE_ROLE_KEY` 는 서버 함수에서만 읽으며 브라우저 번들·저장소에 넣지 않습니다.
 
 ### 1) Supabase 프로젝트 만들기 + SQL 실행
 1. [supabase.com](https://supabase.com) → 로그인 → **New project** (이름 예: `coco-places`, 비밀번호·리전 선택).
@@ -202,6 +208,7 @@ coco-place/
 ├─ .env.example
 ├─ api/
 │  ├─ kakao-place.ts         # Vercel 서버리스 함수: 카카오 키워드·주소·이미지 + (선택) 네이버 지역·이미지 검색
+│  ├─ delete-account.ts      # Vercel 서버리스 함수: 회원 탈퇴(토큰 검증 → public.places 내 행 삭제 → 계정 삭제)
 │  └─ naver-auth.ts          # Vercel 서버리스 함수: 네이버 로그인 브리지(OAuth → Supabase magiclink 토큰)
 ├─ supabase/
 │  └─ schema.sql             # public.places 테이블 + RLS 정책 (SQL Editor 에 붙여넣고 실행)
@@ -224,10 +231,14 @@ coco-place/
    │  ├─ og.ts               # VITE_OG_FUNCTION_URL 링크 메타데이터
    │  ├─ scrollLock.ts       # iOS Safari 뒷페이지 스크롤 잠금(참조 카운트 body fixed · touchmove 가드)
    │  ├─ useSwipeToDismiss.ts # 모달 시트 아래로 쓸어내려 닫기 제스처 훅
+   │  ├─ useVisualViewportFit.ts # iOS 가상 키보드가 올라와도 모달이 가려지지 않게 visualViewport 영역에 맞추는 훅
    │  └─ imageFallback.ts    # 인라인 SVG 대체 이미지
    └─ components/
       ├─ TopBar.tsx
-      ├─ LoginModal.tsx      # 로그인 모달(이메일·비밀번호 로그인 / 새 계정 만들기)
+      ├─ LoginModal.tsx      # 로그인 모달(이메일·비밀번호 로그인 / 새 계정 만들기 / 비밀번호 찾기)
+      ├─ LegalModal.tsx      # 개인정보처리방침 · 이용약관 탭 모달
+      ├─ ChangePasswordModal.tsx # 비밀번호 변경 · 비밀번호 찾기 후 새 비밀번호 설정 모달
+      ├─ DeleteAccountModal.tsx  # 회원 탈퇴 확인 모달
       ├─ BoardPage.tsx       # 모아보기 — 필터·보기 전환(카드/리스트/앨범)·꾹 누르기 편집·드래그 순서 변경
       ├─ PlaceCard.tsx       # ⊞ 카드 보기 폴라로이드 카드
       ├─ PlaceListItem.tsx   # ☰ 리스트 보기 한 줄(지역·요약·썸네일)
@@ -244,7 +255,7 @@ coco-place/
 ## 🧪 기술 메모
 
 - **의존성**: `react@18`, `react-dom@18`, `leaflet@1.9`, `@supabase/supabase-js@2.120`, `@types/leaflet`, `vite@6`, `typescript`, `@vitejs/plugin-react`
-- **서버리스 함수**: `api/kakao-place.ts`·`api/naver-auth.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
+- **서버리스 함수**: `api/kakao-place.ts`·`api/delete-account.ts`·`api/naver-auth.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
 - `react-leaflet`은 React 18/19 peer dependency 충돌이 잦아 사용하지 않았고, `MapPage.tsx`의 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. (StrictMode에서도 깨지지 않게 cleanup에서 `map.remove()` 처리)
 - 지도 타일은 OpenStreetMap 공개 타일(`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`)을 사용합니다. 대량 트래픽에는 OSM 타일 사용 정책을 확인하세요.
 - 모든 데이터는 브라우저 `localStorage`에 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`) `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 설정돼 있고 로그인하면 같은 목록이 Supabase `public.places`에도 동기화됩니다(로그아웃해도 `localStorage` 캐시는 남음). Supabase 세션 토큰은 supabase-js 가 브라우저 `localStorage`의 `sb-<ref>-auth-token` 키에 보관합니다.
