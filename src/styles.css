@@ -534,6 +534,11 @@ button:disabled {
   box-shadow: var(--shadow);
 }
 
+/* 카드·리스트·앨범 모두 본문을 누르면 상세 보기 모달이 열린다(편집 모드 제외) */
+.place-card:not(.is-editing) {
+  cursor: pointer;
+}
+
 .card-media {
   position: relative;
   width: 100%;
@@ -1445,6 +1450,144 @@ button:disabled {
   min-width: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+/* ---------------- 장소 상세 보기 모달 (읽기 전용) ---------------- */
+.place-detail-modal {
+  max-width: min(560px, 100%);
+}
+
+.detail-header {
+  align-items: center;
+  gap: 8px;
+  padding: 14px 14px 10px;
+}
+
+.detail-header-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+
+.detail-header-pin {
+  flex-shrink: 0;
+}
+
+.detail-header-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.detail-edit-btn {
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: transform 120ms ease-out;
+}
+
+.detail-edit-btn:active {
+  transform: scale(0.96);
+}
+
+.detail-body {
+  gap: 12px;
+  padding-bottom: 14px;
+}
+
+.detail-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--fill);
+}
+
+.detail-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 상세 창 대표 이미지 오른쪽 위 원형 ✓ 체크 (카드·리스트·앨범의 .photo-check 와 같은 모양) */
+.photo-check--detail {
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  font-size: 17px;
+}
+
+.detail-tags {
+  gap: 5px;
+}
+
+.detail-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+
+.detail-summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--quiet);
+  white-space: pre-wrap;
+}
+
+.detail-memo {
+  background: var(--fill);
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detail-memo-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--quiet);
+}
+
+.detail-memo-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.detail-footer {
+  justify-content: flex-end;
+}
+
+.detail-link-btn {
+  height: 40px;
 }
 
 /* Fields */

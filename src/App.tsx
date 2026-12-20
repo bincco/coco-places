@@ -4,6 +4,7 @@ import { BoardPage } from './components/BoardPage'
 import { MapPage } from './components/MapPage'
 import { PlaceModal } from './components/PlaceModal'
 import type { PlaceFormData } from './components/PlaceModal'
+import { PlaceDetailModal } from './components/PlaceDetailModal'
 import { ApiKeyModal } from './components/ApiKeyModal'
 import { usePathname } from './hooks/usePathname'
 import { loadApiKeys, loadPlaces, newPlaceId, saveApiKeys, savePlaces } from './lib/storage'
@@ -22,6 +23,9 @@ export default function App() {
   const [places, setPlaces] = useState<Place[]>(() => groupPlacesByStatus(loadPlaces()))
   const [keys, setKeys] = useState<ApiKeys>(() => loadApiKeys())
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
+  // 상세 보기 모달(읽기 전용)에 보여 줄 장소 id — places 가 바뀌면(✓ 토글 등) 항상 최신 상태로 다시 그린다
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const detailPlace = detailId ? places.find((p) => p.id === detailId) ?? null : null
   const [apiKeyOpen, setApiKeyOpen] = useState(false)
   const [toast, setToast] = useState('')
   const toastTimer = useRef<number | null>(null)
@@ -87,11 +91,24 @@ export default function App() {
     [places, showToast],
   )
 
+  // 카드·리스트·앨범에서 장소를 누르면 상세 보기 모달을 연다(수정 폼이 아닌 읽기 전용 창)
+  const handleOpenDetail = useCallback((place: Place) => {
+    setModal({ open: false, place: null })
+    setDetailId(place.id)
+  }, [])
+
+  const handleCloseDetail = useCallback(() => {
+    setDetailId(null)
+  }, [])
+
+  // 상세 보기의 ✏️ 수정 · 포토맵 미리보기의 ✏️ 수정/메모 → 상세 창을 닫고 PlaceModal(수정 모드)로 전환
   const handleEdit = useCallback((place: Place) => {
+    setDetailId(null)
     setModal({ open: true, place })
   }, [])
 
   const handleAdd = useCallback(() => {
+    setDetailId(null)
     setModal({ open: true, place: null })
   }, [])
 
@@ -203,7 +220,7 @@ export default function App() {
           <BoardPage
             places={places}
             onToggleVisited={handleToggleVisited}
-            onEdit={handleEdit}
+            onOpenDetail={handleOpenDetail}
             onAdd={handleAdd}
             onDeletePlace={handleDeletePlace}
             onReorderPlaces={handleReorderPlaces}
@@ -211,6 +228,13 @@ export default function App() {
           />
         )}
       </main>
+
+      <PlaceDetailModal
+        place={detailPlace}
+        onClose={handleCloseDetail}
+        onEdit={handleEdit}
+        onToggleVisited={handleToggleVisited}
+      />
 
       <PlaceModal
         open={modal.open}
