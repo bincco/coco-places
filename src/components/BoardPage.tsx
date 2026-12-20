@@ -21,6 +21,16 @@ const LONG_PRESS_MOVE_TOLERANCE = 8
 /** 드래그 중 화면 가장자리 자동 스크롤 영역·속도 */
 const DRAG_EDGE_SCROLL_ZONE = 84
 const DRAG_EDGE_SCROLL_STEP = 12
+/** 한 번 순서를 바꾼 뒤 FLIP 이동(220ms)이 끝날 때까지 추가 교환을 막는 쿨다운(ms) */
+const SWAP_COOLDOWN_MS = 260
+/** 대상 카드 영역 안쪽(가로·세로 20%~80%)에 들어왔을 때만 교환 — 경계선에서의 왕복(핑퐁) 방지 */
+const SWAP_EDGE_MARGIN = 0.2
+/** 자리가 바뀐 다른 카드의 FLIP 이동 애니메이션 시간(ms) */
+const FLIP_DURATION_MS = 220
+/** 모바일·1열 그리드에서 드래그 카드의 가로 흔들림 허용 범위(px) */
+const MOBILE_DRAG_X_LIMIT = 18
+/** 이 폭 미만이면 모바일 그리드로 본다 (styles.css 의 모바일 기준과 동일) */
+const MOBILE_MEDIA_QUERY = '(max-width: 639px)'
 
 interface LongPressState {
   timer: number
@@ -40,12 +50,52 @@ interface DragState {
   lastClientY: number
   tx: number
   ty: number
+  /** 이 시각(performance.now)까지는 추가 교환을 하지 않는다 */
+  cooldownUntil: number
+  /** 모바일·1열 그리드에서는 가로 이동을 ±MOBILE_DRAG_X_LIMIT px로 제한 */
+  clampX: boolean
   onMove: (ev: PointerEvent) => void
   onEnd: (ev: PointerEvent) => void
 }
 
+interface Box {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
 function uniqueSorted(values: string[]): string[] {
   return Array.from(new Set(values.map((v) => v.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko'))
+}
+
+/**
+ * transform·애니메이션에 영향을 받지 않는 레이아웃 슬롯 좌표(뷰포트 기준).
+ * offsetLeft/offsetTop/offsetWidth/offsetHeight 는 회전(cp-jiggle)·FLIP 이동 중에도 레이아웃 자리를 그대로 준다.
+ */
+function getLayoutBox(el: HTMLElement): Box {
+  const parent = el.offsetParent instanceof HTMLElement ? el.offsetParent : null
+  let left = el.offsetLeft
+  let top = el.offsetTop
+  if (parent) {
+    const parentRect = parent.getBoundingClientRect()
+    left = parentRect.left + parent.clientLeft + el.offsetLeft
+    top = parentRect.top + parent.clientTop + el.offsetTop
+  }
+  return { left, top, width: el.offsetWidth, height: el.offsetHeight }
+}
+
+/** 그리드의 현재 열 수 (computed grid-template-columns 의 트랙 수) */
+function getGridColumnCount(grid: HTMLElement): number {
+  const template = window.getComputedStyle(grid).gridTemplateColumns
+  if (!template || template === 'none') return 1
+  return template.trim().split(/\s+/).filter(Boolean).length
+}
+
+/** 1열 그리드이거나 모바일 폭이면 드래그 카드의 가로 흔들림을 억제한다 */
+function shouldClampDragX(grid: HTMLElement | null): boolean {
+  if (window.matchMedia(MOBILE_MEDIA_QUERY).matches) return true
+  return grid ? getGridColumnCount(grid) <= 1 : false
 }
 
 export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlace, onReorderPlaces }: BoardPageProps) {
@@ -62,7 +112,8 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
   const longPressRef = useRef<LongPressState | null>(null)
   const dragRef = useRef<DragState | null>(null)
   const rafRef = useRef<number | null>(null)
-  const prevRectsRef = useRef<Map<string, DOMRect> | null>(null)
+  const prevSlotsRef = useRef<Map<string, Box> | null>(null)
+  const flipAnimsRef = useRef<Map<string, Animation>>(new Map())
 
   const placesRef = useRef(places)
   placesRef.current = places
@@ -112,6 +163,18 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
     window.removeEventListener('pointerup', lp.onEnd)
     window.removeEventListener('pointercancel', lp.onEnd)
     longPressRef.current = null
+  }, [])
+
+  /** 새 FLIP 을 시작하기 전에 돌고 있던 FLIP 애니메이션을 모두 취소해 겹침·튀는 현상을 막는다 */
+  const cancelFlipAnimations = useCallback(() => {
+    flipAnimsRef.current.forEach((anim) => {
+      try {
+        anim.cancel()
+      } catch {
+        // 이미 끝난 애니메이션 등은 무시
+      }
+    })
+    flipAnimsRef.current.clear()
   }, [])
 
   const detachDrag = useCallback((drag: DragState) => {
@@ -214,46 +277,73 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
     const el = drag.el
     drag.lastClientX = clientX
     drag.lastClientY = clientY
-    const parent = el.offsetParent instanceof HTMLElement ? el.offsetParent : null
-    // offsetLeft/offsetTop 은 transform 영향을 받지 않는 레이아웃 위치
-    const baseLeft = parent ? parent.getBoundingClientRect().left + parent.clientLeft + el.offsetLeft : 0
-    const baseTop = parent ? parent.getBoundingClientRect().top + parent.clientTop + el.offsetTop : 0
-    drag.tx = clientX - drag.grabOffsetX - baseLeft
-    drag.ty = clientY - drag.grabOffsetY - baseTop
+    // offsetLeft/offsetTop 은 transform·애니메이션의 영향을 받지 않는 레이아웃 슬롯 위치
+    const slot = getLayoutBox(el)
+    drag.tx = clientX - drag.grabOffsetX - slot.left
+    drag.ty = clientY - drag.grabOffsetY - slot.top
+    if (drag.clampX) {
+      // 모바일·1열 그리드: 손가락이 살짝 좌우로 흔들려도 카드가 크게 출렁이지 않게 가로 이동을 제한
+      drag.tx = Math.max(-MOBILE_DRAG_X_LIMIT, Math.min(MOBILE_DRAG_X_LIMIT, drag.tx))
+    }
     el.style.transform = `translate3d(${drag.tx}px, ${drag.ty}px, 0) scale(1.03)`
   }
 
-  const captureCardRects = () => {
-    const rects = new Map<string, DOMRect>()
+  const captureCardSlots = () => {
+    const slots = new Map<string, Box>()
     cardRefs.current.forEach((el, id) => {
-      rects.set(id, el.getBoundingClientRect())
+      slots.set(id, getLayoutBox(el))
     })
-    return rects
+    return slots
+  }
+
+  /**
+   * 드래그 카드 중심(cx, cy)이 대상 카드의 안쪽(가장자리 20% 여유를 둔 20%~80% 중앙 영역)에
+   * 실제로 들어온 카드 중 가장 가까운 카드를 찾는다. 경계선을 스치기만 하면 바뀌지 않는다.
+   */
+  const findTargetAt = (dragId: string, cx: number, cy: number): string | null => {
+    let targetId: string | null = null
+    let bestDistance = Number.POSITIVE_INFINITY
+    cardRefs.current.forEach((el, id) => {
+      if (id === dragId) return
+      const box = getLayoutBox(el)
+      const marginX = box.width * SWAP_EDGE_MARGIN
+      const marginY = box.height * SWAP_EDGE_MARGIN
+      if (cx < box.left + marginX || cx > box.left + box.width - marginX) return
+      if (cy < box.top + marginY || cy > box.top + box.height - marginY) return
+      const dx = cx - (box.left + box.width / 2)
+      const dy = cy - (box.top + box.height / 2)
+      const distance = dx * dx + dy * dy
+      if (distance < bestDistance) {
+        bestDistance = distance
+        targetId = id
+      }
+    })
+    return targetId
   }
 
   const maybeReorderAt = (drag: DragState, clientX: number, clientY: number) => {
-    // 드래그 중인 카드 아래에 깔린 다른 카드 찾기
-    const stack = document.elementsFromPoint(clientX, clientY)
-    let targetId: string | null = null
-    for (const node of stack) {
-      if (!(node instanceof HTMLElement)) continue
-      const card = node.closest<HTMLElement>('[data-place-id]')
-      const id = card?.dataset.placeId
-      if (id && id !== drag.id) {
-        targetId = id
-        break
-      }
-    }
+    const now = performance.now()
+    // 교환 직후 FLIP 이동이 끝날 때까지(260ms)는 추가 교환을 잠근다
+    if (now < drag.cooldownUntil) return
+    const el = drag.el
+    // 드래그 카드의 논리적 중심 — 모바일 가로 클램프와 별개로 손가락을 따라간다
+    const centerX = clientX - drag.grabOffsetX + el.offsetWidth / 2
+    const centerY = clientY - drag.grabOffsetY + el.offsetHeight / 2
+    const targetId = findTargetAt(drag.id, centerX, centerY)
     if (!targetId) return
     const current = placesRef.current
     const from = current.findIndex((p) => p.id === drag.id)
     const to = current.findIndex((p) => p.id === targetId)
     if (from < 0 || to < 0 || from === to) return
+
+    // 새 FLIP 을 시작하기 전에 기존에 돌고 있던 카드의 애니메이션을 정리
+    cancelFlipAnimations()
+    prevSlotsRef.current = captureCardSlots()
     const next = [...current]
     const [moved] = next.splice(from, 1)
     next.splice(to, 0, moved)
-    prevRectsRef.current = captureCardRects()
     placesRef.current = next
+    drag.cooldownUntil = now + SWAP_COOLDOWN_MS
     onReorderRef.current?.(next.map((p) => p.id))
   }
 
@@ -290,10 +380,12 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
     clearLongPress()
     setPendingDelete(null)
 
-    const rect = el.getBoundingClientRect()
-    const grabOffsetX = e.clientX - rect.left
-    const grabOffsetY = e.clientY - rect.top
+    // 회전(흔들림)에 영향받지 않는 레이아웃 슬롯 기준으로 잡은 위치를 기록
+    const slot = getLayoutBox(el)
+    const grabOffsetX = e.clientX - slot.left
+    const grabOffsetY = e.clientY - slot.top
     const pointerId = e.pointerId
+    const grid = el.closest<HTMLElement>('.places-grid')
 
     const drag: DragState = {
       id: place.id,
@@ -307,6 +399,8 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
       lastClientY: e.clientY,
       tx: 0,
       ty: 0,
+      cooldownUntil: 0,
+      clampX: shouldClampDragX(grid),
       onMove: () => undefined,
       onEnd: () => undefined,
     }
@@ -341,23 +435,32 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
   // 드래그로 순서가 바뀌면: 자리 옮겨진 다른 카드는 FLIP(Web Animations)으로 부드럽게 이동,
   // 드래그 중인 카드는 새 자리 기준으로 transform 재계산해 손가락 아래에 붙어 있게 함
   useLayoutEffect(() => {
-    const prev = prevRectsRef.current
+    const prev = prevSlotsRef.current
     if (prev) {
-      prevRectsRef.current = null
+      prevSlotsRef.current = null
       const dragId = dragRef.current?.id
       cardRefs.current.forEach((el, id) => {
         if (id === dragId) return
         const old = prev.get(id)
         if (!old) return
-        const neu = el.getBoundingClientRect()
+        const neu = getLayoutBox(el)
         const dx = old.left - neu.left
         const dy = old.top - neu.top
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        if (Math.abs(dx) < 1.5 && Math.abs(dy) < 1.5) return
         if (typeof el.animate === 'function') {
-          el.animate(
+          // 같은 카드에 남아 있는 이전 FLIP 이 있으면 취소하고 새로 시작
+          flipAnimsRef.current.get(id)?.cancel()
+          const anim = el.animate(
             [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
-            { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+            { duration: FLIP_DURATION_MS, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
           )
+          flipAnimsRef.current.set(id, anim)
+          anim.onfinish = () => {
+            if (flipAnimsRef.current.get(id) === anim) flipAnimsRef.current.delete(id)
+          }
+          anim.oncancel = () => {
+            if (flipAnimsRef.current.get(id) === anim) flipAnimsRef.current.delete(id)
+          }
         }
       })
     }
@@ -489,7 +592,11 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
       </div>
 
       {filtered.length > 0 ? (
-        <div className={`places-grid${editMode ? ' is-editing' : ''}${editMode && canReorder ? ' can-reorder' : ''}`}>
+        <div
+          className={`places-grid${editMode ? ' is-editing' : ''}${editMode && canReorder ? ' can-reorder' : ''}${
+            draggingId ? ' is-dragging-active' : ''
+          }`}
+        >
           {filtered.map((place) => (
             <PlaceCard
               key={place.id}
