@@ -494,6 +494,26 @@ button:disabled {
   color: var(--red);
 }
 
+.account-popover-sep {
+  height: 1px;
+  margin: 4px 4px;
+  background: var(--line);
+  flex-shrink: 0;
+}
+
+/* 회원 탈퇴 — 빨간 경고 스타일 */
+.account-popover-item--withdraw {
+  margin-top: 2px;
+  color: var(--red);
+  background: var(--red-bg);
+  font-weight: 700;
+}
+
+.account-popover-item--withdraw:hover {
+  background: var(--red-bg);
+  box-shadow: inset 0 0 0 1px var(--red);
+}
+
 /* 로그인 모달 (LoginModal) — 코코플레이스 아이디(이메일·비밀번호) 로그인 / 새 계정 만들기 */
 .modal-sheet.login-sheet {
   max-width: 420px;
@@ -667,6 +687,163 @@ button:disabled {
 .login-notice--info {
   background: var(--blue-bg);
   color: var(--blue);
+}
+
+.login-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.login-link--inline {
+  padding: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.login-legal-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.login-legal-links .login-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--quiet);
+}
+
+.login-legal-dot {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* 비밀번호 변경·새 비밀번호 설정 모달 */
+.modal-sheet.password-sheet {
+  max-width: 420px;
+}
+
+/* 회원 탈퇴 확인 모달 */
+.modal-sheet.confirm-sheet {
+  max-width: 420px;
+}
+
+.modal-body.delete-account-body {
+  gap: 10px;
+  padding-bottom: 16px;
+}
+
+.delete-account-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.delete-account-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--quiet);
+}
+
+.delete-account-list li::marker {
+  color: var(--faint);
+}
+
+.confirm-sheet .modal-footer {
+  justify-content: flex-end;
+}
+
+/* 개인정보처리방침 · 이용약관 모달 (LegalModal) */
+.modal-sheet.legal-sheet {
+  max-width: 560px;
+}
+
+.legal-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 16px 10px;
+  flex-shrink: 0;
+}
+
+.legal-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--quiet);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.legal-tab.active {
+  background: var(--key);
+  border-color: var(--key);
+  color: var(--on-key);
+}
+
+.modal-body.legal-body {
+  gap: 8px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
+
+.legal-meta {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--quiet);
+}
+
+.legal-h {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.legal-p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--quiet);
+}
+
+.legal-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--quiet);
+}
+
+.legal-list li::marker {
+  color: var(--faint);
+}
+
+.legal-list strong,
+.legal-p strong {
+  color: var(--text);
+  font-weight: 700;
 }
 
 @keyframes account-pop-in {
@@ -1696,6 +1873,10 @@ button:disabled {
 .modal-backdrop {
   position: fixed;
   inset: 0;
+  /* iOS 키보드가 올라오면 useVisualViewportFit 이 보이는 영역(키보드 위)을 px 로 알려준다.
+     값이 없을 때(데스크톱·모달 닫힘)는 inset: 0 그대로 화면 전체를 덮는다. */
+  top: var(--modal-vv-top, 0px);
+  height: var(--modal-vv-height, 100%);
   z-index: 1000;
   background: rgb(0 0 0 / 0.48);
   display: flex;
@@ -1780,6 +1961,21 @@ button:disabled {
   .modal-sheet {
     border-radius: 24px;
     max-height: 88vh;
+  }
+}
+
+/* 모바일에서 가상 키보드가 올라와 보이는 영역이 줄어든 동안:
+   바텀시트는 키보드 위 영역 안에서만 보이게 하고, 하단 안전영역 여백은 줄인다 */
+@media (max-width: 640px) {
+  html.modal-keyboard-open .modal-sheet {
+    max-height: calc(var(--modal-vv-height, 100dvh) - 8px);
+  }
+  html.modal-keyboard-open .modal-body.login-body,
+  html.modal-keyboard-open .modal-body.legal-body {
+    padding-bottom: 14px;
+  }
+  html.modal-keyboard-open .modal-footer {
+    padding-bottom: 12px;
   }
 }
 

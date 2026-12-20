@@ -9,18 +9,26 @@ import { PlaceDetailModal } from './components/PlaceDetailModal'
 import { QuickReviewModal } from './components/QuickReviewModal'
 import { ApiKeyModal } from './components/ApiKeyModal'
 import { LoginModal } from './components/LoginModal'
+import { LegalModal } from './components/LegalModal'
+import type { LegalTab } from './components/LegalModal'
+import { ChangePasswordModal } from './components/ChangePasswordModal'
+import type { PasswordModalMode } from './components/ChangePasswordModal'
+import { DeleteAccountModal } from './components/DeleteAccountModal'
 import { usePathname } from './hooks/usePathname'
 import { loadApiKeys, loadPlaces, newPlaceId, saveApiKeys, savePlaces } from './lib/storage'
 import { hasAnyApiKey } from './lib/vision'
 import { groupPlacesByStatus } from './lib/placeOrder'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import {
+  deleteAccountWithServer,
   deleteRemotePlaces,
   diffPlaces,
+  requestPasswordReset,
   signInWithEmailPassword,
   signOut,
   signUpWithEmailPassword,
   syncPlacesOnLogin,
+  updatePassword,
   upsertRemotePlaces,
 } from './lib/placeSync'
 import type { SyncStatus } from './lib/placeSync'
@@ -55,8 +63,17 @@ export default function App() {
   const [detailId, setDetailId] = useState<string | null>(null)
   const detailPlace = detailId ? places.find((p) => p.id === detailId) ?? null : null
   const [apiKeyOpen, setApiKeyOpen] = useState(false)
-  // 로그인 모달(이메일·비밀번호 로그인 / 새 계정 만들기)
+  // 로그인 모달(이메일·비밀번호 로그인 / 새 계정 만들기 / 비밀번호 찾기)
   const [loginOpen, setLoginOpen] = useState(false)
+  // 개인정보처리방침 · 이용약관 모달 — null 이면 닫힘, 값이 탭('privacy' | 'terms')
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null)
+  // 비밀번호 변경(계정 메뉴) · 새 비밀번호 설정(비밀번호 찾기 메일 링크로 돌아왔을 때)
+  const [passwordModal, setPasswordModal] = useState<{ open: boolean; mode: PasswordModalMode }>({
+    open: false,
+    mode: 'change',
+  })
+  // 회원 탈퇴 확인 모달
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false)
   // ✓ 체크 토스트의 `✏️ 한줄평` 버튼으로 여는 한줄평 입력 팝업 — places 가 바뀌면 항상 최신 장소로 다시 그린다
   const [quickReviewId, setQuickReviewId] = useState<string | null>(null)
   const quickReviewPlace = quickReviewId ? places.find((p) => p.id === quickReviewId) ?? null : null
@@ -188,6 +205,10 @@ export default function App() {
         return
       }
       if (session?.user) setAuthUser(session.user)
+      if (event === 'PASSWORD_RECOVERY' && session?.user) {
+        // 비밀번호 찾기 메일의 링크를 누르고 돌아온 경우 — 새 비밀번호 설정 모달을 자동으로 연다
+        setPasswordModal({ open: true, mode: 'recovery' })
+      }
     })
 
     return () => {
@@ -259,6 +280,41 @@ export default function App() {
       await runLoginSync(userId)
     })
   }, [authUser, enqueueSync, runLoginSync])
+
+  // 비밀번호 변경(계정 메뉴) · 새 비밀번호 설정(비밀번호 찾기 메일 링크)에 성공했을 때
+  const handlePasswordSuccess = useCallback(
+    (mode: PasswordModalMode) => {
+      setPasswordModal({ open: false, mode })
+      showToast(mode === 'recovery' ? '새 비밀번호를 설정했어요. 이제 새 비밀번호로 로그인해요.' : '비밀번호를 변경했어요.')
+    },
+    [showToast],
+  )
+
+  // 회원 탈퇴 — 서버가 본인 확인 후 클라우드 장소·계정을 삭제하고, 앱은 이 기기의 로컬 세션을 정리한다
+  const handleDeleteAccount = useCallback(async (): Promise<{ error: string | null }> => {
+    if (!supabase) return { error: 'Supabase 환경변수가 설정되지 않았어요' }
+    const { data, error } = await supabase.auth.getSession()
+    if (error || !data.session?.access_token) {
+      return { error: '로그인이 만료됐어요. 다시 로그인한 뒤 시도해 주세요.' }
+    }
+    const result = await deleteAccountWithServer(data.session.access_token)
+    if (result.error) return result
+
+    // 계정은 이미 서버에서 삭제됐다 — 이 기기의 로컬 세션을 정리한다(서버 요청 오류는 무시)
+    try {
+      await supabase.auth.signOut({ scope: 'local' })
+    } catch (err) {
+      console.warn('[코코플레이스] 탈퇴 후 로컬 로그아웃 정리 중 오류:', err)
+    }
+    syncedUserIdRef.current = null
+    lastSyncedRef.current = null
+    setAuthUser(null)
+    setSyncStatus('idle')
+    setDeleteAccountOpen(false)
+    setPasswordModal({ open: false, mode: 'change' })
+    showToast('회원 탈퇴가 완료되었어요.', { duration: 4000 })
+    return { error: null }
+  }, [showToast])
 
   // 한줄평 팝업이 열려 있는데 장소가 사라졌다면(삭제 등) 팝업을 닫는다
   useEffect(() => {
@@ -455,7 +511,7 @@ export default function App() {
     [showToast],
   )
 
-  // 플로팅 + 버튼은 편집 모드이거나 모달(장소 등록·수정, 상세 보기, 한줄평 팝업, AI 설정) · 포토맵 미리보기 카드가 열려 있으면 숨긴다
+  // 플로팅 + 버튼은 편집 모드이거나 모달(장소 등록·수정, 상세 보기, 한줄평 팝업, AI 설정, 로그인, 약관, 비밀번호, 탈퇴 확인) · 포토맵 미리보기 카드가 열려 있으면 숨긴다
   const showFab =
     !boardEditing &&
     !modal.open &&
@@ -463,6 +519,9 @@ export default function App() {
     !quickReviewPlace &&
     !apiKeyOpen &&
     !loginOpen &&
+    !legalTab &&
+    !passwordModal.open &&
+    !deleteAccountOpen &&
     !mapPreviewOpen
 
   return (
@@ -477,6 +536,9 @@ export default function App() {
         onLogin={() => setLoginOpen(true)}
         onLogout={handleLogout}
         onSyncNow={handleSyncNow}
+        onChangePassword={() => setPasswordModal({ open: true, mode: 'change' })}
+        onDeleteAccount={() => setDeleteAccountOpen(true)}
+        onOpenLegal={setLegalTab}
       />
 
       <LoginModal
@@ -484,6 +546,25 @@ export default function App() {
         onClose={() => setLoginOpen(false)}
         onEmailLogin={signInWithEmailPassword}
         onEmailSignUp={signUpWithEmailPassword}
+        onPasswordReset={requestPasswordReset}
+        onOpenLegal={setLegalTab}
+        suspended={legalTab !== null}
+      />
+
+      <LegalModal open={legalTab !== null} initialTab={legalTab ?? 'privacy'} onClose={() => setLegalTab(null)} />
+
+      <ChangePasswordModal
+        open={passwordModal.open}
+        mode={passwordModal.mode}
+        onClose={() => setPasswordModal({ open: false, mode: passwordModal.mode })}
+        onSubmit={updatePassword}
+        onSuccess={handlePasswordSuccess}
+      />
+
+      <DeleteAccountModal
+        open={deleteAccountOpen}
+        onClose={() => setDeleteAccountOpen(false)}
+        onConfirm={handleDeleteAccount}
       />
 
       <main>
