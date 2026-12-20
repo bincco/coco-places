@@ -5,6 +5,7 @@ import { CATEGORY_SUGGESTIONS, REGION_SUGGESTIONS } from '../types'
 import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
 import { buildKakaoQuery, inferRegionFromAddress, searchKakaoPlace, suggestCategoryFromKakao } from '../lib/kakao'
 import type { KakaoImage, KakaoPlace } from '../lib/kakao'
+import { isMapUrl } from '../lib/mapLinks'
 import {
   NoApiKeyError,
   cropImageByBox,
@@ -25,6 +26,7 @@ export interface PlaceFormData {
   visited_at: string | null
   memo: string
   url: string
+  map_url: string
   image_url: string
   lat: number | null
   lng: number | null
@@ -47,6 +49,7 @@ interface PlaceModalProps {
 
 interface Draft {
   url: string
+  map_url: string
   title: string
   summary: string
   image_url: string
@@ -87,6 +90,7 @@ function draftFromPlace(place: Place | null): Draft {
   if (!place) {
     return {
       url: '',
+      map_url: '',
       title: '',
       summary: '',
       image_url: '',
@@ -100,8 +104,12 @@ function draftFromPlace(place: Place | null): Draft {
       pin_rotation: randomPinRotation(),
     }
   }
+  // 구버전 데이터: url 칸에 지도 도메인 주소만 있으면 지도 링크(map_url)로 옮겨 보여 줍니다.
+  const storedMapUrl = (place.map_url ?? '').trim()
+  const legacyMapUrl = !storedMapUrl && isMapUrl(place.url) ? place.url.trim() : ''
   return {
-    url: place.url,
+    url: legacyMapUrl ? '' : place.url,
+    map_url: storedMapUrl || legacyMapUrl,
     title: place.title,
     summary: place.summary,
     image_url: place.image_url,
@@ -333,7 +341,7 @@ export function PlaceModal({
     return '대표 이미지가 비어 있어 첫 번째 사진을 자동으로 넣었어요(다른 사진을 누르면 바뀌어요).'
   }
 
-  /** 장소 후보를 골랐을 때 링크(지도)·좌표·지역·메모(주소/전화)를 채웁니다. */
+  /** 장소 후보를 골랐을 때 지도 링크·좌표·지역·메모(주소/전화)를 채웁니다. SNS·홈페이지 링크(url)는 덮어쓰지 않습니다. */
   const applyKakaoPlace = (candidate: KakaoPlace, note = '') => {
     const prev = draftRef.current
     const next: Draft = { ...prev }
@@ -341,8 +349,11 @@ export function PlaceModal({
     const kept: string[] = []
 
     if (candidate.placeUrl) {
-      next.url = candidate.placeUrl
-      filled.push('링크(지도)')
+      next.map_url = candidate.placeUrl
+      filled.push('지도 링크(카카오맵)')
+    }
+    if (prev.url.trim()) {
+      kept.push('SNS · 홈페이지 링크')
     }
     if (!next.title.trim() && candidate.name) {
       next.title = candidate.name
@@ -452,7 +463,7 @@ export function PlaceModal({
 
       const head =
         result.places.length > 0
-          ? `장소 후보 ${result.places.length}곳을 찾았어요. 맞는 곳을 누르면 링크·좌표·지역·메모가 채워져요.`
+          ? `장소 후보 ${result.places.length}곳을 찾았어요. 맞는 곳을 누르면 지도 링크·좌표·지역·메모가 채워져요(SNS · 홈페이지 링크는 그대로 유지).`
           : '장소 후보는 없고 사진 후보만 찾았어요.'
       setBarMsg({
         kind: result.places.length > 0 ? 'info' : 'warn',
@@ -584,9 +595,17 @@ export function PlaceModal({
       setMsg({ kind: 'error', text: '먼저 링크(URL)를 입력해 주세요.' })
       return
     }
+    // 통합 바에 지도 링크(map.kakao.com, map.naver.com 등)를 붙여넣으면 지도 링크 칸에 넣습니다.
+    if (via === 'bar' && isMapUrl(url)) {
+      const next: Draft = { ...draftRef.current, map_url: url }
+      draftRef.current = next
+      setDraft(next)
+      setMsg({ kind: 'ok', text: '입력한 주소가 지도 링크라서 지도 링크 칸에 넣었어요. 📍 지역 버튼에서 카카오맵으로 열려요.' })
+      return
+    }
     setLinkBusy(true)
     setMsg(null)
-    // 통합 바에서 입력한 링크는 원본 링크 칸에도 먼저 반영합니다.
+    // 통합 바에서 입력한 SNS·홈페이지 링크는 SNS · 홈페이지 링크 칸에도 먼저 반영합니다.
     let linkFilled = false
     if (via === 'bar' && draftRef.current.url.trim() !== url) {
       const withUrl: Draft = { ...draftRef.current, url }
@@ -625,13 +644,13 @@ export function PlaceModal({
       if (err instanceof MissingOgEndpointError) {
         setMsg({
           kind: 'warn',
-          text: `${linkFilled ? '입력한 링크를 원본 링크 칸에 넣었어요. ' : ''}OG 정보를 가져오는 서버(VITE_OG_FUNCTION_URL)가 설정되지 않아 링크에서 정보를 가져올 수 없어요. 장소명·요약·대표 이미지를 직접 입력하거나, 위 입력창의 📷 버튼(또는 붙여넣기)으로 스크린샷을 올려 ✨ 자동 채우기를 눌러 주세요.`,
+          text: `${linkFilled ? '입력한 링크를 SNS · 홈페이지 링크 칸에 넣었어요. ' : ''}OG 정보를 가져오는 서버(VITE_OG_FUNCTION_URL)가 설정되지 않아 링크에서 정보를 가져올 수 없어요. 장소명·요약·대표 이미지를 직접 입력하거나, 위 입력창의 📷 버튼(또는 붙여넣기)으로 스크린샷을 올려 ✨ 자동 채우기를 눌러 주세요.`,
         })
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         setMsg({
           kind: 'warn',
-          text: `${linkFilled ? '입력한 링크를 원본 링크 칸에 넣었어요. ' : ''}링크 정보를 가져오지 못했어요 (${msg}). 직접 입력하거나, 위 입력창의 📷 버튼으로 캡처 이미지를 올려 ✨ 자동 채우기를 이용해 주세요.`,
+          text: `${linkFilled ? '입력한 링크를 SNS · 홈페이지 링크 칸에 넣었어요. ' : ''}링크 정보를 가져오지 못했어요 (${msg}). 직접 입력하거나, 위 입력창의 📷 버튼으로 캡처 이미지를 올려 ✨ 자동 채우기를 이용해 주세요.`,
         })
       }
     } finally {
@@ -743,6 +762,7 @@ export function PlaceModal({
       visited_at: visitedAt,
       memo: d.memo.trim(),
       url: d.url.trim(),
+      map_url: d.map_url.trim(),
       image_url: d.image_url.trim(),
       lat,
       lng,
@@ -934,10 +954,10 @@ export function PlaceModal({
             )}
           </section>
 
-          {/* ============ 링크 ============ */}
+          {/* ============ SNS · 홈페이지 링크 ============ */}
           <div className="field">
             <label className="field-label" htmlFor="place-url">
-              링크(URL)
+              SNS · 홈페이지 링크
             </label>
             <div className="input-with-btn">
               <input
@@ -945,7 +965,7 @@ export function PlaceModal({
                 type="url"
                 value={draft.url}
                 onChange={(e) => update('url', e.target.value)}
-                placeholder="https://map.naver.com/... 또는 예약 페이지 주소"
+                placeholder="https://instagram.com/... 또는 블로그·홈페이지"
               />
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void handleCheckLink()} disabled={linkBusy}>
                 {linkBusy ? '확인 중…' : '링크 확인'}
@@ -956,6 +976,27 @@ export function PlaceModal({
                 {linkMsg.text}
               </div>
             )}
+          </div>
+
+          {/* ============ 지도 링크 (📍 지역 버튼) ============ */}
+          <div className="field">
+            <label className="field-label" htmlFor="place-map-url">
+              지도 링크 <span className="field-hint-inline">(📍 지역 버튼에 연결)</span>
+            </label>
+            <div className="input-with-btn">
+              <input
+                id="place-map-url"
+                type="url"
+                value={draft.map_url}
+                onChange={(e) => update('map_url', e.target.value)}
+                placeholder="🔍 검색으로 찾으면 자동으로 채워져요"
+              />
+              {draft.map_url.trim() && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => update('map_url', '')}>
+                  지우기
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="field">
@@ -1127,7 +1168,7 @@ export function PlaceModal({
           </div>
 
           <p className="field-hint">
-            💡 🔍 검색으로 찾으면 지도에 자동으로 표시되고, 위치가 없으면 포토맵의 「위치 미지정」에서 바로 꽂을 수 있어요.
+            💡 🔍 검색으로 찾으면 지도 링크·좌표가 자동으로 채워지고, 📍 지역 버튼에서 카카오맵·네이버지도·티맵·구글지도로 열 수 있어요. 위치가 없으면 포토맵의 「위치 미지정」에서 바로 꽂을 수 있어요.
           </p>
 
           {formError && (

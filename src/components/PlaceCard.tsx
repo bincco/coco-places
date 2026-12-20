@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Place } from '../types'
+import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { CoverFallback } from './CoverFallback'
+import { RegionMapButton } from './MapPicker'
 
 interface PlaceCardProps {
   place: Place
@@ -19,6 +21,8 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
   const [imgError, setImgError] = useState(false)
   const imageSrc = place.image_url.trim()
   const isVisited = place.status === 'visited'
+  const linkUrl = getPlaceLinkUrl(place)
+  const linkInfo = getLinkButtonInfo(linkUrl)
 
   useEffect(() => {
     setImgError(false)
@@ -55,7 +59,7 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
 
       <div className="card-body">
         <div className="tag-row">
-          {place.region && <span className="tag tag-region">📍 {place.region}</span>}
+          {place.region && <RegionMapButton place={place} />}
           {place.category && <span className="tag tag-category">{place.category}</span>}
           {isVisited && <span className="tag tag-visited">{formatVisitedDate(place.visited_at) || '방문함'}</span>}
         </div>
@@ -63,19 +67,19 @@ export function PlaceCard({ place, onToggleVisited, onEdit }: PlaceCardProps) {
         {place.summary && <p className="card-summary">{place.summary}</p>}
 
         <div className="card-meta">
-          {place.url ? (
+          {linkUrl && !linkInfo.disabled ? (
             <a
-              className="link-btn"
-              href={place.url}
+              className={`link-btn link-btn-${linkInfo.kind}`}
+              href={linkUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
             >
-              원본 <span aria-hidden="true">↗</span>
+              {linkInfo.label}
             </a>
           ) : (
             <span className="link-btn disabled" aria-disabled="true">
-              원본 없음
+              {linkInfo.label}
             </span>
           )}
           <button type="button" className="edit-btn" onClick={() => onEdit(place)}>

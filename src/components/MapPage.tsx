@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import type { Place } from '../types'
 import { fallbackThumbDataUrl } from '../lib/imageFallback'
+import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { CoverFallback } from './CoverFallback'
+import { RegionMapButton } from './MapPicker'
 
 interface MapPageProps {
   places: Place[]
@@ -121,6 +123,8 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
     () => (selectedId ? places.find((p) => p.id === selectedId) ?? null : null),
     [places, selectedId],
   )
+  const selectedLinkUrl = selectedPlace ? getPlaceLinkUrl(selectedPlace) : ''
+  const selectedLinkInfo = getLinkButtonInfo(selectedLinkUrl)
 
   const placingTarget = useMemo(
     () => (placingId ? places.find((p) => p.id === placingId) ?? null : null),
@@ -271,6 +275,8 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // 지도 선택 팝업이 열려 있으면 팝업만 닫도록 여기서는 무시
+      if (document.querySelector('.map-picker')) return
       if (placingId) setPlacingId(null)
       else if (selectedId) setSelectedId(null)
       else if (drawerOpen) setDrawerOpen(false)
@@ -423,7 +429,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
               <div>
                 <h3 className="map-detail-title">{selectedPlace.title}</h3>
                 <div className="tag-row map-detail-tags">
-                  {selectedPlace.region && <span className="tag tag-region">📍 {selectedPlace.region}</span>}
+                  {selectedPlace.region && <RegionMapButton place={selectedPlace} />}
                   {selectedPlace.category && <span className="tag tag-category">{selectedPlace.category}</span>}
                   <span className={`tag ${selectedPlace.status === 'visited' ? 'tag-visited' : 'tag-wish'}`}>
                     {selectedPlace.status === 'visited'
@@ -446,10 +452,19 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
             </p>
 
             <div className="map-detail-actions">
-              {selectedPlace.url && (
-                <a className="btn btn-ghost btn-sm" href={selectedPlace.url} target="_blank" rel="noopener noreferrer">
-                  원본 ↗
+              {selectedLinkUrl ? (
+                <a
+                  className={`btn btn-ghost btn-sm map-link-btn link-btn-${selectedLinkInfo.kind}`}
+                  href={selectedLinkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {selectedLinkInfo.label}
                 </a>
+              ) : (
+                <span className="btn btn-ghost btn-sm disabled" aria-disabled="true">
+                  {selectedLinkInfo.label}
+                </span>
               )}
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => startPlacing(selectedPlace.id)}>
                 📍 위치 다시 찍기
