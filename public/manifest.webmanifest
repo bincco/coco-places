@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "코코플레이스",
+  "short_name": "코코플레이스",
+  "description": "장소를 모으고 폴라로이드 사진으로 나만의 지도를 채워요",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#F6F7F9",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
