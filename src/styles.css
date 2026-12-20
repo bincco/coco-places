@@ -220,22 +220,6 @@ button:disabled {
   text-underline-offset: 2px;
 }
 
-.inline-confirm {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: var(--fill);
-  border-radius: 999px;
-  padding: 3px 4px 3px 10px;
-}
-
-.inline-confirm-text {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--quiet);
-  white-space: nowrap;
-}
-
 /* ---------------- TopBar ---------------- */
 .topbar {
   margin-bottom: 14px;
@@ -316,10 +300,6 @@ button:disabled {
   margin-left: auto;
   order: 3;
   flex-wrap: wrap;
-}
-
-.api-key-btn {
-  position: relative;
 }
 
 .key-dot {
@@ -1825,6 +1805,22 @@ button:disabled {
   color: var(--on-key);
   border-color: var(--key);
   font-weight: 800;
+}
+
+/* 모달 안 AI 설정(⚙️) 아이콘 버튼 — 상단 바에서 옮겨온 자리 */
+.smart-settings-btn {
+  position: relative;
+  flex: 0 0 38px;
+  width: 38px;
+  font-size: 16px;
+}
+
+.smart-settings-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
 }
 
 .smart-hint {

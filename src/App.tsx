@@ -6,7 +6,6 @@ import { PlaceModal } from './components/PlaceModal'
 import type { PlaceFormData } from './components/PlaceModal'
 import { ApiKeyModal } from './components/ApiKeyModal'
 import { usePathname } from './hooks/usePathname'
-import { cloneStarterPlaces } from './data/starterPlaces'
 import { loadApiKeys, loadPlaces, newPlaceId, saveApiKeys, savePlaces } from './lib/storage'
 import { hasAnyApiKey } from './lib/vision'
 import type { ApiKeys, Place } from './types'
@@ -119,11 +118,6 @@ export default function App() {
     [showToast],
   )
 
-  const handleReset = useCallback(() => {
-    setPlaces(cloneStarterPlaces())
-    showToast('샘플 장소 6곳으로 복원했어요')
-  }, [showToast])
-
   const handleSaveKeys = useCallback(
     (next: ApiKeys) => {
       setKeys(next)
@@ -140,9 +134,6 @@ export default function App() {
         pathname={pathname}
         navigate={navigate}
         onAdd={handleAdd}
-        onReset={handleReset}
-        onOpenApiKeys={() => setApiKeyOpen(true)}
-        apiKeyReady={hasAnyApiKey(keys) || apiKeyOpen}
         count={places.length}
       />
 
@@ -168,6 +159,7 @@ export default function App() {
         onSave={handleSavePlace}
         onDelete={handleDeletePlace}
         onOpenApiKeys={() => setApiKeyOpen(true)}
+        apiKeyReady={hasAnyApiKey(keys)}
       />
 
       <ApiKeyModal
