@@ -5,6 +5,8 @@ import { CoverFallback } from './CoverFallback'
 
 export interface PlaceAlbumItemProps {
   place: Place
+  /** 타일 오른쪽 위 원형 체크 버튼 — 누르면 바로 가볼 곳 ⇄ 다녀온 곳 */
+  onToggleVisited?: (id: string) => void
   onEdit: (place: Place) => void
   /** 꾹 누르기 편집 모드 */
   editing?: boolean
@@ -26,6 +28,7 @@ export interface PlaceAlbumItemProps {
  */
 export function PlaceAlbumItem({
   place,
+  onToggleVisited,
   onEdit,
   editing = false,
   dragging = false,
@@ -129,6 +132,22 @@ export function PlaceAlbumItem({
           <span className="album-dot" aria-hidden="true" />
           {place.region && <span className="album-region">{place.region}</span>}
         </span>
+      )}
+
+      {!editing && onToggleVisited && (
+        <button
+          type="button"
+          className={`album-visit-toggle${isVisited ? ' is-visited' : ' is-wish'}`}
+          aria-pressed={isVisited}
+          aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggleVisited(place.id)
+          }}
+        >
+          <span aria-hidden="true">✓</span>
+        </button>
       )}
 
       <div className="album-caption">

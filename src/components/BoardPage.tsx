@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place, PlaceStatus, ViewMode } from '../types'
 import { loadViewMode, saveViewMode } from '../lib/storage'
+import { groupPlacesByStatus } from '../lib/placeOrder'
 import { PlaceCard } from './PlaceCard'
 import { PlaceListItem } from './PlaceListItem'
 import { PlaceAlbumItem } from './PlaceAlbumItem'
@@ -150,9 +151,12 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
     [places],
   )
 
+  // 표시 순서: 가볼 곳(위) → 다녀온 곳(아래), 각 그룹 안의 순서는 그대로
+  const orderedPlaces = useMemo(() => groupPlacesByStatus(places), [places])
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return places.filter((p) => {
+    return orderedPlaces.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false
       if (regionFilter !== 'all' && p.region !== regionFilter) return false
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false
@@ -162,7 +166,7 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
       }
       return true
     })
-  }, [places, statusFilter, regionFilter, categoryFilter, search])
+  }, [orderedPlaces, statusFilter, regionFilter, categoryFilter, search])
 
   const isFullView = statusFilter === 'all' && regionFilter === 'all' && categoryFilter === 'all' && !search.trim()
   /** 순서 변경(드래그)은 필터/검색이 없는 전체 보기에서만 가능 */
@@ -318,11 +322,18 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
    * 드래그 카드 중심(cx, cy)이 대상 카드의 안쪽(가장자리 20% 여유를 둔 20%~80% 중앙 영역)에
    * 실제로 들어온 카드 중 가장 가까운 카드를 찾는다. 경계선을 스치기만 하면 바뀌지 않는다.
    */
-  const findTargetAt = (dragId: string, cx: number, cy: number): string | null => {
+  const findTargetAt = (
+    dragId: string,
+    cx: number,
+    cy: number,
+    canSwap?: (id: string) => boolean,
+  ): string | null => {
     let targetId: string | null = null
     let bestDistance = Number.POSITIVE_INFINITY
     cardRefs.current.forEach((el, id) => {
       if (id === dragId) return
+      // 가볼 곳 · 다녀온 곳 그룹 경계를 넘어서는 교환하지 않는다
+      if (canSwap && !canSwap(id)) return
       const box = getLayoutBox(el)
       const marginX = box.width * SWAP_EDGE_MARGIN
       const marginY = box.height * SWAP_EDGE_MARGIN
@@ -347,9 +358,13 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
     // 드래그 카드의 논리적 중심 — 모바일 가로 클램프와 별개로 손가락을 따라간다
     const centerX = clientX - drag.grabOffsetX + el.offsetWidth / 2
     const centerY = clientY - drag.grabOffsetY + el.offsetHeight / 2
-    const targetId = findTargetAt(drag.id, centerX, centerY)
-    if (!targetId) return
     const current = placesRef.current
+    const dragged = current.find((p) => p.id === drag.id)
+    if (!dragged) return
+    const statusById = new Map(current.map((p) => [p.id, p.status]))
+    // 같은 상태(가볼 곳끼리 / 다녀온 곳끼리) 그룹 안에서만 순서를 바꾼다
+    const targetId = findTargetAt(drag.id, centerX, centerY, (id) => statusById.get(id) === dragged.status)
+    if (!targetId) return
     const from = current.findIndex((p) => p.id === drag.id)
     const to = current.findIndex((p) => p.id === targetId)
     if (from < 0 || to < 0 || from === to) return
@@ -646,6 +661,7 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
           {filtered.map((place) => {
             const itemProps = {
               place,
+              onToggleVisited,
               onEdit,
               editing: editMode,
               dragging: draggingId === place.id,
@@ -658,7 +674,7 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd, onDeletePlac
             }
             if (viewMode === 'list') return <PlaceListItem key={place.id} {...itemProps} />
             if (viewMode === 'album') return <PlaceAlbumItem key={place.id} {...itemProps} />
-            return <PlaceCard key={place.id} {...itemProps} onToggleVisited={onToggleVisited} />
+            return <PlaceCard key={place.id} {...itemProps} />
           })}
         </div>
       ) : (

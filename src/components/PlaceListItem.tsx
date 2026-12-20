@@ -7,6 +7,8 @@ import { RegionMapButton } from './MapPicker'
 
 export interface PlaceListItemProps {
   place: Place
+  /** 카드 보기와 같은 원탭 토글 — 누르면 바로 가볼 곳 ⇄ 다녀온 곳 */
+  onToggleVisited?: (id: string) => void
   onEdit: (place: Place) => void
   /** 꾹 누르기 편집 모드 */
   editing?: boolean
@@ -28,6 +30,7 @@ export interface PlaceListItemProps {
  */
 export function PlaceListItem({
   place,
+  onToggleVisited,
   onEdit,
   editing = false,
   dragging = false,
@@ -46,7 +49,7 @@ export function PlaceListItem({
   const hasLink = Boolean(linkUrl) && !linkInfo.disabled
   // 요약이 비어 있으면 사용자가 적은 메모를 대신 2줄 요약으로 보여 준다
   const description = (place.summary.trim() || place.memo.trim())
-  const hasMeta = Boolean(place.category) || hasLink
+  const hasMeta = Boolean(place.category) || hasLink || Boolean(onToggleVisited)
 
   useEffect(() => {
     setImgError(false)
@@ -139,6 +142,27 @@ export function PlaceListItem({
               >
                 {linkInfo.label}
               </a>
+            )}
+            {onToggleVisited && (
+              <button
+                type="button"
+                className={`list-visit-toggle${isVisited ? ' is-visited' : ''}`}
+                aria-pressed={isVisited}
+                aria-label={
+                  isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`
+                }
+                disabled={editing}
+                tabIndex={editing ? -1 : undefined}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (editing) return
+                  onToggleVisited(place.id)
+                }}
+              >
+                <span aria-hidden="true">{isVisited ? '✓' : '○'}</span>
+                {isVisited ? '다녀온 곳' : '가볼 곳'}
+              </button>
             )}
           </div>
         )}
