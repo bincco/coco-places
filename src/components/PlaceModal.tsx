@@ -903,7 +903,7 @@ export function PlaceModal({
                       title={img.displaySitename ? `${img.displaySitename} · 대표 이미지로 적용` : '대표 이미지로 적용'}
                     >
                       <img
-                        src={img.thumbnailUrl}
+                        src={img.thumbnailUrl} referrerPolicy="no-referrer"
                         alt=""
                         loading="lazy"
                         onError={() => setBrokenImages((prev) => ({ ...prev, [img.thumbnailUrl]: true }))}
@@ -999,7 +999,7 @@ export function PlaceModal({
             <div className="image-preview">
               {draft.image_url.trim() && !imagePreviewError ? (
                 <img
-                  src={draft.image_url.trim()}
+                  src={draft.image_url.trim()} referrerPolicy="no-referrer"
                   alt="대표 이미지 미리보기"
                   onError={() => setImagePreviewError(true)}
                 />
