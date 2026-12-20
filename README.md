@@ -18,8 +18,8 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
   - **사진 오른쪽 위 원형 `✓` 체크 버튼(세 보기 공통)**: 누르면 바로 `다녀온 곳`을 토글합니다(`visited_at`에 방문 시각 기록, `aria-pressed`·`aria-label`·`title` 제공). 토글 순간에는 목록 순서를 바꾸지 않아 카드가 제자리에서 색·상태만 바뀝니다. 다녀온 곳이면 초록 채움 + 흰 체크, 가볼 곳이면 반투명 어두운 원 + 흰 테두리 + 흐린 체크. 편집 모드에서는 숨겨집니다.
   - **✓ 체크 토스트 `[✏️ 한줄평]` 버튼**: `가볼 곳 → 다녀온 곳`으로 체크할 때만 하단 토스트에 `✓ 다녀온 곳으로 체크했어요` + `✏️ 한줄평` 버튼이 4.5초 동안 함께 뜹니다. 버튼을 누르면 토스트가 닫히고 작고 가벼운 한줄평 입력 팝업(`「{장소명}」 어땠나요?`, placeholder `예: 아기의자 있고 크림파스타가 맛있었어요`)이 열립니다. 기존 `memo`가 있으면 기본값으로 채워 두어 실수로 날리지 않으며, `저장`을 누르면 해당 장소의 `memo`·`updated_at`이 갱신되고 `한줄평을 남겼어요` 토스트가 표시된 뒤 상세 보기 `📝 내 메모`에 그대로 나타납니다(`취소`·`Esc`·배경 클릭으로 닫힘). 체크 해제(`다녀온 곳 → 가볼 곳`) 때는 일반 토스트만 뜹니다.
   - **상단 바·우측 하단 플로팅 `+` 버튼**: 상단 바에는 `📍 코코플레이스 {개수}`와 `모아보기 · 포토맵` 탭만 남기고, 장소 담기는 화면 우측 하단의 동그란 **`+` 버튼**(56px, `right: 20px`, `bottom: 20px + 안전영역`, `aria-label`·`title`=`장소 담기`)으로 옮겼습니다. 누르면 `+ 장소 담기` 등록 모달이 열립니다. 꾹 누르기 편집 모드·모든 모달(등록/수정·상세 보기·한줄평 팝업·AI 설정)·포토맵 미리보기 카드가 열려 있으면 숨고, 토스트는 `+` 버튼 위쪽(`bottom: 88px + 안전영역`)에 떠서 겹치지 않습니다.
-  - **상단 계정/동기화 버튼 (Supabase 환경변수가 설정됐을 때만)**: 상단 바 오른쪽에 작은 알약 버튼이 붙습니다. 비로그인이면 **`로그인`** 버튼(누르면 통합 로그인 모달), 로그인 상태면 유저 아바타/이니셜 + **`동기화 중` / `클라우드 연결됨`**(실패 시 `동기화 오류`) 표시 + 클릭 시 간단한 메뉴(**지금 다시 동기화** · **로그아웃**). `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 비어 있으면 버튼 자체가 보이지 않고 기존 `localStorage` 전용 모드로 똑같이 동작합니다.
-  - **통합 로그인 모달 (`src/components/LoginModal.tsx`)**: `로그인` 버튼을 누르면 중앙/바텀시트 모달(스크롤 잠금 · 아래로 쓸어내려 닫기)이 열립니다. 위에서부터 **Google로 계속하기**(`signInWithGoogle`) · **카카오로 계속하기**(`signInWithKakao`) · **네이버로 계속하기**(`/api/naver-auth?action=login` 이동) 버튼 3종, 구분선 **`또는 코코플레이스 계정`**, 탭 **`이메일·비밀번호`**(`signInWithPassword`, `새 계정 만들기`→`signUp`, 비밀번호 6자 이상) / **`이메일 6자리 코드`**(`sendEmailOtp`+`verifyEmailOtp`)가 있습니다. 회원가입 후 이메일 확인이 필요하면 안내 문구를 보여 주고, 네이버 콜백은 `/?naver_token_hash=…` 로 돌아와 `verifyOtp({ token_hash, type: 'magiclink' })` 로 세션을 만든 뒤 URL 쿼리를 정리합니다(`?auth_error=…` 는 한국어 토스트 안내).
+  - **상단 계정/동기화 버튼 (Supabase 환경변수가 설정됐을 때만)**: 상단 바 오른쪽에 작은 알약 버튼이 붙습니다. 비로그인이면 **`로그인`** 버튼(누르면 로그인 모달), 로그인 상태면 유저 아바타/이니셜 + **`동기화 중` / `클라우드 연결됨`**(실패 시 `동기화 오류`) 표시 + 클릭 시 간단한 메뉴(**지금 다시 동기화** · **로그아웃**). `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 비어 있으면 버튼 자체가 보이지 않고 기존 `localStorage` 전용 모드로 똑같이 동작합니다.
+  - **로그인 모달 (`src/components/LoginModal.tsx`)**: `로그인` 버튼을 누르면 중앙/바텀시트 모달(스크롤 잠금 · 아래로 쓸어내려 닫기)이 열립니다. **이메일·비밀번호**(`signInWithPassword`) 로그인과 **새 계정 만들기**(`signUp`, 비밀번호 6자 이상·비밀번호 확인)만 있습니다. Supabase 대시보드 `Confirm email` 이 꺼져 있으면 가입 즉시 세션이 생겨 바로 로그인·클라우드 동기화가 이어지고, 켜져 있으면 가입 확인 메일 안내를 보여 줍니다.
   - 지역·카테고리 태그, 제목, 요약, 도메인별 링크 버튼(`인스타 ↗`·`블로그 ↗`·`유튜브 ↗`·`바로가기 ↗`, 링크가 없으면 `링크 없음`) — 카드 겉면에서 `✏️ 수정` 버튼은 뺐습니다.
   - **📍 지역 태그**를 누르면 지도 선택 팝업(4종)이 열립니다: **카카오맵**(저장된 `map_url` 우선, 없으면 좌표 또는 장소명 검색) · **네이버지도** · **티맵**(모바일 앱 전용 딥링크) · **구글지도**
 - **모달 공통 동작 — iOS Safari 뒷페이지 스크롤 잠금 · 아래로 쓸어내려 닫기**
@@ -58,7 +58,7 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
     `phone`·`address`는 메모가 비어 있을 때만 `전화: … / 주소: …` 형태로 메모에 들어가고, `photo_box`가 있으면 캡처에서 대표 사진 영역을 자동으로 잘라 대표 이미지로 넣습니다.
   - **JSON 붙여넣기**: 다른 AI가 뽑아 준 장소 정보 JSON을 통합 바 입력칸에 붙여넣고 `🔍`를 누르면 빈 칸을 채웁니다(별도 JSON 입력칸 없음).
   - 그 아래 기본 입력 폼: `SNS · 홈페이지 링크`(`url`)+`링크 확인`, `지도 링크`(`map_url`, 📍 지역 버튼에 연결), 장소명, 요약, 대표 이미지 URL/파일 업로드(미리보기), 지역, 카테고리, 방문 상태, 방문일, 메모(좌표 `lat`/`lng`와 핀 기울기 `pin_rotation`은 🔍 검색 결과·새 장소 기본값으로 자동 저장되고 화면 입력칸은 없음)
-- **데이터**: `localStorage`(`coco_place_v1`)에 CRUD 저장. 첫 실행 시 샘플 장소 6곳(가볼 곳 3곳을 먼저, 다녀온 곳 3곳을 뒤에 — 그중 4곳은 좌표·기울기 포함)이 들어 있어 `/map`을 열자마자 폴라로이드 핀이 보입니다. 첫 실행에만 자동으로 들어가며, 화면의 `샘플 복원` 버튼은 없습니다. `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`를 넣으면 구글 로그인한 계정의 Supabase `public.places`와 자동 동기화합니다(아래 ☁️ 클라우드 동기화 참고).
+- **데이터**: `localStorage`(`coco_place_v1`)에 CRUD 저장. 첫 실행 시 샘플 장소 6곳(가볼 곳 3곳을 먼저, 다녀온 곳 3곳을 뒤에 — 그중 4곳은 좌표·기울기 포함)이 들어 있어 `/map`을 열자마자 폴라로이드 핀이 보입니다. 첫 실행에만 자동으로 들어가며, 화면의 `샘플 복원` 버튼은 없습니다. `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`를 넣으면 로그인한 계정의 Supabase `public.places`와 자동 동기화합니다(아래 ☁️ 클라우드 동기화 참고).
 
 ## 🚀 StackBlitz에서 열기
 
@@ -79,16 +79,13 @@ npm run dev      # http://localhost:5173
 npm run build    # 타입 체크 + 프로덕션 빌드
 ```
 
-## ☁️ 클라우드 동기화 (Supabase + 통합 로그인)
+## ☁️ 클라우드 동기화 (Supabase + 이메일·비밀번호 로그인)
 
 `VITE_SUPABASE_URL`과 `VITE_SUPABASE_ANON_KEY` 두 환경변수가 **모두** 있을 때만 켜집니다. 없으면(Supabase 를 아직 연결하지 않은 현재 라이브 포함) 이전과 똑같이 브라우저 `localStorage` 전용으로 동작하고 상단 계정 버튼도 보이지 않습니다.
 
-- **통합 로그인 모달**: 상단 바 오른쪽 **`로그인`** → 소셜 3종 · 코코플레이스 계정(이메일·비밀번호 / 이메일 6자리 코드)
-  - **Google로 계속하기**: `supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } })` → Google 동의 후 앱 루트로 돌아옵니다.
-  - **카카오로 계속하기**: `supabase.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo: window.location.origin } })` — Supabase 대시보드 **Authentication → Providers → Kakao** 에서 Kakao REST API 키·Client Secret·Redirect URI(`https://<프로젝트-ref>.supabase.co/auth/v1/callback`)를 설정해야 동작합니다.
-  - **네이버로 계속하기**: `/api/naver-auth?action=login` → 네이버 동의 화면 → `/api/naver-auth` 콜백 → Supabase `admin.generateLink({ type: 'magiclink', email })` 의 `hashed_token` 을 `/?naver_token_hash=…` 로 받아 `supabase.auth.verifyOtp({ token_hash, type: 'magiclink' })` 로 로그인합니다. 필요한 환경변수는 `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `VITE_SUPABASE_URL`(또는 `SUPABASE_URL`)이며, 네이버 개발자 센터 Callback URL 에 `https://<사이트 주소>/api/naver-auth` 를 등록해야 합니다. 환경변수가 없으면 앱으로 돌아와 `네이버 로그인이 아직 설정되지 않았어요` 안내만 띄웁니다.
-  - **코코플레이스 아이디**: `이메일·비밀번호` 탭에서 `supabase.auth.signInWithPassword` 로 로그인, `새 계정 만들기` 로 `supabase.auth.signUp` 회원가입(비밀번호 6자 이상). 이메일 확인이 켜져 있으면 가입 확인 메일 안내가 표시됩니다.
-  - **이메일 6자리 코드**: `supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } })` 로 코드 발송 → `supabase.auth.verifyOtp({ email, token, type: 'email' })` 로 로그인.
+- **로그인 모달**: 상단 바 오른쪽 **`로그인`** → 코코플레이스 아이디(이메일·비밀번호) 로그인 / 새 계정 만들기
+  - **로그인**: `supabase.auth.signInWithPassword({ email, password })`
+  - **새 계정 만들기(회원가입)**: `supabase.auth.signUp({ email, password })` (비밀번호 6자 이상·비밀번호 확인 검증). Supabase 대시보드 **Authentication → Sign In / Providers → User Signups → `Confirm email`** 이 **OFF** 이면 가입 즉시 세션이 생겨 모달이 닫히고 클라우드 동기화가 바로 시작됩니다. (켜져 있으면 가입 확인 메일 안내가 표시됩니다.)
 - **로그인 직후 초기 동기화(`src/lib/placeSync.ts` → `syncPlacesOnLogin`)**:
   1. 원격 `public.places`에서 내 장소를 `sort_order asc`로 조회
   2. 원격이 비어 있으면 로컬(`localStorage`) 전체를 그대로 업로드
@@ -219,7 +216,7 @@ coco-place/
    ├─ lib/
    │  ├─ storage.ts          # localStorage CRUD(장소·API 키·보기 방식)
    │  ├─ supabase.ts         # 환경변수가 있을 때만 Supabase 클라이언트 생성(없으면 null)
-   │  ├─ placeSync.ts        # 구글·카카오·이메일·6자리 코드·네이버 로그인, 초기 병합(syncPlacesOnLogin)·diff 기반 CRUD 동기화
+   │  ├─ placeSync.ts        # 이메일·비밀번호 로그인/회원가입, 초기 병합(syncPlacesOnLogin)·diff 기반 CRUD 동기화
    │  ├─ placeOrder.ts       # 표시 순서 — 가볼 곳 위 / 다녀온 곳 아래 안정 그룹 정렬
    │  ├─ vision.ts           # Gemini 3.5 Flash-Lite / GPT-4o mini 캡처 추출 + photo_box 크롭
    │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안
@@ -230,7 +227,7 @@ coco-place/
    │  └─ imageFallback.ts    # 인라인 SVG 대체 이미지
    └─ components/
       ├─ TopBar.tsx
-      ├─ LoginModal.tsx      # 통합 로그인 모달(Google·카카오·네이버 + 이메일·비밀번호/회원가입 + 6자리 코드)
+      ├─ LoginModal.tsx      # 로그인 모달(이메일·비밀번호 로그인 / 새 계정 만들기)
       ├─ BoardPage.tsx       # 모아보기 — 필터·보기 전환(카드/리스트/앨범)·꾹 누르기 편집·드래그 순서 변경
       ├─ PlaceCard.tsx       # ⊞ 카드 보기 폴라로이드 카드
       ├─ PlaceListItem.tsx   # ☰ 리스트 보기 한 줄(지역·요약·썸네일)
@@ -250,4 +247,4 @@ coco-place/
 - **서버리스 함수**: `api/kakao-place.ts`·`api/naver-auth.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
 - `react-leaflet`은 React 18/19 peer dependency 충돌이 잦아 사용하지 않았고, `MapPage.tsx`의 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. (StrictMode에서도 깨지지 않게 cleanup에서 `map.remove()` 처리)
 - 지도 타일은 OpenStreetMap 공개 타일(`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`)을 사용합니다. 대량 트래픽에는 OSM 타일 사용 정책을 확인하세요.
-- 모든 데이터는 브라우저 `localStorage`에 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`) `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 설정돼 있고 구글 로그인하면 같은 목록이 Supabase `public.places`에도 동기화됩니다(로그아웃해도 `localStorage` 캐시는 남음). Supabase 세션 토큰은 supabase-js 가 브라우저 `localStorage`의 `sb-<ref>-auth-token` 키에 보관합니다.
+- 모든 데이터는 브라우저 `localStorage`에 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`) `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 설정돼 있고 로그인하면 같은 목록이 Supabase `public.places`에도 동기화됩니다(로그아웃해도 `localStorage` 캐시는 남음). Supabase 세션 토큰은 supabase-js 가 브라우저 `localStorage`의 `sb-<ref>-auth-token` 키에 보관합니다.
