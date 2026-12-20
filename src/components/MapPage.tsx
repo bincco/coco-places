@@ -31,7 +31,7 @@ function buildPolaroidHtml(place: Place, active: boolean): string {
   const img = place.image_url.trim()
   const fallbackThumb = safeDataUrlForAttr(fallbackThumbDataUrl(place.category))
   const imgHtml = img
-    ? `<img class="cp-polaroid-thumb" src="${escapeHtml(img)}" alt="" onerror="this.onerror=null;this.src='${fallbackThumb}'" />`
+    ? `<img class="cp-polaroid-thumb" src="${escapeHtml(img)}" alt="" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${fallbackThumb}'" />`
     : `<img class="cp-polaroid-thumb" src="${fallbackThumb}" alt="" />`
   const fullTitle = place.title || '장소'
   const shortTitle = fullTitle.length > 11 ? `${fullTitle.slice(0, 11)}…` : fullTitle
@@ -60,7 +60,7 @@ function PreviewCover({ place }: { place: Place }) {
   if (!src || err) {
     return <CoverFallback category={place.category} title={place.title} className="map-detail-cover cover-fallback" />
   }
-  return <img className="map-detail-cover" src={src} alt={place.title} onError={() => setErr(true)} />
+  return <img className="map-detail-cover" src={src} alt={place.title} referrerPolicy="no-referrer" onError={() => setErr(true)} />
 }
 
 export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
