@@ -28,7 +28,7 @@ function safeDataUrlForAttr(url: string): string {
   return url.replace(/'/g, '%27').replace(/"/g, '%22')
 }
 
-/** 축소(전체 보기)용 작은 고정핀 HTML — 겹침이 적고 가본 곳/가볼 곳 색으로 구분 */
+/** 축소(전체 보기)용 작은 고정핀 HTML — 겹침이 적고 다녀온 곳/가볼 곳 색으로 구분 */
 function buildCompactPinHtml(place: Place, active: boolean): string {
   const fullTitle = place.title || '장소'
   const stateClass = place.status === 'wish' ? 'wish' : 'visited'
@@ -111,7 +111,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
       .filter((p): p is PinnedPlace => p.lat !== null && p.lng !== null)
   }, [places, mapRegion, includeWish])
 
-  /** 미배치 장소: 지역 칩 필터만 적용 (가볼 곳 포함 토글과 무관하게 위치를 찍을 수 있도록) */
+  /** 위치 미지정 장소: 지역 칩 필터만 적용 (가볼 곳 함께 토글과 무관하게 위치를 찍을 수 있도록) */
   const unplacedPlaces = useMemo(
     () => places.filter((p) => (mapRegion === 'all' || p.region === mapRegion) && (p.lat === null || p.lng === null)),
     [places, mapRegion],
@@ -286,7 +286,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
   }
 
   return (
-    <section className="map-page" aria-label="폴라로이드 지도">
+    <section className="map-page" aria-label="포토맵">
       <div className="map-stage">
         <div ref={containerRef} className={`leaflet-host${placingId ? ' placing-mode' : ''}`} />
 
@@ -322,7 +322,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
                 aria-pressed={!includeWish}
                 onClick={() => setIncludeWish(false)}
               >
-                가본 곳(폴라로이드)
+                다녀온 곳(폴라로이드)
               </button>
               <button
                 type="button"
@@ -330,7 +330,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
                 aria-pressed={includeWish}
                 onClick={() => setIncludeWish(true)}
               >
-                가볼 곳 포함
+                가볼 곳 함께
               </button>
             </div>
 
@@ -341,7 +341,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
               aria-controls="unplaced-drawer"
               onClick={() => setDrawerOpen((v) => !v)}
             >
-              📌 미배치 장소 ({unplacedPlaces.length})
+              📌 위치 미지정 {unplacedPlaces.length}
               <span className="chip-caret" aria-hidden="true">
                 {drawerOpen ? '▾' : '▸'}
               </span>
@@ -374,9 +374,9 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
           )}
 
           {drawerOpen && (
-            <aside className="unplaced-drawer" id="unplaced-drawer" aria-label="미배치 장소 목록">
+            <aside className="unplaced-drawer" id="unplaced-drawer" aria-label="위치 미지정 목록">
               <div className="drawer-head">
-                <h3 className="drawer-title">미배치 장소 ({unplacedPlaces.length})</h3>
+                <h3 className="drawer-title">위치 미지정 {unplacedPlaces.length}</h3>
                 <button type="button" className="icon-btn" onClick={() => setDrawerOpen(false)} aria-label="서랍 닫기">
                   ✕
                 </button>
@@ -395,7 +395,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
                             {p.region && <span className="tag tag-region">📍 {p.region}</span>}
                             {p.category && <span className="tag tag-category">{p.category}</span>}
                             <span className={`tag ${p.status === 'visited' ? 'tag-visited' : ''}`}>
-                              {p.status === 'visited' ? '가본 곳' : '가볼 곳'}
+                              {p.status === 'visited' ? '다녀온 곳' : '가볼 곳'}
                             </span>
                           </span>
                         </div>
@@ -427,7 +427,7 @@ export function MapPage({ places, onUpdatePlace, onEdit }: MapPageProps) {
                   {selectedPlace.category && <span className="tag tag-category">{selectedPlace.category}</span>}
                   <span className={`tag ${selectedPlace.status === 'visited' ? 'tag-visited' : 'tag-wish'}`}>
                     {selectedPlace.status === 'visited'
-                      ? formatVisitedDate(selectedPlace.visited_at) || '가본 곳'
+                      ? formatVisitedDate(selectedPlace.visited_at) || '다녀온 곳'
                       : '가볼 곳'}
                   </span>
                 </div>

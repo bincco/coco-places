@@ -55,14 +55,14 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd }: BoardPageP
   }
 
   return (
-    <section className="board-page" aria-label="수집 보드">
+    <section className="board-page" aria-label="모아보기">
       <div className="filter-panel">
         <div className="status-tabs" role="tablist" aria-label="방문 상태 필터">
           {(
             [
               ['all', '전체', counts.all],
               ['wish', '가볼 곳', counts.wish],
-              ['visited', '가본 곳', counts.visited],
+              ['visited', '다녀온 곳', counts.visited],
             ] as [StatusFilter, string, number][]
           ).map(([value, label, n]) => (
             <button
@@ -158,7 +158,7 @@ export function BoardPage({ places, onToggleVisited, onEdit, onAdd }: BoardPageP
               </button>
             )}
             <button type="button" className="btn btn-key" onClick={onAdd}>
-              + 장소 추가
+              + 장소 담기
             </button>
           </div>
         </div>

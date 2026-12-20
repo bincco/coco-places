@@ -49,22 +49,24 @@ export function TopBar({ pathname, navigate, onAdd, onReset, onOpenApiKeys, apiK
             className={`nav-tab${!isMap ? ' active' : ''}`}
             onClick={() => navigate('/')}
             aria-current={!isMap ? 'page' : undefined}
+            aria-label="모아보기"
           >
-            수집 보드
+            모아보기
           </button>
           <button
             type="button"
             className={`nav-tab${isMap ? ' active' : ''}`}
             onClick={() => navigate('/map')}
             aria-current={isMap ? 'page' : undefined}
+            aria-label="포토맵"
           >
-            폴라로이드 지도
+            포토맵
           </button>
         </nav>
 
         <div className="topbar-actions">
           {confirming ? (
-            <span className="inline-confirm" role="group" aria-label="샘플 초기화 확인">
+            <span className="inline-confirm" role="group" aria-label="샘플 복원 확인">
               <span className="inline-confirm-text">샘플로 되돌릴까요?</span>
               <button
                 type="button"
@@ -74,7 +76,7 @@ export function TopBar({ pathname, navigate, onAdd, onReset, onOpenApiKeys, apiK
                   onReset()
                 }}
               >
-                초기화
+                복원
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirming(false)}>
                 취소
@@ -82,20 +84,20 @@ export function TopBar({ pathname, navigate, onAdd, onReset, onOpenApiKeys, apiK
             </span>
           ) : (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirming(true)}>
-              샘플 초기화
+              샘플 복원
             </button>
           )}
           <button
             type="button"
             className="btn btn-ghost btn-sm api-key-btn"
             onClick={onOpenApiKeys}
-            title="Vision AI 캡처 추출용 API 키 설정"
+            title="사진 자동 채우기용 AI 설정"
           >
             <span className={`key-dot${apiKeyReady ? ' on' : ''}`} aria-hidden="true" />
-            API 키 설정
+            AI 설정
           </button>
           <button type="button" className="btn btn-key btn-sm" onClick={onAdd}>
-            + 장소 추가
+            + 장소 담기
           </button>
         </div>
       </div>

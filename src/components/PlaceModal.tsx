@@ -95,7 +95,7 @@ function draftFromPlace(place: Place | null): Draft {
       memo: '',
       lat: '',
       lng: '',
-      pin_rotation: 0,
+      pin_rotation: randomPinRotation(),
     }
   }
   return {
@@ -119,6 +119,11 @@ function clampRotation(n: number): number {
   return Math.max(-5, Math.min(5, n))
 }
 
+/** 새 장소의 기본 핀 기울기 — -5~5° 사이 무작위 값(0.1° 단위) */
+function randomPinRotation(): number {
+  return Math.round((Math.random() * 10 - 5) * 10) / 10
+}
+
 export function PlaceModal({
   open,
   place,
@@ -140,7 +145,7 @@ export function PlaceModal({
   const [linkBusy, setLinkBusy] = useState(false)
   const [linkMsg, setLinkMsg] = useState<Banner | null>(null)
 
-  // 캡처 자동 추출
+  // 캡처 자동 채우기
   const [captureDataUrl, setCaptureDataUrl] = useState('')
   const [captureMime, setCaptureMime] = useState('image/png')
   const [captureName, setCaptureName] = useState('')
@@ -462,7 +467,7 @@ export function PlaceModal({
     }
   }
 
-  /** 추출된 정보를 '빈 칸'에만 채웁니다. phone/address 는 메모가 비어 있을 때만 메모에 넣습니다. */
+  /** 자동 채우기로 찾은 정보를 '빈 칸'에만 채웁니다. phone/address 는 메모가 비어 있을 때만 메모에 넣습니다. */
   const applyExtracted = (
     info: ExtractedInfo,
   ): { filled: string[]; kept: string[]; phone: string; address: string } => {
@@ -514,7 +519,7 @@ export function PlaceModal({
     if (!hasAnyApiKey(keys)) {
       setCaptureMsg({
         kind: 'error',
-        text: 'API 키가 없어 자동 추출을 할 수 없어요. 상단 [API 키 설정]에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
+        text: 'API 키가 없어 자동 채우기를 할 수 없어요. 상단 [AI 설정]에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
       })
       return
     }
@@ -540,29 +545,29 @@ export function PlaceModal({
       const detailLines: string[] = []
       if (phone) detailLines.push(`☎ 전화: ${phone}`)
       if (address) detailLines.push(`🏠 주소: ${address}`)
-      if (info.title) detailLines.push(`🏷 추출된 장소명: ${info.title}`)
-      if (info.category) detailLines.push(`🏷 추출된 카테고리: ${info.category}`)
-      if (info.region) detailLines.push(`📍 추출된 지역: ${info.region}`)
+      if (info.title) detailLines.push(`🏷 사진에서 찾은 장소명: ${info.title}`)
+      if (info.category) detailLines.push(`🏷 사진에서 찾은 카테고리: ${info.category}`)
+      if (info.region) detailLines.push(`📍 사진에서 찾은 지역: ${info.region}`)
       setCaptureDetails(detailLines.join('\n'))
 
       if (filled.length === 0 && kept.length === 0) {
         setCaptureMsg({
           kind: 'warn',
-          text: `${providerLabel}${envNote} 가 이미지에서 장소 정보를 찾지 못했어요. 다른 캡처로 다시 시도하거나, 위 입력창에 추출 JSON 을 붙여넣고 🔍 를 눌러 주세요.`,
+          text: `${providerLabel}${envNote} 가 이미지에서 장소 정보를 찾지 못했어요. 다른 캡처로 다시 시도하거나, 위 입력창에 장소 정보 JSON 을 붙여넣고 🔍 를 눌러 주세요.`,
         })
       } else {
         const parts: string[] = []
         if (filled.length > 0) parts.push(`빈 칸에 채움: ${filled.join(', ')}`)
         if (kept.length > 0) parts.push(`이미 내용이 있어 유지: ${kept.join(', ')}`)
-        setCaptureMsg({ kind: 'ok', text: `${providerLabel}${envNote} 자동 추출 완료 — ${parts.join(' / ')}` })
+        setCaptureMsg({ kind: 'ok', text: `${providerLabel}${envNote} 자동 채우기 완료 — ${parts.join(' / ')}` })
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       if (err instanceof NoApiKeyError) {
-        setCaptureMsg({ kind: 'error', text: 'API 키가 설정되지 않았어요. [API 키 설정]에서 키를 입력해 주세요.' })
+        setCaptureMsg({ kind: 'error', text: 'API 키가 설정되지 않았어요. [AI 설정]에서 키를 입력해 주세요.' })
       } else {
         const msg = err instanceof Error ? err.message : String(err)
-        setCaptureMsg({ kind: 'error', text: `자동 추출 실패: ${msg}` })
+        setCaptureMsg({ kind: 'error', text: `자동 채우기 실패: ${msg}` })
       }
     } finally {
       setCaptureBusy(false)
@@ -617,13 +622,13 @@ export function PlaceModal({
       if (err instanceof MissingOgEndpointError) {
         setMsg({
           kind: 'warn',
-          text: `${linkFilled ? '입력한 링크를 원본 링크 칸에 넣었어요. ' : ''}OG 자동 추출 서버(VITE_OG_FUNCTION_URL)가 설정되지 않아 링크에서 정보를 가져올 수 없어요. 장소명·요약·대표 이미지를 직접 입력하거나, 위 입력창의 📷 버튼(또는 붙여넣기)으로 스크린샷을 올려 ✨ AI 추출을 눌러 주세요.`,
+          text: `${linkFilled ? '입력한 링크를 원본 링크 칸에 넣었어요. ' : ''}OG 정보를 가져오는 서버(VITE_OG_FUNCTION_URL)가 설정되지 않아 링크에서 정보를 가져올 수 없어요. 장소명·요약·대표 이미지를 직접 입력하거나, 위 입력창의 📷 버튼(또는 붙여넣기)으로 스크린샷을 올려 ✨ 자동 채우기를 눌러 주세요.`,
         })
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         setMsg({
           kind: 'warn',
-          text: `${linkFilled ? '입력한 링크를 원본 링크 칸에 넣었어요. ' : ''}링크 정보를 가져오지 못했어요 (${msg}). 직접 입력하거나, 위 입력창의 📷 버튼으로 캡처 이미지를 올려 ✨ AI 추출을 이용해 주세요.`,
+          text: `${linkFilled ? '입력한 링크를 원본 링크 칸에 넣었어요. ' : ''}링크 정보를 가져오지 못했어요 (${msg}). 직접 입력하거나, 위 입력창의 📷 버튼으로 캡처 이미지를 올려 ✨ 자동 채우기를 이용해 주세요.`,
         })
       }
     } finally {
@@ -634,7 +639,7 @@ export function PlaceModal({
   const handleJsonFill = (textInput?: string) => {
     const text = (textInput ?? '').trim()
     if (!text) {
-      setBarMsg({ kind: 'error', text: '위 입력창에 추출 JSON 을 붙여넣어 주세요.' })
+      setBarMsg({ kind: 'error', text: '위 입력창에 장소 정보 JSON 을 붙여넣어 주세요.' })
       return
     }
     try {
@@ -696,7 +701,7 @@ export function PlaceModal({
     let lng: number | null = null
     if (latRaw || lngRaw) {
       if (!latRaw || !lngRaw) {
-        setFormError('위도(lat)와 경도(lng)는 함께 입력하거나, 둘 다 비워 미배치 장소로 둬 주세요.')
+        setFormError('위도(lat)와 경도(lng)는 함께 입력하거나, 둘 다 비워 위치 미지정 장소로 둬 주세요.')
         return
       }
       const latNum = Number(latRaw)
@@ -762,7 +767,7 @@ export function PlaceModal({
       <div className="modal-sheet place-modal" role="dialog" aria-modal="true" aria-labelledby="place-modal-title">
         <div className="modal-header">
           <h2 className="modal-title" id="place-modal-title">
-            {place ? '✏️ 장소 수정 · 메모' : '＋ 장소 추가'}
+            {place ? '✏️ 장소 수정 · 메모' : '＋ 장소 담기'}
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
             ✕
@@ -838,7 +843,7 @@ export function PlaceModal({
                   onClick={() => void handleExtract()}
                   disabled={captureBusy}
                 >
-                  {captureBusy ? '추출 중…' : '✨ AI 추출'}
+                  {captureBusy ? '채우는 중…' : '✨ 자동 채우기'}
                 </button>
               </div>
             )}
@@ -847,7 +852,7 @@ export function PlaceModal({
               <div className="info-banner warn">
                 <span>API 키가 아직 없어요. Gemini 무료 키만 넣으면 바로 쓸 수 있어요.</span>
                 <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenApiKeys}>
-                  🔑 API 키 설정
+                  🔑 AI 설정
                 </button>
               </div>
             )}
@@ -1077,14 +1082,14 @@ export function PlaceModal({
                   })
                 }}
               >
-                가본 곳
+                다녀온 곳
               </button>
             </div>
           </div>
 
           <div className="field">
             <label className="field-label" htmlFor="place-visited-date">
-              방문일 {draft.status !== 'visited' && <span className="field-hint-inline">(가본 곳으로 바꾸면 기록돼요)</span>}
+              방문일 {draft.status !== 'visited' && <span className="field-hint-inline">(다녀온 곳으로 바꾸면 기록돼요)</span>}
             </label>
             <input
               id="place-visited-date"
@@ -1108,58 +1113,8 @@ export function PlaceModal({
             />
           </div>
 
-          <div className="field-row three">
-            <div className="field">
-              <label className="field-label" htmlFor="place-lat">
-                위도 lat
-              </label>
-              <input
-                id="place-lat"
-                type="number"
-                inputMode="decimal"
-                step="0.000001"
-                value={draft.lat}
-                onChange={(e) => update('lat', e.target.value)}
-                placeholder="35.918900"
-              />
-            </div>
-            <div className="field">
-              <label className="field-label" htmlFor="place-lng">
-                경도 lng
-              </label>
-              <input
-                id="place-lng"
-                type="number"
-                inputMode="decimal"
-                step="0.000001"
-                value={draft.lng}
-                onChange={(e) => update('lng', e.target.value)}
-                placeholder="128.282700"
-              />
-            </div>
-            <div className="field">
-              <label className="field-label" htmlFor="place-rotation">
-                핀 기울기 <span className="rotation-value">{draft.pin_rotation.toFixed(1)}°</span>
-              </label>
-              <input
-                id="place-rotation"
-                type="range"
-                min={-5}
-                max={5}
-                step={0.5}
-                value={clampRotation(draft.pin_rotation)}
-                onChange={(e) => update('pin_rotation', Number(e.target.value))}
-              />
-              <div className="range-scale" aria-hidden="true">
-                <span>-5°</span>
-                <span>0°</span>
-                <span>+5°</span>
-              </div>
-            </div>
-          </div>
           <p className="field-hint">
-            💡 위도·경도를 비워 두면 <strong>미배치 장소</strong>로 남고, 폴라로이드 지도 탭의 「미배치 장소」 서랍에서 지도를 클릭해
-            위치를 찍을 수 있어요.
+            💡 🔍 검색으로 찾으면 지도에 자동으로 표시되고, 위치가 없으면 포토맵의 「위치 미지정」에서 바로 꽂을 수 있어요.
           </p>
 
           {formError && (
@@ -1201,7 +1156,7 @@ export function PlaceModal({
               취소
             </button>
             <button type="button" className="btn btn-key" onClick={handleSave}>
-              {place ? '저장' : '추가하기'}
+              {place ? '저장' : '담기'}
             </button>
           </div>
         </div>
