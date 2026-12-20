@@ -2688,3 +2688,491 @@ body.cp-dragging * {
     animation: none;
   }
 }
+
+/* ============================================================
+   🔀 모아보기 보기 전환 (⊞ 카드 · ☰ 리스트 · ▦ 앨범)
+   ============================================================ */
+
+/* 필터 패널 첫 줄: 상태 탭 + 보기 전환 스위치 */
+.filter-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .filter-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .filter-head .status-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--fill);
+  align-self: flex-end;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .view-switch {
+    align-self: center;
+  }
+}
+
+.view-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background 150ms ease-out,
+    color 150ms ease-out,
+    box-shadow 150ms ease-out;
+}
+
+.view-switch-btn:hover {
+  color: var(--text);
+}
+
+.view-switch-btn.active {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.16);
+}
+
+.view-switch-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  .view-switch-btn.active {
+    background: rgb(255 255 255 / 0.22);
+    box-shadow: none;
+  }
+}
+
+/* ---------------- ☰ 리스트 보기 (다이어리/키즈노트 스타일 고밀도 목록) ---------------- */
+.places-grid.view-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--card);
+  border-radius: 20px;
+  padding: 2px 12px;
+  box-shadow: var(--shadow-soft);
+}
+
+@media (min-width: 640px) {
+  .places-grid.view-list {
+    padding: 4px 18px;
+  }
+}
+
+.place-card.place-card--list {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  transition: background 150ms ease-out;
+}
+
+@media (min-width: 640px) {
+  .place-card.place-card--list {
+    gap: 14px;
+    padding: 8px 0;
+  }
+}
+
+.place-card.place-card--list:last-child {
+  border-bottom: none;
+}
+
+.place-card.place-card--list:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+/* 편집 모드에서 확인 창이 뜬 행은 구분선 강조를 멈추지 않아도 됨 */
+.place-card.place-card--list.is-dragging {
+  box-shadow:
+    0 18px 40px rgb(0 0 0 / 0.32),
+    0 4px 12px rgb(0 0 0 / 0.18);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+/* 왼쪽 열: 상태별 핀 점 + 지역명 (누르면 지도 4종 선택 팝업) */
+.region-map-btn.list-region-btn {
+  flex: 0 0 56px;
+  width: 56px;
+  min-width: 56px;
+  min-height: 64px;
+  padding: 6px 2px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+@media (min-width: 640px) {
+  .region-map-btn.list-region-btn {
+    flex-basis: 64px;
+    width: 64px;
+    min-width: 64px;
+  }
+}
+
+.region-map-btn.list-region-btn:hover {
+  background: var(--fill);
+  filter: none;
+}
+
+.region-map-btn.list-region-btn.is-empty {
+  background: transparent;
+  color: var(--text);
+}
+
+.list-pin {
+  display: block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-bg);
+}
+
+.region-map-btn.list-region-btn.is-visited .list-pin {
+  background: var(--green);
+  box-shadow: 0 0 0 3px var(--green-bg);
+}
+
+.list-region-text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.list-region-caret {
+  font-size: 8px;
+  line-height: 1;
+  opacity: 0.55;
+}
+
+/* 가운데: 제목 1줄 + 요약 2줄 + 카테고리·링크 */
+.list-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.list-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--quiet);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.list-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 1px;
+  min-width: 0;
+}
+
+.tag.list-cat {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  line-height: 1.4;
+}
+
+.link-btn.list-link {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+/* 오른쪽: 정사각 둥근 썸네일 */
+.list-thumb {
+  flex: 0 0 68px;
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--fill);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
+  cursor: pointer;
+}
+
+@media (min-width: 640px) {
+  .list-thumb {
+    flex-basis: 76px;
+    width: 76px;
+    height: 76px;
+    border-radius: 16px;
+  }
+}
+
+.list-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.list-thumb-img.cover-fallback svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  .list-thumb {
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  }
+}
+
+/* ---------------- ▦ 앨범 보기 (인스타 피드/갤러리 스타일 정사각 타일) ---------------- */
+.places-grid.view-album {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (min-width: 640px) {
+  .places-grid.view-album {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .places-grid.view-album {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+.place-card.place-card--album {
+  display: block;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  background: var(--fill);
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+}
+
+.place-card.place-card--album:hover {
+  transform: none;
+  box-shadow: var(--shadow);
+}
+
+.album-media {
+  position: absolute;
+  inset: 0;
+  background: var(--fill);
+}
+
+.album-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.album-img.cover-fallback svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.album-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 12px);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgb(17 18 20 / 0.6);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.album-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #fbbf24;
+}
+
+.album-badge.is-visited .album-dot {
+  background: #4ade80;
+}
+
+.album-region {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.album-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 18px 7px 6px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0));
+  pointer-events: none;
+}
+
+.album-title {
+  display: block;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+}
+
+@media (min-width: 640px) {
+  .album-title {
+    font-size: 12.5px;
+  }
+  .album-badge {
+    font-size: 10.5px;
+    padding: 3px 7px;
+  }
+  .album-caption {
+    padding: 22px 9px 8px;
+  }
+}
+
+/* 앨범 타일 편집 모드: 작은 ✕·확인 창 */
+.place-card--album .card-remove-btn {
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+  box-shadow:
+    0 1px 5px rgb(0 0 0 / 0.3),
+    0 0 0 1.5px rgb(255 255 255 / 0.92);
+}
+
+.place-card--album .card-delete-confirm {
+  padding: 6px 5px;
+  gap: 5px;
+}
+
+.place-card--album .card-delete-title {
+  font-size: 10.5px;
+  line-height: 1.35;
+  -webkit-line-clamp: 5;
+}
+
+.place-card--album .card-delete-cancel-btn,
+.place-card--album .card-delete-confirm-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+
+@media (min-width: 640px) {
+  .place-card--album .card-remove-btn {
+    top: 6px;
+    left: 6px;
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+  .place-card--album .card-delete-title {
+    font-size: 11.5px;
+  }
+  .place-card--album .card-delete-cancel-btn,
+  .place-card--album .card-delete-confirm-btn {
+    height: 26px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .place-card--album .card-remove-btn {
+    box-shadow:
+      0 1px 5px rgb(0 0 0 / 0.45),
+      0 0 0 1.5px rgb(27 29 34 / 0.92);
+  }
+}
