@@ -10,7 +10,10 @@ export interface Place {
   /** 방문일 ISO 문자열. 가볼 곳이면 null */
   visited_at: string | null
   memo: string
+  /** SNS · 홈페이지 링크 (인스타·블로그·홈페이지 등) */
   url: string
+  /** 지도 링크 (카카오맵 placeUrl 등). 📍 지역 지도 선택 팝업에서 사용. 구버전 데이터에는 없을 수 있음 */
+  map_url?: string
   image_url: string
   lat: number | null
   lng: number | null
