@@ -111,12 +111,34 @@ export default function App() {
 
   const handleDeletePlace = useCallback(
     (id: string) => {
+      const target = places.find((p) => p.id === id)
       setPlaces((prev) => prev.filter((p) => p.id !== id))
       setModal({ open: false, place: null })
-      showToast('장소를 삭제했어요')
+      showToast(target ? `「${target.title}」 삭제했어요` : '장소를 삭제했어요')
     },
-    [showToast],
+    [places, showToast],
   )
+
+  // 꾹 누르기 편집 모드에서 드래그로 바뀐 순서를 places 배열에 반영 (useEffect가 localStorage에 자동 저장)
+  const handleReorderPlaces = useCallback((orderedIds: string[]) => {
+    setPlaces((prev) => {
+      const byId = new Map(prev.map((p) => [p.id, p]))
+      const next: Place[] = []
+      for (const id of orderedIds) {
+        const place = byId.get(id)
+        if (place) {
+          next.push(place)
+          byId.delete(id)
+        }
+      }
+      // 목록에 없는 장소가 있으면 기존 순서대로 뒤에 유지
+      for (const place of prev) {
+        if (byId.has(place.id)) next.push(place)
+      }
+      if (next.length === prev.length && next.every((p, i) => p.id === prev[i].id)) return prev
+      return next
+    })
+  }, [])
 
   const handleSaveKeys = useCallback(
     (next: ApiKeys) => {
@@ -146,6 +168,8 @@ export default function App() {
             onToggleVisited={handleToggleVisited}
             onEdit={handleEdit}
             onAdd={handleAdd}
+            onDeletePlace={handleDeletePlace}
+            onReorderPlaces={handleReorderPlaces}
           />
         )}
       </main>

@@ -493,6 +493,7 @@ button:disabled {
 
 /* ---------------- Place Card ---------------- */
 .place-card {
+  position: relative;
   background: var(--card);
   border-radius: 20px;
   overflow: hidden;
@@ -500,9 +501,23 @@ button:disabled {
   flex-direction: column;
   min-width: 0;
   box-shadow: var(--shadow-soft);
+  /* iOS Safari 롱프레스 시 텍스트 선택·이미지 컨텍스트 메뉴 방지 (링크/버튼 탭·스크롤은 그대로 동작) */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   transition:
     transform 150ms ease-out,
     box-shadow 150ms ease-out;
+}
+
+.place-card img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
+.place-card a,
+.place-card button {
+  -webkit-touch-callout: none;
 }
 
 .place-card:hover {
@@ -2354,4 +2369,313 @@ button:disabled {
   color: var(--faint);
   opacity: 0.7;
   pointer-events: none;
+}
+
+/* ---------------- 📱 꾹 눌러 편집 모드 (드래그 순서 변경 · ✕ 삭제) ---------------- */
+
+@keyframes cp-jiggle {
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.2deg);
+  }
+}
+
+@keyframes cp-edit-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cp-confirm-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.edit-bar {
+  position: sticky;
+  top: 8px;
+  z-index: 40;
+  margin: 12px 0 2px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--key);
+  color: var(--on-key);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
+  animation: cp-edit-bar-in 180ms ease-out;
+}
+
+.edit-bar-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.edit-bar-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.edit-bar-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0.82;
+}
+
+.edit-bar-link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.edit-done-btn {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: none;
+  background: var(--on-key);
+  color: var(--key);
+  font-size: 13px;
+  font-weight: 800;
+  transition: transform 120ms ease-out;
+}
+
+.edit-done-btn:active {
+  transform: scale(0.95);
+}
+
+/* 편집 모드 카드: 아이폰 홈 화면처럼 가볍게 흔들림 (짝/홀 animation-delay 다르게) */
+.board-page.is-editing .place-card {
+  animation: cp-jiggle 0.34s ease-in-out infinite;
+  cursor: grab;
+}
+
+.board-page.is-editing .place-card:nth-child(even) {
+  animation-delay: -0.17s;
+}
+
+.board-page.is-editing .place-card:nth-child(3n + 1) {
+  animation-delay: -0.06s;
+}
+
+.board-page.is-editing .place-card:hover {
+  box-shadow: var(--shadow-soft);
+}
+
+/* 삭제 확인 중인 카드는 흔들림을 멈춰 확인 창을 읽기 쉽게 */
+.board-page.is-editing .place-card.is-confirming-delete {
+  animation: none;
+}
+
+/* 전체 보기(순서 변경 가능)일 때만 touch-action: none (필터 중에는 카드로 스크롤 가능) */
+.places-grid.is-editing.can-reorder .place-card {
+  touch-action: none;
+}
+
+/* 편집 중 카드 내부 링크·버튼은 비활성 (오직 ✕·드래그만) */
+.board-page.is-editing .place-card .visit-toggle,
+.board-page.is-editing .place-card .region-map-btn,
+.board-page.is-editing .place-card .link-btn,
+.board-page.is-editing .place-card .edit-btn {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.board-page.is-editing .place-card img {
+  pointer-events: none;
+}
+
+/* 드래그 중인 카드: 흔들림 멈추고 살짝 떠 있는 느낌 */
+.place-card.is-dragging {
+  animation: none !important;
+  z-index: 30;
+  cursor: grabbing;
+  opacity: 0.97;
+  box-shadow:
+    0 18px 40px rgb(0 0 0 / 0.32),
+    0 4px 12px rgb(0 0 0 / 0.18);
+  transition: box-shadow 150ms ease-out;
+  will-change: transform;
+}
+
+body.cp-dragging,
+body.cp-dragging * {
+  cursor: grabbing !important;
+}
+
+/* ✕ 삭제 버튼 (카드 왼쪽 위 모서리) */
+.card-remove-btn {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 5;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: #ff3b30;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow:
+    0 2px 8px rgb(0 0 0 / 0.28),
+    0 0 0 2px rgb(255 255 255 / 0.92);
+  transition:
+    transform 120ms ease-out,
+    background 150ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card-remove-btn:active {
+  transform: scale(0.9);
+  background: #d92d20;
+}
+
+/* ✕ 확인 삭제 오버레이 */
+.card-delete-confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  border-radius: inherit;
+  padding: 12px 10px;
+  background: rgb(255 255 255 / 0.95);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  overflow: hidden;
+  animation: cp-confirm-in 140ms ease-out;
+  cursor: default;
+}
+
+.card-delete-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card-delete-name {
+  color: var(--text);
+}
+
+.card-delete-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.card-delete-cancel-btn,
+.card-delete-confirm-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: none;
+  font-size: 12px;
+  font-weight: 800;
+  transition:
+    transform 120ms ease-out,
+    background 150ms ease-out;
+}
+
+.card-delete-cancel-btn {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.card-delete-confirm-btn {
+  background: var(--red);
+  color: #ffffff;
+}
+
+.card-delete-cancel-btn:active,
+.card-delete-confirm-btn:active {
+  transform: scale(0.94);
+}
+
+@media (min-width: 640px) {
+  .edit-bar {
+    padding: 12px 14px;
+  }
+  .edit-bar-title {
+    font-size: 13.5px;
+  }
+  .card-remove-btn {
+    width: 30px;
+    height: 30px;
+    top: 10px;
+    left: 10px;
+    font-size: 14px;
+  }
+  .card-delete-title {
+    font-size: 13.5px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .card-delete-confirm {
+    background: rgb(27 29 34 / 0.95);
+  }
+  .card-remove-btn {
+    box-shadow:
+      0 2px 8px rgb(0 0 0 / 0.45),
+      0 0 0 2px rgb(27 29 34 / 0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-page.is-editing .place-card {
+    animation: none;
+  }
+  .edit-bar,
+  .card-delete-confirm {
+    animation: none;
+  }
 }
