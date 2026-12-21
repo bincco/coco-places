@@ -236,7 +236,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
           sendJson(res, 200, { title, description, image, url: finalUrl.toString() })
           return
         }
-      } else if (fetchOk && (!contentLength || contentLength <= MAX_HTML_BYTES)) {
+      } else if (status < 500 && (!contentLength || contentLength <= MAX_HTML_BYTES)) {
+        // 404 등 오류 상태여도 HTML 에 OG·title 이 있으면(예: example.com/place 도 <title>Example Domain</title>) 활용한다
         const text = await response.text()
         html = text.slice(0, MAX_HTML_CHARS)
       }
