@@ -150,6 +150,24 @@ export async function deleteRoom(roomId: string): Promise<void> {
   if (error) throw new Error(error.message)
 }
 
+/** 공유방 요약 수치 — 멤버 수 · 장소 수 */
+export interface RoomStats {
+  members: number
+  places: number
+}
+
+/** 공유방 멤버 수·장소 수 (RLS: 방 멤버만 조회할 수 있다) */
+export async function fetchRoomStats(roomId: string): Promise<RoomStats> {
+  if (!supabase) return { members: 0, places: 0 }
+  const [membersRes, placesRes] = await Promise.all([
+    supabase.from('room_members').select('user_id', { count: 'exact', head: true }).eq('room_id', roomId),
+    supabase.from('places').select('id', { count: 'exact', head: true }).eq('room_id', roomId),
+  ])
+  if (membersRes.error) throw new Error(membersRes.error.message)
+  if (placesRes.error) throw new Error(placesRes.error.message)
+  return { members: membersRes.count ?? 0, places: placesRes.count ?? 0 }
+}
+
 /** 공유방 장소 목록 (sort_order 오름차순) */
 export async function fetchRoomPlaces(roomId: string): Promise<Place[]> {
   if (!supabase) return []

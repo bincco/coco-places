@@ -21,13 +21,12 @@ const THEME_COLORS: Record<ResolvedTheme, string> = {
 export interface ThemeOption {
   value: ThemeMode
   label: string
-  icon: string
 }
 
 export const THEME_OPTIONS: ThemeOption[] = [
-  { value: 'system', label: '기기 설정', icon: '🌓' },
-  { value: 'light', label: '라이트', icon: '☀️' },
-  { value: 'dark', label: '다크', icon: '🌙' },
+  { value: 'system', label: '기기 설정' },
+  { value: 'light', label: '라이트' },
+  { value: 'dark', label: '다크' },
 ]
 
 export function isThemeMode(value: unknown): value is ThemeMode {
