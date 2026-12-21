@@ -149,8 +149,11 @@ export function BoardPage({
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [search, setSearch] = useState('')
-  // 🎛️ 필터 패널(상태 칩·지역·카테고리·가까운 순) 접기/펼치기 — 기본은 접힘(초슬림 상단)
+  // 🎛️ 필터 패널(상태 칩·지역·카테고리·가까운 순) 접기/펼치기 — 기본은 접힘(초미니멀 상단)
   const [filterOpen, setFilterOpen] = useState(false)
+  // 🔍 검색 입력칸 접기/펼치기 — 기본은 접힘. 검색어가 있으면 접혀 있어도 🔍 버튼에 코랄 활성 표시가 남는다
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
   // 마지막으로 고른 보기 방식(카드·리스트·앨범) — localStorage(coco_place_view_v1)에 저장해 새로고침 후에도 유지
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode())
   // 📍 가까운 순 — 기본 OFF(내 순서). 켜면 현재 위치 기준 Haversine 거리순 + 거리 배지
@@ -182,6 +185,12 @@ export function BoardPage({
   useEffect(() => {
     saveViewMode(viewMode)
   }, [viewMode])
+
+  // 🔍 버튼으로 검색 입력칸이 펼쳐지면 바로 포커스한다.
+  // 클릭 처리와 같은 태스크 안에서 실행되는 useLayoutEffect 라야 모바일(iOS)에서도 키보드가 바로 올라온다.
+  useLayoutEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
 
   const placesRef = useRef(places)
   placesRef.current = places
@@ -657,39 +666,129 @@ export function BoardPage({
     <section className={`board-page${editMode ? ' is-editing' : ''}`} aria-label="모아보기">
       {roomBar}
 
-      <div className="search-row">
-        <div className="search-wrap">
-          <span className="search-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="6.5" />
-              <path d="m16 16 4.5 4.5" />
-            </svg>
+      <div className="board-summary">
+        <div className="board-summary-info">
+          <span className="board-summary-count">
+            {displayed.length}곳<span className="board-summary-suffix"> 표시</span>
           </span>
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="장소명·메모 검색"
-            aria-label="장소 검색"
-          />
-        </div>
-
-        <button
-          type="button"
-          className={`filter-toggle${filterOpen ? ' open' : ''}${activeFilterCount > 0 ? ' has-active' : ''}`}
-          aria-expanded={filterOpen}
-          aria-controls="board-filter-panel"
-          data-testid="filter-toggle"
-          onClick={() => setFilterOpen((v) => !v)}
-        >
-          <span aria-hidden="true">🎛️</span>
-          <span>필터</span>
-          {activeFilterCount > 0 && (
-            <span className="filter-badge" data-testid="filter-active-count" aria-label={`활성 필터 ${activeFilterCount}개`}>
-              {activeFilterCount}
+          {!isFullView && (
+            <span className="board-summary-total">
+              {" "}· <span className="board-summary-total-word">전체 </span>
+              {places.length}곳
             </span>
           )}
-        </button>
+          {nearbyOn && (
+            <span className="nearby-active-note board-summary-nearby" data-testid="nearby-active-note">
+              {" "}· 📍 가까운 순
+            </span>
+          )}
+        </div>
+
+        <div className="board-tools" role="group" aria-label="검색 · 필터 · 보기 방식">
+          <button
+            type="button"
+            className={`board-tool-btn search-toggle${searchOpen ? ' open' : ''}${search.trim() ? ' has-active' : ''}`}
+            aria-label={searchOpen ? '검색 접기' : '장소 검색 열기'}
+            aria-expanded={searchOpen}
+            aria-controls="board-search-panel"
+            data-testid="search-toggle"
+            onClick={() => setSearchOpen((v) => !v)}
+          >
+            <span aria-hidden="true">🔍</span>
+          </button>
+
+          <button
+            type="button"
+            className={`board-tool-btn tool-filter${filterOpen ? ' open' : ''}${activeFilterCount > 0 ? ' has-active' : ''}`}
+            aria-label={
+              filterOpen ? '필터 접기' : `필터 열기${activeFilterCount > 0 ? ` (활성 필터 ${activeFilterCount}개)` : ''}`
+            }
+            aria-expanded={filterOpen}
+            aria-controls="board-filter-panel"
+            data-testid="filter-toggle"
+            onClick={() => setFilterOpen((v) => !v)}
+          >
+            <span aria-hidden="true">🎛️</span>
+            {activeFilterCount > 0 && (
+              <span
+                className="filter-badge board-tool-badge"
+                data-testid="filter-active-count"
+                aria-label={`활성 필터 ${activeFilterCount}개`}
+              >
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          <div className="view-switch" role="tablist" aria-label="보기 방식">
+            {VIEW_OPTIONS.map(([value, icon, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={viewMode === value}
+                data-view={value}
+                className={`view-switch-btn${viewMode === value ? ' active' : ''}`}
+                aria-label={`${label} 보기`}
+                title={`${label} 보기`}
+                onClick={() => handleViewModeChange(value)}
+              >
+                <span className="view-switch-icon" aria-hidden="true">
+                  {icon}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div
+        id="board-search-panel"
+        className={`filter-collapse search-collapse${searchOpen ? ' open' : ''}`}
+        aria-hidden={!searchOpen}
+      >
+        <div className="filter-collapse-inner">
+          <div className="search-wrap board-search-wrap">
+            <span className="search-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="m16 16 4.5 4.5" />
+              </svg>
+            </span>
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  // type=search 의 기본 Esc 동작(검색어 지우기)은 막고, 패널만 접는다(검색어는 남아 활성 점으로 표시)
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setSearchOpen(false)
+                }
+              }}
+              placeholder="장소명·메모 검색"
+              aria-label="장소 검색"
+              data-testid="board-search-input"
+              enterKeyHint="search"
+            />
+            {search !== '' && (
+              <button
+                type="button"
+                className="search-clear-btn"
+                aria-label="검색어 지우기"
+                data-testid="search-clear"
+                onClick={() => {
+                  setSearch('')
+                  searchInputRef.current?.focus()
+                }}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       <div
@@ -810,40 +909,6 @@ export function BoardPage({
           </button>
         </div>
       )}
-
-      <div className="board-summary">
-        <div className="board-summary-info">
-          <span>
-            {displayed.length}곳 표시 중 <span className="quiet">· 전체 {places.length}곳</span>
-            {nearbyOn && <span className="nearby-active-note" data-testid="nearby-active-note"> · 📍 가까운 순</span>}
-          </span>
-          {(statusFilter !== 'all' || regionFilter !== 'all' || categoryFilter !== 'all' || search.trim() !== '') && (
-            <button type="button" className="text-btn" onClick={resetFilters}>
-              필터 초기화
-            </button>
-          )}
-        </div>
-
-        <div className="view-switch" role="tablist" aria-label="보기 방식">
-          {VIEW_OPTIONS.map(([value, icon, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={viewMode === value}
-              data-view={value}
-              className={`view-switch-btn${viewMode === value ? ' active' : ''}`}
-              aria-label={`${label} 보기`}
-              title={`${label} 보기`}
-              onClick={() => handleViewModeChange(value)}
-            >
-              <span className="view-switch-icon" aria-hidden="true">
-                {icon}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
 
       {displayed.length > 0 ? (
         <div

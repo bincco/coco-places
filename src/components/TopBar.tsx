@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import type { SyncStatus } from '../lib/placeSync'
-import type { ResolvedTheme, ThemeMode } from '../lib/theme'
-import type { LegalTab } from './LegalModal'
-import { ThemeQuickToggle, ThemeSegmented } from './ThemeControl'
+import type { ResolvedTheme } from '../lib/theme'
+import { ThemeQuickToggle } from './ThemeControl'
 
 interface TopBarProps {
   pathname: string
@@ -12,14 +11,13 @@ interface TopBarProps {
   isSupabaseConfigured?: boolean
   user?: User | null
   syncStatus?: SyncStatus
-  /** 화면 모드 (기기 설정 · 라이트 · 다크) */
-  themeMode: ThemeMode
   resolvedTheme: ResolvedTheme
-  onThemeChange: (mode: ThemeMode) => void
-  /** 헤더의 해/달 아이콘 빠른 전환 (라이트 ↔ 다크) */
+  /** 헤더의 해/달 아이콘 빠른 전환 (라이트 ↔ 다크) — 데스크톱에서만 보이고 모바일에서는 ⚙️ 설정 안에 있다 */
   onToggleTheme: () => void
   /** 데스크톱 전용 「+ 장소 담기」 버튼 */
   onAdd?: () => void
+  /** ⚙️ 설정 창(SettingsModal) 열기 — 화면 모드·단축어·AI 설정·약관 */
+  onOpenSettings?: () => void
   /** 로그인 버튼을 누르면 로그인 모달(LoginModal)을 연다 */
   onLogin?: () => void
   onLogout?: () => void
@@ -28,8 +26,6 @@ interface TopBarProps {
   onChangePassword?: () => void
   /** 계정 메뉴의 「회원 탈퇴」 → DeleteAccountModal(확인) 열기 */
   onDeleteAccount?: () => void
-  /** 계정 메뉴의 「개인정보처리방침」 / 「이용약관」 → LegalModal 열기 */
-  onOpenLegal?: (tab: LegalTab) => void
 }
 
 interface GoogleMeta {
@@ -57,17 +53,15 @@ export function TopBar({
   isSupabaseConfigured = false,
   user = null,
   syncStatus = 'idle',
-  themeMode,
   resolvedTheme,
-  onThemeChange,
   onToggleTheme,
   onAdd,
+  onOpenSettings,
   onLogin,
   onLogout,
   onSyncNow,
   onChangePassword,
   onDeleteAccount,
-  onOpenLegal,
 }: TopBarProps) {
   const isMap = pathname === '/map'
   const [menuOpen, setMenuOpen] = useState(false)
@@ -146,6 +140,18 @@ export function TopBar({
             </button>
           )}
 
+          <button
+            type="button"
+            className="settings-btn"
+            onClick={() => onOpenSettings?.()}
+            aria-label="설정 열기"
+            aria-haspopup="dialog"
+            title="설정"
+            data-testid="settings-btn"
+          >
+            <span aria-hidden="true">⚙️</span>
+          </button>
+
           {isSupabaseConfigured && !user && (
             <div className="account-menu-wrap">
               <button
@@ -195,11 +201,6 @@ export function TopBar({
                   </div>
                   <p className="account-popover-note">이 계정의 클라우드에 장소가 저장돼요.</p>
 
-                  <div className="account-popover-theme">
-                    <span className="account-popover-theme-label">화면 모드</span>
-                    <ThemeSegmented mode={themeMode} onChange={onThemeChange} name="theme-mode-popover" />
-                  </div>
-
                   <div className="account-popover-sep" role="separator" />
                   <button
                     type="button"
@@ -222,29 +223,6 @@ export function TopBar({
                     }}
                   >
                     🔑 비밀번호 변경
-                  </button>
-                  <div className="account-popover-sep" role="separator" />
-                  <button
-                    type="button"
-                    className="account-popover-item"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false)
-                      onOpenLegal?.('privacy')
-                    }}
-                  >
-                    📄 개인정보처리방침
-                  </button>
-                  <button
-                    type="button"
-                    className="account-popover-item"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false)
-                      onOpenLegal?.('terms')
-                    }}
-                  >
-                    📜 이용약관
                   </button>
                   <div className="account-popover-sep" role="separator" />
                   <button
