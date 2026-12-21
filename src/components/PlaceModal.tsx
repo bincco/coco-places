@@ -1218,49 +1218,50 @@ export function PlaceModal({
             />
           </div>
 
-          {/* ============ 2) 주소 / 지역* ============ */}
-          <div className="field">
-            <label className="field-label" htmlFor="place-region">
-              주소 / 지역 <span className="required">*</span>
-            </label>
-            <input
-              id="place-region"
-              type="text"
-              list="region-suggestions"
-              value={draft.region}
-              onChange={(e) => update('region', e.target.value)}
-              placeholder="예: 성주, 대구 또는 도로명 주소"
-              autoComplete="off"
-            />
-            <datalist id="region-suggestions">
-              {REGION_SUGGESTIONS.map((r) => (
-                <option key={r} value={r} />
-              ))}
-            </datalist>
-          </div>
+          {/* ============ 2) 주소 / 지역* · 3) 카테고리 — 2열 병렬 ============ */}
+          <div className="field-row field-pair">
+            <div className="field">
+              <label className="field-label" htmlFor="place-region">
+                주소 / 지역 <span className="required">*</span>
+              </label>
+              <input
+                id="place-region"
+                type="text"
+                list="region-suggestions"
+                value={draft.region}
+                onChange={(e) => update('region', e.target.value)}
+                placeholder="예: 성주, 도로명"
+                autoComplete="off"
+              />
+              <datalist id="region-suggestions">
+                {REGION_SUGGESTIONS.map((r) => (
+                  <option key={r} value={r} />
+                ))}
+              </datalist>
+            </div>
 
-          {/* ============ 3) 카테고리 ============ */}
-          <div className="field">
-            <label className="field-label" htmlFor="place-category">
-              카테고리
-            </label>
-            <input
-              id="place-category"
-              type="text"
-              list="category-suggestions"
-              value={draft.category}
-              onChange={(e) => {
-                categoryAutoRef.current = false
-                update('category', e.target.value)
-              }}
-              placeholder="예: 카페, 맛집"
-              autoComplete="off"
-            />
-            <datalist id="category-suggestions">
-              {CATEGORY_SUGGESTIONS.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
+            <div className="field">
+              <label className="field-label" htmlFor="place-category">
+                카테고리
+              </label>
+              <input
+                id="place-category"
+                type="text"
+                list="category-suggestions"
+                value={draft.category}
+                onChange={(e) => {
+                  categoryAutoRef.current = false
+                  update('category', e.target.value)
+                }}
+                placeholder="예: 카페, 맛집"
+                autoComplete="off"
+              />
+              <datalist id="category-suggestions">
+                {CATEGORY_SUGGESTIONS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </div>
           </div>
 
           {/* ============ 4) 한 줄 요약 · 내 메모 ============ */}
@@ -1270,6 +1271,7 @@ export function PlaceModal({
             </label>
             <textarea
               id="place-summary"
+              className="place-textarea-slim"
               rows={2}
               value={draft.summary}
               onChange={(e) => update('summary', e.target.value)}
@@ -1283,7 +1285,8 @@ export function PlaceModal({
             </label>
             <textarea
               id="place-memo"
-              rows={3}
+              className="place-textarea-slim"
+              rows={2}
               value={draft.memo}
               onChange={(e) => update('memo', e.target.value)}
               placeholder={'예: 주차 편함. 아이스 아메리카노 추천.\n주소: 경북 성주군 ...'}
