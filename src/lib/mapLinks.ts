@@ -1,4 +1,5 @@
 import type { Place } from '../types'
+import { inferRegionFromAddress } from './kakao'
 
 /**
  * 지도 링크(map_url)·SNS/홈페이지 링크(url) 구분과 지도 앱 4종 링크 생성.
@@ -108,7 +109,8 @@ export function getLinkButtonInfo(url: string | null | undefined): LinkButtonInf
 /** 📍 지역 태그를 눌렀을 때 보여 줄 지도 앱 4종 선택지 */
 export function buildMapChoices(place: Place): MapChoice[] {
   const title = place.title.trim() || '장소'
-  const region = place.region.trim()
+  const regionRaw = place.region.trim()
+  const region = inferRegionFromAddress(regionRaw) || regionRaw
   const encodedTitle = encodeURIComponent(title)
   const encodedTitleWithRegion = encodeURIComponent(region ? `${region} ${title}` : title)
   const coords = hasCoords(place)

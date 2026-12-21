@@ -53,7 +53,9 @@ export function buildKakaoQuery(title: string, region: string): string {
   const r = region.trim()
   if (!t) return r
   if (!r) return t
-  return t.includes(r) ? t : `${r} ${t}`
+  // region 에 상세 주소('경북 성주군 월항면 주산로 454')가 들어 있어도 검색어에는 짧은 지역명만 붙인다.
+  const shortRegion = inferRegionFromAddress(r) || r
+  return t.includes(r) || t.includes(shortRegion) ? t : `${shortRegion} ${t}`
 }
 
 function asString(value: unknown): string {
