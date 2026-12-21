@@ -22,6 +22,47 @@ type MapStatusFilter = 'all' | PlaceStatus
 /** 이 줌 이상으로 확대하면 폴라로이드 사진 핀, 그보다 축소하면 작은 고정핀으로 표시 */
 const POLAROID_MIN_ZOOM = 13
 
+/** 배경 지도 타일 소스 — 기본은 CartoDB Voyager, 타일 오류가 이어지면 Esri → OpenStreetMap 순으로 자동 전환 */
+interface TileSource {
+  name: string
+  url: string
+  options: L.TileLayerOptions
+}
+
+const TILE_SOURCES: TileSource[] = [
+  {
+    name: 'CartoDB Voyager',
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    options: {
+      subdomains: 'abcd',
+      maxZoom: 20,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
+    },
+  },
+  {
+    name: 'Esri World Street Map',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    options: {
+      maxZoom: 19,
+      attribution:
+        'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> — Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+    },
+  },
+  {
+    name: 'OpenStreetMap',
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    options: {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+    },
+  },
+]
+
+/** 연속으로 이만큼 타일 오류가 나면 다음 타일 소스로 자동 전환한다 */
+const TILE_ERROR_FALLBACK_THRESHOLD = 4
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -225,11 +266,59 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange }: 
 
     L.control.zoom({ position: 'bottomleft' }).addTo(map)
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
-    }).addTo(map)
+    // 배경 타일: CartoDB Voyager 로 시작하고, 타일 오류가 연속 TILE_ERROR_FALLBACK_THRESHOLD 회 이상
+    // 나면 Esri World Street Map → OpenStreetMap 순으로 자동 전환한다
+    // (PC 회사 네트워크 등에서 한 타일 서버가 막혀 있어도 지도가 뜨도록)
+    let tileSourceIndex = 0
+    let consecutiveTileErrors = 0
+    let switchingTileSource = false
+    let activeTileLayer: L.TileLayer | null = null
+    const fallbackTimers: number[] = []
+
+    const applyTileSource = (index: number) => {
+      const sourceIndex = Math.min(index, TILE_SOURCES.length - 1)
+      const source = TILE_SOURCES[sourceIndex]
+      tileSourceIndex = sourceIndex
+      consecutiveTileErrors = 0
+
+      const previousLayer = activeTileLayer
+      let previousRemoved = false
+      const removePreviousLayer = () => {
+        if (previousRemoved) return
+        previousRemoved = true
+        if (previousLayer && map.hasLayer(previousLayer)) map.removeLayer(previousLayer)
+      }
+
+      const layer = L.tileLayer(source.url, source.options)
+      layer.on('tileload', () => {
+        consecutiveTileErrors = 0
+        removePreviousLayer()
+      })
+      layer.on('load', removePreviousLayer)
+      layer.on('tileerror', () => {
+        consecutiveTileErrors += 1
+        if (consecutiveTileErrors < TILE_ERROR_FALLBACK_THRESHOLD) return
+        if (tileSourceIndex >= TILE_SOURCES.length - 1) return
+        if (switchingTileSource) return
+        switchingTileSource = true
+        const nextIndex = tileSourceIndex + 1
+        console.warn(
+          `[코코플레이스] 지도 타일 오류 ${consecutiveTileErrors}건 연속 — ${source.name} → ${TILE_SOURCES[nextIndex].name} 로 전환합니다`,
+        )
+        // 오류 이벤트가 몰려 들어오는 중에 레이어를 바꾸지 않도록 다음 틱에 전환한다
+        const timer = window.setTimeout(() => {
+          switchingTileSource = false
+          if (mapRef.current !== map) return
+          applyTileSource(nextIndex)
+        }, 0)
+        fallbackTimers.push(timer)
+      })
+
+      layer.addTo(map)
+      activeTileLayer = layer
+    }
+
+    applyTileSource(0)
 
     map.on('click', (e: L.LeafletMouseEvent) => {
       onMapClickRef.current(e.latlng.lat, e.latlng.lng)
@@ -240,9 +329,11 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange }: 
 
     return () => {
       window.clearTimeout(resizeTimer)
+      fallbackTimers.forEach((timer) => window.clearTimeout(timer))
       map.off()
       map.remove()
       mapRef.current = null
+      activeTileLayer = null
       markersLayerRef.current = null
       markersRef.current.clear()
       didFitRef.current = false
