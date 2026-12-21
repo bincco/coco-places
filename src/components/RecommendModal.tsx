@@ -341,47 +341,52 @@ export function RecommendModal({ open, places, onClose, onOpenDetail, onNotify }
                   </p>
                 </div>
               )}
-
-              <p className="recommend-count-line" data-testid="recommend-candidate-count">
-                조건에 맞는 장소 <strong>{candidates.length}곳</strong>
-              </p>
-
-              <div className="recommend-actions">
-                {picked ? (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn-ghost recommend-again-btn"
-                      data-testid="recommend-again"
-                      onClick={() => pick(picked.id)}
-                      disabled={candidates.length === 0}
-                    >
-                      <DiceIcon size={15} /> 다시 뽑기
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-key recommend-detail-btn"
-                      data-testid="recommend-detail"
-                      onClick={() => onOpenDetail(picked)}
-                    >
-                      자세히 보기
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-key recommend-pick-btn"
-                    data-testid="recommend-pick"
-                    onClick={() => pick(null)}
-                    disabled={candidates.length === 0}
-                  >
-                    <DiceIcon size={15} /> 오늘 갈 곳 뽑기
-                  </button>
-                )}
-              </div>
             </>
           )}
         </div>
+
+        {/* 하단 고정 영역 — 조건을 고르거나 결과가 길어져도 뽑기·다시 뽑기·자세히 보기가 항상 보인다 */}
+        {places.length > 0 && (
+          <div className="recommend-footer">
+            <p className="recommend-count-line" data-testid="recommend-candidate-count">
+              조건에 맞는 장소 <strong>{candidates.length}곳</strong>
+            </p>
+
+            <div className="recommend-actions">
+              {picked ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-ghost recommend-again-btn"
+                    data-testid="recommend-again"
+                    onClick={() => pick(picked.id)}
+                    disabled={candidates.length === 0}
+                  >
+                    <DiceIcon size={15} /> 다시 뽑기
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-key recommend-detail-btn"
+                    data-testid="recommend-detail"
+                    onClick={() => onOpenDetail(picked)}
+                  >
+                    자세히 보기
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-key recommend-pick-btn"
+                  data-testid="recommend-pick"
+                  onClick={() => pick(null)}
+                  disabled={candidates.length === 0}
+                >
+                  <DiceIcon size={15} /> 오늘 갈 곳 뽑기
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
