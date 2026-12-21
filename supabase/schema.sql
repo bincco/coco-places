@@ -67,6 +67,17 @@ alter table public.places add column if not exists phone text default '';
 update public.places set phone = '' where phone is null;
 create index if not exists places_room_sort_idx on public.places (room_id, sort_order) where room_id is not null;
 
+-- 4-1) 5대 기능 확장 — 기존 데이터·RLS 정책은 그대로 두고 컬럼만 안전하게 추가한다.
+--   · revisit    : `또 갈래` (다시 가고 싶은 곳) 여부
+--   · tags       : 실용 태그 배열 (예: ["아이 동반", "주차 편함"])
+--   · visit_logs : 누적 방문 기록 배열 ([{ "id": "...", "date": "2026-12-21", "memo": "...", "photos": ["data:image/webp;..."] }])
+alter table public.places add column if not exists revisit boolean not null default false;
+alter table public.places add column if not exists tags jsonb not null default '[]'::jsonb;
+alter table public.places add column if not exists visit_logs jsonb not null default '[]'::jsonb;
+update public.places set revisit = false where revisit is null;
+update public.places set tags = '[]'::jsonb where tags is null;
+update public.places set visit_logs = '[]'::jsonb where visit_logs is null;
+
 -- 5) 행 수준 보안(RLS) ==================================================
 
 -- 5-1) 공유방 멤버 확인 헬퍼 (security definer — room_members RLS 무한 재귀 방지)
