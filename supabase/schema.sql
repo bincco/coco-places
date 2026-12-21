@@ -18,6 +18,7 @@ create table if not exists public.places (
   status text not null default 'wish' check (status in ('wish', 'visited')),
   url text not null default '',
   map_url text not null default '',
+  phone text not null default '',
   image text not null default '',
   lat double precision,
   lng double precision,
@@ -61,6 +62,9 @@ create index if not exists room_members_user_idx on public.room_members (user_id
 --    기존 개인 장소는 모두 room_id is null 로 그대로 유지된다.
 alter table public.places add column if not exists room_id uuid references public.rooms(id) on delete cascade;
 alter table public.places add column if not exists author_name text;
+-- 전화번호 (상세 창 tel: 바로 걸기) — 기존 행은 빈 문자열로 채운다.
+alter table public.places add column if not exists phone text default '';
+update public.places set phone = '' where phone is null;
 create index if not exists places_room_sort_idx on public.places (room_id, sort_order) where room_id is not null;
 
 -- 5) 행 수준 보안(RLS) ==================================================
