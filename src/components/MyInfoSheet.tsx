@@ -35,7 +35,7 @@ interface UserMeta {
 }
 
 /** 사용자가 만든 iCloud 단축어「📍 코코플레이스 담기」 — 버튼 한 번으로 단축어 앱에 추가 */
-export const SHORTCUT_ICLOUD_URL = 'https://www.icloud.com/shortcuts/b2f8ca607f9241848ebe166502332f9b'
+export const SHORTCUT_ICLOUD_URL = 'https://www.icloud.com/shortcuts/daf1b5bbf0cb4d2a982bbd8b5275c408'
 
 /** 모바일 하단 탭바의 「내 정보」 — 계정 · 화면 모드 · 비밀번호 · 약관 · 탈퇴 메뉴를 한 시트에 모은다 */
 export function MyInfoSheet({
