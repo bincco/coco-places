@@ -102,6 +102,30 @@ function urlHasRecoveryToken(): boolean {
   return type === 'recovery' && Boolean(token)
 }
 
+/**
+ * 아이폰 공유 단축어 딥링크(?add_url=<인코딩된 URL> 또는 ?url=<URL>)를 읽어 옵니다.
+ * 읽은 뒤에는 add_url·url 파라미터만 주소창에서 지우고(새로고침 시 중복 실행 방지)
+ * 나머지 쿼리·해시는 그대로 둡니다.
+ */
+function takeAddUrlFromLocation(): string | null {
+  const params = new URLSearchParams(window.location.search)
+  const rawAddUrl = (params.get('add_url') ?? '').trim()
+  const rawUrl = (params.get('url') ?? '').trim()
+  let value = ''
+  if (rawAddUrl) value = rawAddUrl
+  else if (/^https?:\/\//i.test(rawUrl)) value = rawUrl
+  if (!value) return null
+  params.delete('add_url')
+  params.delete('url')
+  const search = params.toString()
+  window.history.replaceState(
+    window.history.state,
+    '',
+    window.location.pathname + (search ? `?${search}` : '') + window.location.hash,
+  )
+  return value
+}
+
 export default function App() {
   const { pathname, navigate } = usePathname()
   // 화면 모드(기기 설정 · 라이트 · 다크) — localStorage 에 저장하고 <html data-theme> 로 적용
@@ -114,6 +138,8 @@ export default function App() {
   const [myInfoOpen, setMyInfoOpen] = useState(false)
   const [keys, setKeys] = useState<ApiKeys>(() => loadApiKeys())
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
+  // 아이폰 공유 단축어(?add_url=)로 넘어온 링크 — 장소 담기 모달이 열리면 입력칸에 넣고 자동 채우기를 실행한다
+  const [pendingSmartQuery, setPendingSmartQuery] = useState<string | null>(null)
   // 상세 보기 모달(읽기 전용)에 보여 줄 장소 id — places 가 바뀌면(✓ 토글 등) 항상 최신 상태로 다시 그린다
   const [detailId, setDetailId] = useState<string | null>(null)
   const detailPlace = detailId ? places.find((p) => p.id === detailId) ?? null : null
@@ -180,6 +206,19 @@ export default function App() {
       setToast(null)
       toastTimer.current = null
     }, options?.duration ?? 3000)
+  }, [])
+
+  // 📲 공유 단축어(?add_url=...) 딥링크 — 앱에 들어오면 한 번 읽고 주소창에서 파라미터를 지운 뒤 장소 담기 모달을 연다
+  useEffect(() => {
+    const incoming = takeAddUrlFromLocation()
+    if (!incoming) return
+    setDetailId(null)
+    setQuickReviewId(null)
+    setPendingSmartQuery(incoming)
+    setModal({ open: true, place: null })
+    if (pathname !== '/') navigate('/')
+    showToast('📲 공유한 링크로 장소를 채우고 있어요')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** 원격 CRUD 작업을 큐에 넣어 순서대로 실행한다. 실패해도 앱은 그대로 동작(콘솔 경고 + 토스트) */
@@ -406,6 +445,7 @@ export default function App() {
       dismissToast()
       setDetailId(null)
       setModal({ open: false, place: null })
+      setPendingSmartQuery(null)
       setQuickReviewId(id)
     },
     [dismissToast],
@@ -471,12 +511,14 @@ export default function App() {
   // 상세 보기의 ✏️ 수정 · 포토맵 미리보기의 ✏️ 수정/메모 → 상세 창을 닫고 PlaceModal(수정 모드)로 전환
   const handleEdit = useCallback((place: Place) => {
     setDetailId(null)
+    setPendingSmartQuery(null)
     setModal({ open: true, place })
   }, [])
 
   const handleAdd = useCallback(() => {
     setDetailId(null)
     setQuickReviewId(null)
+    setPendingSmartQuery(null)
     setModal({ open: true, place: null })
   }, [])
 
@@ -508,6 +550,7 @@ export default function App() {
         showToast('새 장소를 담았어요')
       }
       setModal({ open: false, place: null })
+      setPendingSmartQuery(null)
     },
     [showToast],
   )
@@ -517,6 +560,7 @@ export default function App() {
       const target = places.find((p) => p.id === id)
       setPlaces((prev) => prev.filter((p) => p.id !== id))
       setModal({ open: false, place: null })
+      setPendingSmartQuery(null)
       showToast(target ? `「${target.title}」 삭제했어요` : '장소를 삭제했어요')
     },
     [places, showToast],
@@ -696,6 +740,7 @@ export default function App() {
             onEditingChange={setBoardEditing}
             statusFilter={statusFilter}
             onStatusFilterChange={setStatusFilter}
+            onNotify={showToast}
           />
         )}
       </main>
@@ -718,11 +763,16 @@ export default function App() {
         place={modal.place}
         keys={keys}
         suspended={apiKeyOpen}
-        onClose={() => setModal({ open: false, place: null })}
+        initialSmartQuery={pendingSmartQuery}
+        onClose={() => {
+          setModal({ open: false, place: null })
+          setPendingSmartQuery(null)
+        }}
         onSave={handleSavePlace}
         onDelete={handleDeletePlace}
         onOpenApiKeys={() => setApiKeyOpen(true)}
         apiKeyReady={hasAnyApiKey(keys)}
+        onNotify={showToast}
       />
 
       <ApiKeyModal
