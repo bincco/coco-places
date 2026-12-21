@@ -8041,3 +8041,337 @@ html[data-theme='dark'] .filter-reset-chip {
     padding: 0 12px;
   }
 }
+
+/* ============================================================
+   🎛️ 상단 미세 정리 — 🔍 검색 버튼 히어로 오른쪽 이동 · 보기 방식 세로 메뉴 · 가까운 순 라벨 (2026-12-21)
+   ============================================================ */
+.board-hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.board-hero-row .board-hero-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hero-search-toggle {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+
+.hero-search-toggle svg {
+  display: block;
+}
+
+.hero-search-toggle.open {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.hero-search-toggle.has-active:not(.open) {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  color: var(--accent);
+}
+
+/* -------- 보기 방식: 현재 아이콘 1개 버튼 + 세로 팝오버 메뉴 -------- */
+.view-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.view-menu-btn {
+  width: auto;
+  min-width: 48px;
+  padding: 0 8px 0 10px;
+  gap: 2px;
+}
+
+.view-menu-current {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.view-menu-caret {
+  opacity: 0.55;
+  transition: transform 160ms ease-out;
+}
+
+.view-menu-btn.open .view-menu-caret {
+  transform: rotate(180deg);
+  opacity: 0.85;
+}
+
+.view-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  min-width: 148px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow:
+    0 14px 32px rgb(45 36 30 / 0.18),
+    0 2px 8px rgb(45 36 30 / 0.08);
+  transform-origin: top right;
+  animation: view-menu-in 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes view-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.view-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.view-menu-item:hover {
+  background: var(--fill);
+}
+
+.view-menu-item:active {
+  background: var(--line);
+}
+
+.view-menu-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--quiet);
+  line-height: 0;
+}
+
+.view-menu-item-label {
+  flex: 1 1 auto;
+}
+
+.view-menu-item-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
+.view-menu-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.view-menu-item.active .view-menu-item-icon {
+  color: var(--accent);
+}
+
+html[data-theme='dark'] .view-menu {
+  background: var(--card);
+  border-color: var(--line);
+  box-shadow:
+    0 16px 36px rgb(0 0 0 / 0.52),
+    0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+html[data-theme='dark'] .view-menu-item:hover {
+  background: var(--fill);
+}
+
+html[data-theme='dark'] .view-menu-item:active {
+  background: var(--line);
+}
+
+html[data-theme='dark'] .view-menu-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+html[data-theme='dark'] .view-menu-item.active .view-menu-item-icon {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-menu {
+    animation: none;
+  }
+
+  .view-menu-caret {
+    transition: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .board-hero-row {
+    gap: 8px;
+  }
+
+  .hero-search-toggle {
+    width: 40px;
+    height: 40px;
+  }
+
+  .view-menu-btn {
+    min-width: 44px;
+    padding: 0 6px 0 8px;
+  }
+
+  .view-menu {
+    min-width: 144px;
+  }
+
+  .view-menu-item {
+    min-height: 44px;
+    font-size: 13.5px;
+  }
+}
+
+/* -------- 상태 칩 줄: [전체][가볼 곳][다녀온 곳][가까운 순] 한 줄 가로 스크롤 -------- */
+.status-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 1px 2px 2px 0;
+}
+
+.status-tabs-row::-webkit-scrollbar {
+  display: none;
+}
+
+.status-tabs-row .status-tabs {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: 0;
+}
+
+.status-nearby-chip {
+  height: 42px;
+  padding: 0 15px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  box-shadow: 0 2px 8px rgb(45 36 30 / 0.05);
+  transition:
+    background 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.status-nearby-chip:hover {
+  background: var(--card);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.status-nearby-chip.active {
+  background: #2A211B;
+  border-color: #2A211B;
+  color: #FFF7F0;
+  box-shadow: 0 3px 10px rgb(42 33 27 / 0.22);
+}
+
+.status-nearby-chip.active .chip-pin {
+  color: #FF8E6B;
+}
+
+html[data-theme='dark'] .status-nearby-chip {
+  background: #2D251F;
+  border-color: var(--line);
+  color: var(--text);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.28);
+}
+
+html[data-theme='dark'] .status-nearby-chip:hover {
+  background: #3A3028;
+}
+
+html[data-theme='dark'] .status-nearby-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 0.35);
+}
+
+html[data-theme='dark'] .status-nearby-chip.active .chip-pin {
+  color: #FFFFFF;
+}
+
+@media (max-width: 420px) {
+  .status-tabs-row {
+    gap: 6px;
+  }
+
+  .status-nearby-chip {
+    height: 40px;
+    padding: 0 12px;
+    gap: 5px;
+    font-size: 13.5px;
+  }
+}
+
+/* 390px 에서는 상태 칩 4개가 스크롤 없이 한 줄에 들어오도록, 360px 에서는 자연스럽게 가로 스크롤되도록 컴팩트 패딩 */
+@media (max-width: 420px) {
+  .status-tabs-row {
+    gap: 5px;
+  }
+
+  .status-tabs-row .status-tabs {
+    gap: 5px;
+  }
+
+  .status-tabs-row .status-tab {
+    padding: 0 9px;
+    gap: 5px;
+  }
+
+  .status-tabs-row .status-nearby-chip {
+    padding: 0 8px;
+  }
+}
