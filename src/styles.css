@@ -652,6 +652,14 @@ button:disabled {
   color: var(--quiet);
 }
 
+/* 회원가입 탭 · 이메일 입력칸 바로 아래 오타 주의 안내 (라이트/다크 모두 --quiet 보조 색) */
+.login-email-hint {
+  margin-top: -4px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--quiet);
+}
+
 .login-link {
   border: none;
   background: none;

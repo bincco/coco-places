@@ -80,6 +80,12 @@ export interface LinkMeta {
   title?: string
   description?: string
   image?: string
+  /** YouTube 설명란에서 찾은 지도 링크 */
+  mapUrl?: string
+  /** YouTube 설명란에서 찾은 한국 주소 */
+  address?: string
+  /** YouTube 설명란에서 찾은 가게 이름 힌트 */
+  placeHint?: string
 }
 
 export const ROOM_EMOJI_PRESETS = ['🧸', '🐶', '🍷', '☕', '✈️', '🍽️'] as const
