@@ -6012,48 +6012,61 @@ html[data-theme='dark'] .tag.tag-distance {
 
 /* ---------------- 📲 내 정보 — 아이폰 단축어 안내 ---------------- */
 .myinfo-shortcut {
-  padding: 12px;
+  padding: 14px;
   border-radius: 16px;
   background: var(--fill);
-  gap: 6px;
+  gap: 8px;
 }
 
 .myinfo-shortcut-desc {
   margin: 0;
-  font-size: 11.5px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.55;
   color: var(--quiet);
+  word-break: keep-all;
 }
 
-.myinfo-shortcut-row {
+/* 원클릭 추가 CTA — 라이트 #C8431E/흰 글씨(4.9:1), 다크 #EE6A43/진한 글씨(5.7:1) */
+.myinfo-shortcut-add {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 52px;
+  margin-top: 2px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: #C8431E;
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px rgb(200 67 30 / 0.28);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.myinfo-shortcut-url {
-  flex: 1;
-  min-width: 0;
-  padding: 7px 9px;
-  border-radius: 10px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  word-break: break-all;
-  user-select: all;
+.myinfo-shortcut-add:hover {
+  background: #BC3D1B;
+  color: #FFFFFF;
 }
 
-.myinfo-shortcut-copy {
-  flex: 0 0 auto;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: var(--card);
+.myinfo-shortcut-add:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 3px;
+}
+
+:root[data-theme='dark'] .myinfo-shortcut-add {
+  background: var(--key);
+  color: #21120B;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.38);
+}
+
+:root[data-theme='dark'] .myinfo-shortcut-add:hover {
+  background: #F07A55;
+  color: #21120B;
 }
 
 /* ============================================================
