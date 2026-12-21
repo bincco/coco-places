@@ -78,6 +78,9 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
   const linkUrl = getPlaceLinkUrl(place)
   const linkInfo = getLinkButtonInfo(linkUrl)
   const hasLink = Boolean(linkUrl) && !linkInfo.disabled
+  const phoneLabel = (place.phone ?? '').trim()
+  const phoneHref = `tel:${phoneLabel.replace(/[^\d+]/g, '')}`
+  const hasPhone = phoneLabel.length > 0 && phoneHref.length > 4
 
   return (
     <div
@@ -167,6 +170,11 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
         </div>
 
         <div className="modal-footer detail-footer">
+          {hasPhone && (
+            <a className="btn detail-phone-btn" href={phoneHref} data-testid="detail-phone-link">
+              📞 {phoneLabel}
+            </a>
+          )}
           {hasLink ? (
             <a
               className={`btn detail-link-btn link-btn-${linkInfo.kind}`}
@@ -176,11 +184,11 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
             >
               {linkInfo.label}
             </a>
-          ) : (
+          ) : !hasPhone ? (
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               닫기
             </button>
-          )}
+          ) : null}
         </div>
       </div>
     </div>
