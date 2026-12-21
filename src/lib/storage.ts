@@ -42,31 +42,41 @@ function safeSet(key: string, value: string): void {
   }
 }
 
-function normalizePlace(raw: Partial<Place>): Place | null {
+export function normalizePlace(raw: Partial<Place>): Place | null {
   if (!raw || typeof raw !== 'object') return null
   const title = String(raw.title ?? '').trim()
   if (!title) return null
   const lat = typeof raw.lat === 'number' && Number.isFinite(raw.lat) ? raw.lat : null
   const lng = typeof raw.lng === 'number' && Number.isFinite(raw.lng) ? raw.lng : null
   const rot = typeof raw.pin_rotation === 'number' && Number.isFinite(raw.pin_rotation) ? raw.pin_rotation : 0
+  // 백업 파일 등 바깥에서 들어온 값도 문자열 타입만 받아 깨진 데이터가 저장되지 않게 한다
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `place-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  const createdAt =
+    typeof raw.created_at === 'string' && raw.created_at.trim() ? raw.created_at : new Date().toISOString()
+  const visitedAt =
+    raw.status === 'visited'
+      ? typeof raw.visited_at === 'string' && raw.visited_at.trim()
+        ? raw.visited_at
+        : new Date().toISOString()
+      : null
   return {
-    id: String(raw.id ?? `place-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+    id,
     title,
-    summary: String(raw.summary ?? ''),
+    summary: typeof raw.summary === 'string' ? raw.summary : '',
     region: String(raw.region ?? '').trim(),
     category: String(raw.category ?? '').trim(),
     status: raw.status === 'visited' ? 'visited' : 'wish',
-    visited_at: raw.status === 'visited' ? (raw.visited_at ?? new Date().toISOString()) : null,
-    memo: String(raw.memo ?? ''),
-    url: String(raw.url ?? ''),
+    visited_at: visitedAt,
+    memo: typeof raw.memo === 'string' ? raw.memo : '',
+    url: typeof raw.url === 'string' ? raw.url : '',
     map_url: String(raw.map_url ?? '').trim(),
     phone: String(raw.phone ?? '').trim(),
-    image_url: String(raw.image_url ?? ''),
+    image_url: typeof raw.image_url === 'string' ? raw.image_url : '',
     lat,
     lng,
     pin_rotation: Math.max(-5, Math.min(5, rot)),
-    created_at: String(raw.created_at ?? new Date().toISOString()),
-    updated_at: raw.updated_at,
+    created_at: createdAt,
+    updated_at: typeof raw.updated_at === 'string' && raw.updated_at.trim() ? raw.updated_at : undefined,
     room_id: typeof raw.room_id === 'string' ? raw.room_id : null,
     author_name: typeof raw.author_name === 'string' ? raw.author_name : null,
     user_id: typeof raw.user_id === 'string' ? raw.user_id : null,
