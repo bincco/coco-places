@@ -1033,7 +1033,6 @@ export default function App() {
         themeMode={themeMode}
         onThemeChange={setThemeMode}
         onLogin={() => setLoginOpen(true)}
-        onFindPassword={() => setLoginOpen(true)}
         onLogout={handleLogout}
         onSyncNow={handleSyncNow}
         onChangePassword={() => setPasswordModal({ open: true, mode: 'change' })}
