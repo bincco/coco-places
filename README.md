@@ -207,8 +207,10 @@ npm run build    # 타입 체크 + 프로덕션 빌드
 
 ## 🔗 `링크 확인` (OG 메타데이터) 동작
 
-- 기본으로 내장 Vercel 서버리스 함수 **`/api/og?url={인코딩된 링크}`** 가 링크 페이지의 OG 메타데이터(제목·설명·대표 이미지)를 대신 읽어 `{ "title": "...", "description": "...", "image": "..." }` JSON 으로 돌려줍니다(6초 타임아웃·최대 512KB·내부망 주소 차단, YouTube 는 oEmbed 보조).
+- 기본으로 내장 Vercel 서버리스 함수 **`/api/og?url={인코딩된 링크}`** 가 링크 페이지의 OG 메타데이터(제목·설명·대표 이미지)를 대신 읽어 `{ "title": "...", "description": "...", "image": "..." }` JSON 으로 돌려줍니다(6초 타임아웃·최대 512KB·내부망 주소 차단).
   - 채워지는 빈 칸: 장소명 ← title, 요약 ← description, 대표 이미지 ← image
+  - **YouTube(youtube.com/watch·youtu.be·youtube.com/shorts·/live·/embed)**: oEmbed(제목·썸네일)에 더해 시청 페이지 HTML 을 최대 2MB 까지 스트리밍으로 읽어 더보기란(`shortDescription` 또는 `attributedDescription.content`)을 찾습니다. 설명글에서 **지도 링크**(`naver.me`·`map.naver.com`·`place.map.kakao.com`·`map.kakao.com`·`kko.to`·`maps.app.goo.gl`·`google.com/maps` 등)·**한국 주소**(도로명/지번)·**가게 이름 힌트**(상호·가게·매장·장소·식당·카페·위치 라벨, 📍·🏠 줄, 목록/타임스탬프 줄 + 주소)를 뽑아 응답에 `mapUrl`·`address`·`placeHint` 로 함께 내려주고, `description` 에는 설명글 앞부분(최대 220자)을 넣습니다.
+  - 앱은 `placeHint` 가 있으면 영상 제목 대신 장소명으로 쓰고, `mapUrl`→지도 링크 칸, `address`→메모(주소)·지역 칸에 채운 뒤 좌표가 비어 있으면 주소(또는 가게명)로 장소 검색(`/api/kakao-place`)을 한 번 자동 실행해 후보·좌표·사진을 제안합니다.
   - `[📋 붙여넣기 & 채우기]`·URL 붙여넣기·`?add_url=` 공유 단축어·`[링크 확인]` 버튼이 모두 이 함수를 사용합니다.
 - `.env`의 `VITE_OG_FUNCTION_URL`에 **다른 OG 메타데이터 서버리스 함수 주소**를 지정하면 `/api/og` 대신 그 함수를 호출합니다.
   - 호출 형식: `GET {VITE_OG_FUNCTION_URL}?url={인코딩된 링크}` (중첩 `og`/`data` 객체도 허용)
