@@ -1,6 +1,8 @@
 import { supabase } from './supabase'
 import { groupPlacesByStatus } from './placeOrder'
-import type { Place, PlaceStatus } from '../types'
+import { normalizeTags } from './tags'
+import { normalizeVisitLogs } from './visits'
+import type { Place, PlaceStatus, VisitLog } from '../types'
 
 /** 로그인·동기화 UI 상태 */
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error'
@@ -30,6 +32,12 @@ export interface RemotePlaceRow {
   room_id?: string | null
   /** 공유방에서 누가 담았는지 표시용 이름 */
   author_name?: string | null
+  /** `또 갈래` 여부 (기본 false) */
+  revisit?: boolean | null
+  /** 실용 태그 배열 (jsonb, 기본 '[]') */
+  tags?: string[] | null
+  /** 누적 방문 기록 배열 (jsonb, 기본 '[]') — [{ id, date, memo?, photos?: string[] }] */
+  visit_logs?: VisitLog[] | null
 }
 
 export interface PlaceRowEntry {
@@ -80,6 +88,9 @@ export function placeToRow(userId: string, place: Place, sortOrder: number): Rem
     visited_at: place.status === 'visited' ? (place.visited_at ?? null) : null,
     room_id: place.room_id ?? null,
     author_name: place.author_name ?? null,
+    revisit: place.revisit === true,
+    tags: normalizeTags(place.tags),
+    visit_logs: normalizeVisitLogs(place.visit_logs),
   }
 }
 
@@ -112,6 +123,9 @@ export function rowToPlace(
     room_id: typeof raw.room_id === 'string' && raw.room_id ? raw.room_id : null,
     author_name: typeof raw.author_name === 'string' && raw.author_name ? raw.author_name : null,
     user_id: typeof raw.user_id === 'string' && raw.user_id ? raw.user_id : null,
+    revisit: raw.revisit === true,
+    tags: normalizeTags(raw.tags),
+    visit_logs: normalizeVisitLogs(raw.visit_logs),
   }
 }
 
@@ -332,6 +346,9 @@ function placeSignature(place: Place, index: number): string {
     place.room_id ?? '',
     place.author_name ?? '',
     place.user_id ?? '',
+    place.revisit === true,
+    normalizeTags(place.tags),
+    normalizeVisitLogs(place.visit_logs),
     index,
   ])
 }

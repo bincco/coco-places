@@ -1,5 +1,7 @@
 import { cloneStarterPlaces } from '../data/starterPlaces'
 import type { ApiKeys, Place, ViewMode } from '../types'
+import { normalizeTags } from './tags'
+import { normalizeVisitLogs } from './visits'
 
 export const PLACES_KEY = 'coco_place_v1'
 export const API_KEYS_KEY = 'coco_place_api_keys_v1'
@@ -59,6 +61,12 @@ export function normalizePlace(raw: Partial<Place>): Place | null {
         ? raw.visited_at
         : new Date().toISOString()
       : null
+  // 5대 기능 확장 필드 — 예전 데이터·백업 파일에 없어도 안전한 기본값으로 채운다
+  // (visitLogs camelCase 는 바깥 백업·도구가 넘긴 값도 받아 준다)
+  const rawVisitLogs =
+    (raw as { visit_logs?: unknown; visitLogs?: unknown }).visit_logs ??
+    (raw as { visitLogs?: unknown }).visitLogs
+  const visitLogs = normalizeVisitLogs(rawVisitLogs)
   return {
     id,
     title,
@@ -80,6 +88,9 @@ export function normalizePlace(raw: Partial<Place>): Place | null {
     room_id: typeof raw.room_id === 'string' ? raw.room_id : null,
     author_name: typeof raw.author_name === 'string' ? raw.author_name : null,
     user_id: typeof raw.user_id === 'string' ? raw.user_id : null,
+    revisit: raw.revisit === true,
+    tags: normalizeTags(raw.tags),
+    visit_logs: visitLogs,
   }
 }
 

@@ -1,6 +1,8 @@
 import { supabase } from './supabase'
 import { rowToPlace } from './placeSync'
 import type { RemotePlaceRow, PlaceRowEntry } from './placeSync'
+import { normalizeTags } from './tags'
+import { normalizeVisitLogs } from './visits'
 import type { Place, Room, RoomMember } from '../types'
 
 /** public.rooms 한 행 */
@@ -215,6 +217,9 @@ export async function insertRemoteRoomPlaces(
     visited_at: place.status === 'visited' ? (place.visited_at ?? null) : null,
     room_id: roomId,
     author_name: authorName ?? place.author_name ?? null,
+    revisit: place.revisit === true,
+    tags: normalizeTags(place.tags),
+    visit_logs: normalizeVisitLogs(place.visit_logs),
   }))
   // 같은 id 가 이미 있으면(재시도·연속 변경) unique 충돌(409) 대신 같은 내용으로 덮어쓴다
   const { error } = await supabase.from('places').upsert(rows, { onConflict: 'user_id,id' })
@@ -248,6 +253,9 @@ export async function updateRemoteRoomPlaces(roomId: string, entries: PlaceRowEn
         updated_at: place.updated_at ?? new Date().toISOString(),
         visited_at: place.status === 'visited' ? (place.visited_at ?? null) : null,
         author_name: place.author_name ?? null,
+        revisit: place.revisit === true,
+        tags: normalizeTags(place.tags),
+        visit_logs: normalizeVisitLogs(place.visit_logs),
       })
       .eq('room_id', roomId)
       .eq('id', place.id)
@@ -293,6 +301,9 @@ function roomPlaceSignature(place: Place, index: number): string {
     place.updated_at ?? '',
     place.room_id ?? '',
     place.author_name ?? '',
+    place.revisit === true,
+    normalizeTags(place.tags),
+    normalizeVisitLogs(place.visit_logs),
     index,
   ])
 }
