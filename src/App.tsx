@@ -57,6 +57,51 @@ interface ShowToastOptions {
   onAction?: () => void
 }
 
+/**
+ * Supabase 가 로그인·비밀번호 재설정 링크 처리를 실패하면 오류를 URL 해시(#…) 또는
+ * 쿼리스트링(?…)에 담아 돌려보낸다. 둘 다에서 error · error_code · error_description 을
+ * 읽어 안내 문구로 바꾸고, 주소창에서 오류 파라미터를 지운다(나머지 값은 유지).
+ */
+function takeAuthErrorFromUrl(): { message: string } | null {
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const searchParams = new URLSearchParams(window.location.search)
+  const read = (key: string) => searchParams.get(key) ?? hashParams.get(key)
+  const error = read('error')
+  const errorCode = read('error_code')
+  const description = read('error_description')
+  if (!error && !errorCode && !description) return null
+
+  for (const key of ['error', 'error_code', 'error_description']) {
+    searchParams.delete(key)
+    hashParams.delete(key)
+  }
+  const search = searchParams.toString()
+  const hash = hashParams.toString()
+  window.history.replaceState(
+    window.history.state,
+    '',
+    window.location.pathname + (search ? `?${search}` : '') + (hash ? `#${hash}` : ''),
+  )
+
+  const lower = `${error ?? ''} ${errorCode ?? ''} ${description ?? ''}`.toLowerCase()
+  if (lower.includes('otp_expired') || lower.includes('expired') || lower.includes('invalid')) {
+    return { message: '비밀번호 재설정 링크가 만료됐거나 이미 사용한 링크예요. 비밀번호 찾기를 다시 요청해 주세요.' }
+  }
+  if (lower.includes('access_denied')) {
+    return { message: '로그인 링크에 접근할 수 없어요. 링크를 다시 요청해 주세요.' }
+  }
+  return { message: `로그인에 실패했어요: ${description || error || errorCode}` }
+}
+
+/** URL 에 비밀번호 찾기(recovery) 콜백(#access_token=…&type=recovery)이 담겨 있는지 */
+function urlHasRecoveryToken(): boolean {
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const searchParams = new URLSearchParams(window.location.search)
+  const type = searchParams.get('type') ?? hashParams.get('type')
+  const token = searchParams.get('access_token') ?? hashParams.get('access_token')
+  return type === 'recovery' && Boolean(token)
+}
+
 export default function App() {
   const { pathname, navigate } = usePathname()
   // 화면 모드(기기 설정 · 라이트 · 다크) — localStorage 에 저장하고 <html data-theme> 로 적용
@@ -196,13 +241,13 @@ export default function App() {
     if (!supabase) return
     let active = true
 
-    // 로그인이 실패하면 Supabase 가 URL 해시에 error_description 을 담아 돌려보낸다
-    if (window.location.hash.includes('error_description=')) {
-      const params = new URLSearchParams(window.location.hash.replace(/^#/, ''))
-      const message = params.get('error_description')
-      if (message) showToast(`로그인에 실패했어요: ${message}`, { duration: 4500 })
-      window.history.replaceState({}, '', window.location.pathname + window.location.search)
-    }
+    // 로그인·재설정 링크가 만료됐거나 잘못되면 Supabase 가 URL 해시 또는 쿼리스트링에 오류를 담아 돌려보낸다
+    const authError = takeAuthErrorFromUrl()
+    if (authError) showToast(authError.message, { duration: 5000 })
+
+    // 비밀번호 찾기 링크의 PASSWORD_RECOVERY 이벤트를 놓쳤을 때를 대비해 URL 에 남아 있던 recovery 표시를 기억한다
+    // (supabase-js 가 URL 해시를 곧 지우므로 구독 등록 전에 미리 읽어 둔다)
+    const recoveryFromUrl = urlHasRecoveryToken()
 
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return
@@ -215,7 +260,7 @@ export default function App() {
         return
       }
       if (session?.user) setAuthUser(session.user)
-      if (event === 'PASSWORD_RECOVERY' && session?.user) {
+      if (session?.user && (event === 'PASSWORD_RECOVERY' || (event === 'INITIAL_SESSION' && recoveryFromUrl))) {
         // 비밀번호 찾기 메일의 링크를 누르고 돌아온 경우 — 새 비밀번호 설정 모달을 자동으로 연다
         setPasswordModal({ open: true, mode: 'recovery' })
       }
@@ -296,7 +341,7 @@ export default function App() {
   const handlePasswordSuccess = useCallback(
     (mode: PasswordModalMode) => {
       setPasswordModal({ open: false, mode })
-      showToast(mode === 'recovery' ? '새 비밀번호를 설정했어요. 이제 새 비밀번호로 로그인해요.' : '비밀번호를 변경했어요.')
+      showToast(mode === 'recovery' ? '새 비밀번호를 설정했어요. 이제 새 비밀번호로 로그인할 수 있어요.' : '비밀번호를 변경했어요.')
     },
     [showToast],
   )
