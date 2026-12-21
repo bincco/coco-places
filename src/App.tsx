@@ -261,6 +261,10 @@ export default function App() {
       }
       if (session?.user) setAuthUser(session.user)
       if (session?.user && (event === 'PASSWORD_RECOVERY' || (event === 'INITIAL_SESSION' && recoveryFromUrl))) {
+        // supabase-js 가 URL 해시를 비우며 남기는 빈 '#' 조각도 주소창에서 지운다
+        if (window.location.hash === '#') {
+          window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+        }
         // 비밀번호 찾기 메일의 링크를 누르고 돌아온 경우 — 새 비밀번호 설정 모달을 자동으로 연다
         setPasswordModal({ open: true, mode: 'recovery' })
       }
