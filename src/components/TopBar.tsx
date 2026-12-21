@@ -35,18 +35,6 @@ interface GoogleMeta {
   picture?: string
 }
 
-function BrandLogo() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <path
-        d="M12 2.4c-3.7 0-6.6 2.9-6.6 6.6 0 4.9 6.6 12.4 6.6 12.4s6.6-7.5 6.6-12.4c0-3.7-2.9-6.6-6.6-6.6Z"
-        fill="currentColor"
-      />
-      <circle cx="12" cy="9" r="2.4" fill="var(--accent-contrast, #fff)" />
-    </svg>
-  )
-}
-
 export function TopBar({
   pathname,
   navigate,
@@ -105,7 +93,7 @@ export function TopBar({
           aria-label="코코플레이스 홈으로 이동"
         >
           <span className="brand-logo" aria-hidden="true">
-            <BrandLogo />
+            <img className="brand-logo-img" src="/icon-192.png?v=2" alt="" draggable={false} decoding="async" />
           </span>
           <span className="brand-title">코코플레이스</span>
         </button>

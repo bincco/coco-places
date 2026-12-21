@@ -48,6 +48,9 @@ function LoginIllustration() {
         <filter id="login-card-shadow" x="-30%" y="-30%" width="160%" height="160%">
           <feDropShadow dx="0" dy="8" stdDeviation="9" floodColor="#2D241E" floodOpacity="0.14" />
         </filter>
+        <clipPath id="login-badge-clip">
+          <rect x="152" y="150" width="56" height="56" rx="18" />
+        </clipPath>
       </defs>
 
       {/* 왼쪽 카드 — 카페 (초록) */}
@@ -85,14 +88,17 @@ function LoginIllustration() {
         <rect x="124" y="167" width="54" height="9" rx="4.5" fill="#EFE7DD" />
       </g>
 
-      {/* 코랄 지도핀 배지 */}
+      {/* 코랄 앱 아이콘 배지 */}
       <g filter="url(#login-card-shadow)">
-        <rect x="152" y="150" width="56" height="56" rx="18" fill="var(--accent, #D94E28)" />
-        <path
-          d="M180 164c-6.4 0-11.5 5.1-11.5 11.5 0 8.6 11.5 20.5 11.5 20.5s11.5-11.9 11.5-20.5c0-6.4-5.1-11.5-11.5-11.5Z"
-          fill="#FFFFFF"
+        <image
+          href="/icon-192.png?v=2"
+          x="152"
+          y="150"
+          width="56"
+          height="56"
+          preserveAspectRatio="xMidYMid slice"
+          clipPath="url(#login-badge-clip)"
         />
-        <circle cx="180" cy="176" r="4.2" fill="var(--accent, #D94E28)" />
       </g>
     </svg>
   )
