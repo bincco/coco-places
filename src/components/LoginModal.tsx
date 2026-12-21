@@ -338,6 +338,12 @@ export function LoginModal({
               />
             </div>
 
+            {isSignup && (
+              <p className="login-hint login-email-hint" data-testid="signup-email-hint">
+                이메일에 오타가 있으면 나중에 비밀번호를 찾을 수 없으니 정확히 입력해 주세요.
+              </p>
+            )}
+
             {!isReset && (
               <div className="login-field">
                 <div className="login-label-row">

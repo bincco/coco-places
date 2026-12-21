@@ -469,12 +469,13 @@ export function PlaceModal({
     })
   }
 
-  const handleKakaoSearch = async (queryOverride?: string) => {
+  const handleKakaoSearch = async (queryOverride?: string, contextNote = '') => {
     const query = (queryOverride ?? '').trim() || buildKakaoQuery(draftRef.current.title, draftRef.current.region)
     if (!query) {
       setBarMsg({ kind: 'error', text: '먼저 장소명이나 도로명·지번 주소(또는 지역)를 입력해 주세요.' })
       return
     }
+    const ctx = contextNote.trim()
     kakaoAbortRef.current?.abort()
     const controller = new AbortController()
     kakaoAbortRef.current = controller
@@ -494,7 +495,9 @@ export function PlaceModal({
         const detail = result.imageError ? ` (사진 검색: ${result.imageError.message})` : ''
         setBarMsg({
           kind: 'warn',
-          text: `'${query}' 에 해당하는 장소·주소를 찾지 못했어요. 장소명이나 도로명·지번 주소(예: 성주순환로1길 8-3)를 조금 더 정확히 적어 다시 시도해 주세요.${detail}`,
+          text: [ctx, `'${query}' 에 해당하는 장소·주소를 찾지 못했어요. 장소명이나 도로명·지번 주소(예: 성주순환로1길 8-3)를 조금 더 정확히 적어 다시 시도해 주세요.${detail}`]
+            .filter(Boolean)
+            .join(' '),
         })
         return
       }
@@ -504,7 +507,7 @@ export function PlaceModal({
       const imageErrNote = result.imageError ? ` 사진 검색 일부가 실패했어요: ${result.imageError.message}` : ''
 
       if (result.places.length === 1) {
-        applyKakaoPlace(result.places[0], `${imageNote}${imageErrNote}`.trim())
+        applyKakaoPlace(result.places[0], [imageNote, imageErrNote, ctx].filter(Boolean).join(' '))
         return
       }
 
@@ -514,12 +517,12 @@ export function PlaceModal({
           : '장소 후보는 없고 사진 후보만 찾았어요.'
       setBarMsg({
         kind: result.places.length > 0 ? 'info' : 'warn',
-        text: [head, imageNote, imageErrNote].filter(Boolean).join(' '),
+        text: [ctx, head, imageNote, imageErrNote].filter(Boolean).join(' '),
       })
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       const msg = err instanceof Error ? err.message : String(err)
-      setBarMsg({ kind: 'error', text: `검색 실패: ${msg}` })
+      setBarMsg({ kind: 'error', text: [ctx, `검색 실패: ${msg}`].filter(Boolean).join(' ') })
     } finally {
       if (kakaoAbortRef.current === controller) {
         kakaoAbortRef.current = null
@@ -665,28 +668,96 @@ export function PlaceModal({
       const prev = draftRef.current
       const next: Draft = { ...prev }
       const filled: string[] = []
+      const kept: string[] = []
       if (linkFilled) filled.push('링크')
-      if (meta.title && !next.title.trim()) {
+
+      const hadTitle = Boolean(prev.title.trim())
+      const ytBits: string[] = []
+
+      // YouTube 설명란에서 찾은 가게 이름 힌트가 있으면 영상 제목보다 장소명으로 먼저 쓴다.
+      if (meta.placeHint && !hadTitle) {
+        next.title = meta.placeHint
+        filled.push('장소명')
+        ytBits.push('가게명')
+      } else if (meta.title && !next.title.trim()) {
         next.title = meta.title
         filled.push('장소명')
+      } else if (hadTitle) {
+        kept.push('장소명')
       }
+
       if (meta.description && !next.summary.trim()) {
         next.summary = meta.description
         filled.push('요약')
+      } else if (!next.summary.trim() && meta.placeHint && meta.title && meta.title !== meta.placeHint) {
+        // 설명글 요약이 없으면 영상 제목을 요약 칸에 남겨 참고가 되게 한다
+        next.summary = meta.title
+        filled.push('요약(영상 제목)')
+      } else if (next.summary.trim()) {
+        kept.push('요약')
       }
+
       if (meta.image && !next.image_url.trim()) {
         next.image_url = meta.image
         filled.push('대표 이미지')
+      } else if (next.image_url.trim()) {
+        kept.push('대표 이미지')
       }
+
+      // 유튜브 설명란의 지도 링크·주소도 빈 칸에 채운다.
+      if (meta.mapUrl) {
+        ytBits.push('지도 링크')
+        if (!next.map_url.trim()) {
+          next.map_url = meta.mapUrl
+          filled.push('지도 링크')
+        } else {
+          kept.push('지도 링크')
+        }
+      }
+
+      if (meta.address) {
+        ytBits.push('주소')
+        const addr = meta.address.trim()
+        if (addr && !next.memo.includes(addr)) {
+          const line = `주소: ${addr}`
+          next.memo = next.memo.trim() ? `${next.memo.trimEnd()}\n${line}` : line
+          filled.push('메모(주소)')
+        } else if (addr) {
+          kept.push('메모')
+        }
+        if (!next.region.trim()) {
+          const region = inferRegionFromAddress(addr)
+          if (region) {
+            next.region = region
+            filled.push('지역')
+          }
+        } else {
+          kept.push('지역')
+        }
+      }
+
       draftRef.current = next
       setDraft(next)
-      setMsg({
-        kind: 'ok',
-        text:
-          filled.length > 0
-            ? `링크 정보를 확인해 빈 칸에 채웠어요: ${filled.join(', ')}`
-            : '링크 정보를 확인했어요. 새로 채울 빈 칸은 없었어요.',
-      })
+
+      const ytNote = ytBits.length > 0 ? `🎬 유튜브 설명란에서 가게 정보(${ytBits.join('·')})를 함께 찾았어요. ` : ''
+      const summaryText =
+        filled.length > 0
+          ? `링크 정보를 확인해 빈 칸에 채웠어요: ${filled.join(', ')}${
+              kept.length > 0 ? ` (이미 내용이 있어 유지: ${kept.join(', ')})` : ''
+            }`
+          : '링크 정보를 확인했어요. 새로 채울 빈 칸은 없었어요.'
+      const finalText = `${ytNote}${summaryText}`
+      setMsg({ kind: 'ok', text: finalText })
+
+      // 주소나 가게명 힌트가 있는데 좌표가 비어 있으면 내장 장소 검색으로 한 번 더 찾아
+      // 후보를 띄우거나 좌표·지도 링크를 바로 채운다.
+      const hasCoords = Boolean(next.lat.trim() && next.lng.trim())
+      const searchQuery = hasCoords
+        ? ''
+        : meta.address?.trim() || (meta.placeHint?.trim() ? buildKakaoQuery(meta.placeHint, next.region) : '')
+      if (searchQuery) {
+        await handleKakaoSearch(searchQuery, finalText)
+      }
     } catch (err) {
       if (err instanceof MissingOgEndpointError) {
         setMsg({
