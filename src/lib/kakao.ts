@@ -12,6 +12,8 @@ export interface KakaoPlace {
   roadAddress: string
   phone: string
   placeUrl: string
+  /** 네이버 지역 검색에서 얻은 공식 홈페이지·인스타·블로그 주소 (없을 수 있음) */
+  homepageUrl?: string
   lat: number
   lng: number
   category: string
@@ -75,6 +77,7 @@ function toKakaoPlace(raw: unknown): KakaoPlace | null {
   const address = asString(o.address)
   const roadAddress = asString(o.roadAddress)
   const region = asString(o.region) || inferRegionFromAddress(roadAddress || address)
+  const homepageUrl = asString(o.homepageUrl)
   return {
     id: asString(o.id) || `${name}-${lat}-${lng}`,
     name,
@@ -82,6 +85,7 @@ function toKakaoPlace(raw: unknown): KakaoPlace | null {
     roadAddress,
     phone: asString(o.phone),
     placeUrl: asString(o.placeUrl),
+    ...(homepageUrl ? { homepageUrl } : {}),
     lat,
     lng,
     category: asString(o.category),

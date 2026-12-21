@@ -60,6 +60,7 @@ function normalizePlace(raw: Partial<Place>): Place | null {
     memo: String(raw.memo ?? ''),
     url: String(raw.url ?? ''),
     map_url: String(raw.map_url ?? '').trim(),
+    phone: String(raw.phone ?? '').trim(),
     image_url: String(raw.image_url ?? ''),
     lat,
     lng,

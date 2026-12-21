@@ -16,6 +16,7 @@ export interface RemotePlaceRow {
   status: PlaceStatus
   url: string
   map_url: string
+  phone?: string
   image: string
   lat: number | null
   lng: number | null
@@ -67,6 +68,7 @@ export function placeToRow(userId: string, place: Place, sortOrder: number): Rem
     status: place.status === 'visited' ? 'visited' : 'wish',
     url: place.url ?? '',
     map_url: place.map_url ?? '',
+    phone: place.phone ?? '',
     image: place.image_url ?? '',
     lat: toFiniteNumber(place.lat),
     lng: toFiniteNumber(place.lng),
@@ -100,6 +102,7 @@ export function rowToPlace(
     memo: String(raw.memo ?? ''),
     url: String(raw.url ?? ''),
     map_url: String(raw.map_url ?? '').trim(),
+    phone: String(raw.phone ?? '').trim(),
     image_url: String(raw.image ?? raw.image_url ?? ''),
     lat: toFiniteNumber(raw.lat),
     lng: toFiniteNumber(raw.lng),
@@ -319,6 +322,7 @@ function placeSignature(place: Place, index: number): string {
     place.memo,
     place.url,
     place.map_url ?? '',
+    place.phone ?? '',
     place.image_url,
     place.lat,
     place.lng,
