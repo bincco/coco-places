@@ -24,7 +24,39 @@ export interface Place {
   pin_rotation: number
   created_at: string
   updated_at?: string
+  /** 공유방 장소일 때 방 id. 개인 장소는 null (또는 없음) */
+  room_id?: string | null
+  /** 공유방에서 누가 담았는지 표시용 이름 */
+  author_name?: string | null
+  /** 원격 공유방 장소를 담은 계정 id — 수정·삭제 권한 판단에 쓴다 */
+  user_id?: string | null
 }
+
+/** 모임별 공유방 (public.rooms + 내 room_members 정보) */
+export interface Room {
+  id: string
+  name: string
+  emoji: string
+  invite_code: string
+  owner_id: string
+  created_at: string
+  /** 이 방에서 내 역할 */
+  role?: 'owner' | 'member'
+  /** 이 방에서 내가 표시되는 이름 (room_members.display_name) */
+  my_display_name?: string
+}
+
+/** 공유방 멤버 한 명 (public.room_members) */
+export interface RoomMember {
+  room_id: string
+  user_id: string
+  role: 'owner' | 'member'
+  display_name: string | null
+  joined_at: string
+}
+
+/** 공유방 모달 탭 */
+export type RoomTab = 'create' | 'join' | 'info'
 
 export type Provider = 'gemini' | 'openai'
 
@@ -49,6 +81,13 @@ export interface LinkMeta {
   description?: string
   image?: string
 }
+
+export const ROOM_EMOJI_PRESETS = ['🧸', '🐶', '🍷', '☕', '✈️', '🍽️'] as const
+export const ROOM_NAME_SUGGESTIONS = [
+  { name: '키즈모임', emoji: '🧸' },
+  { name: '반려동물 모임', emoji: '🐶' },
+  { name: '사교모임', emoji: '🍷' },
+] as const
 
 export const REGION_SUGGESTIONS = ['성주', '대구', '경주', '서울', '부산', '제주']
 export const CATEGORY_SUGGESTIONS = ['카페', '맛집', '여행지', '숙소', '전시·문화', '쇼핑', '체험', '기타']
