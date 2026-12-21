@@ -9819,3 +9819,1066 @@ html[data-theme='dark'] .map-filter-panel .category-chip.active {
   color: var(--ui-active-fg);
   box-shadow: var(--ui-active-shadow);
 }
+
+/* ============================================================
+   ✨ 2026-12-21 — 5대 기능: 방문 누적 · 또 갈래 · 실용 태그 · 추천 뽑기 · 공유 카드
+   ============================================================ */
+
+/* -------- 모아보기 히어로: 오늘 어디 갈까? 추천 버튼 -------- */
+.board-hero-extra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.hero-recommend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: var(--card);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(45 36 30 / 0.06);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.hero-recommend-btn svg {
+  display: block;
+}
+
+.hero-recommend-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.hero-recommend-btn:active {
+  transform: scale(0.96);
+}
+
+/* -------- 카드 사진 위 작은 `또 갈래` 배지 -------- */
+.media-revisit-badge {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.94);
+  color: #C2482A;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+
+.media-revisit-badge svg {
+  display: block;
+}
+
+/* -------- 실용 태그 칩 (카드 2개 · 상세 전체 · 공유 카드) -------- */
+.tag.tag-practical {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--quiet);
+  gap: 3px;
+}
+
+.tag.tag-practical svg {
+  display: block;
+}
+
+.tag.tag-practical-more {
+  background: transparent;
+  color: var(--faint);
+  padding-left: 2px;
+  padding-right: 2px;
+}
+
+.tag.tag-revisit {
+  background: var(--accent-soft);
+  color: var(--accent);
+  gap: 3px;
+}
+
+.tag.tag-revisit svg {
+  display: block;
+}
+
+/* -------- 장소 담기 「더 적기」 안 실용 태그 고르기 -------- */
+.practical-tag-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.practical-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.practical-tag-chip svg {
+  display: block;
+}
+
+.practical-tag-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.practical-tag-chip:active {
+  transform: scale(0.97);
+}
+
+.practical-tag-chip.active {
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
+}
+
+/* -------- 모아보기 필터 패널 안 태그 필터 줄 -------- */
+.filter-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filter-tag-label {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+.filter-tag-label svg {
+  display: block;
+}
+
+.filter-tag-track {
+  flex-wrap: nowrap;
+}
+
+.tag-filter-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--quiet);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.tag-filter-chip svg {
+  display: block;
+}
+
+.tag-filter-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tag-filter-chip:active {
+  transform: scale(0.97);
+}
+
+.tag-filter-chip.active {
+  border-style: solid;
+  border-color: var(--ui-active-border);
+  background: var(--ui-active-bg);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
+}
+
+/* -------- 상세 창: 공유 버튼 · 실용 태그 · 방문 기록 -------- */
+.detail-share-btn {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 120ms ease-out,
+    color 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+.detail-share-btn svg {
+  display: block;
+}
+
+.detail-share-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.detail-share-btn:active {
+  transform: scale(0.96);
+}
+
+.detail-practical-tags {
+  gap: 5px;
+}
+
+.detail-visits {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--fill);
+}
+
+.detail-visits-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-visits-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.detail-visits-count {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--green-bg);
+  color: var(--green);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.revisit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--quiet);
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.revisit-chip svg {
+  display: block;
+}
+
+.revisit-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.revisit-chip:active {
+  transform: scale(0.96);
+}
+
+.revisit-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgb(217 78 40 / 0.28);
+}
+
+.visit-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 48%, var(--line));
+  background: var(--card);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.visit-add-btn svg {
+  display: block;
+}
+
+.visit-add-btn:hover {
+  background: var(--accent-soft);
+  border-style: solid;
+}
+
+.visit-add-btn:active {
+  transform: scale(0.97);
+}
+
+.visit-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.visit-add-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.visit-add-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.visit-add-date {
+  flex: 0 0 140px;
+}
+
+.visit-add-memo {
+  flex: 1 1 auto;
+}
+
+.visit-add-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--quiet);
+  letter-spacing: -0.01em;
+}
+
+.visit-add-label svg {
+  display: block;
+}
+
+.visit-add-field input {
+  height: 38px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.visit-add-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.visit-photo-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.visit-photo-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.visit-photo-count {
+  color: var(--faint);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.visit-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.visit-photo-btn {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--fill);
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 100ms ease-out;
+}
+
+.visit-photo-btn:active {
+  transform: scale(0.96);
+}
+
+.visit-photo-btn img,
+.visit-photo-pending img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.visit-photo-pending {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--fill);
+}
+
+.visit-photo-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.62);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.visit-add-hint {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.visit-add-error {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.visit-add-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.visit-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.visit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+.visit-item-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.visit-item-ord {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.visit-item-sep {
+  color: var(--faint);
+}
+
+.visit-item-date {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.visit-item-memo {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 방문 사진 크게 보기 (document.body 포털) */
+.visit-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  background: rgb(12 9 7 / 0.86);
+}
+
+.visit-lightbox-img {
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: 14px;
+  object-fit: contain;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+}
+
+.visit-lightbox-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.visit-lightbox-actions .btn {
+  height: 40px;
+  padding: 0 16px;
+  font-weight: 800;
+}
+
+@media (max-width: 380px) {
+  .visit-add-row {
+    flex-direction: column;
+  }
+
+  .visit-add-date {
+    flex: none;
+  }
+
+  .detail-share-btn {
+    padding: 0 9px;
+  }
+}
+
+/* -------- 🎲 오늘 어디 갈까? 추천 모달 -------- */
+.recommend-sheet {
+  max-width: min(520px, 100%);
+}
+
+.recommend-body {
+  gap: 12px;
+  padding: 4px 16px 18px;
+}
+
+.recommend-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.recommend-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--quiet);
+}
+
+.recommend-label svg {
+  display: block;
+}
+
+.recommend-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.recommend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.recommend-chip svg {
+  display: block;
+}
+
+.recommend-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.recommend-chip:active {
+  transform: scale(0.97);
+}
+
+.recommend-chip.active {
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
+}
+
+.recommend-chip:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.recommend-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 168px;
+  padding: 20px 16px;
+  border-radius: 18px;
+  border: 1px dashed var(--line);
+  background: var(--fill);
+  color: var(--quiet);
+  text-align: center;
+}
+
+.recommend-placeholder-icon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.recommend-placeholder p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.recommend-result {
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-soft);
+  animation: recommend-pop 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes recommend-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recommend-result {
+    animation: none;
+  }
+}
+
+.recommend-photo {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--ground-2);
+  overflow: hidden;
+}
+
+.recommend-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.recommend-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+}
+
+.recommend-badge svg {
+  display: block;
+}
+
+.recommend-badge--visited {
+  left: 10px;
+  bottom: 10px;
+  background: rgb(255 255 255 / 0.94);
+  color: #2f7d5b;
+}
+
+.recommend-badge--revisit {
+  left: 10px;
+  top: 10px;
+  background: rgb(255 255 255 / 0.94);
+  color: #C2482A;
+}
+
+.recommend-badge--distance {
+  right: 10px;
+  bottom: 10px;
+  background: rgb(255 255 255 / 0.94);
+  color: #C8451F;
+}
+
+.recommend-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 14px 15px;
+}
+
+.recommend-meta {
+  gap: 5px;
+}
+
+.recommend-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.recommend-summary {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--quiet);
+  white-space: pre-wrap;
+}
+
+.recommend-tags {
+  gap: 5px;
+}
+
+.recommend-count-line {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--quiet);
+  text-align: center;
+}
+
+.recommend-count-line strong {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.recommend-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.recommend-actions .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 46px;
+  border-radius: 14px;
+  font-size: 14.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.recommend-actions .btn svg {
+  display: block;
+}
+
+/* -------- 💌 공유 카드 모달 (폴라로이드) -------- */
+.share-card-sheet {
+  max-width: min(440px, 100%);
+}
+
+.share-card-body {
+  gap: 12px;
+  padding: 6px 18px 18px;
+}
+
+.share-polaroid {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 340px;
+  margin: 4px auto 2px;
+  padding: 12px 12px 14px;
+  border-radius: 6px;
+  background: #FFFDF9;
+  border: 1px solid rgb(45 36 30 / 0.06);
+  box-shadow:
+    0 10px 28px rgb(45 36 30 / 0.18),
+    0 1px 0 rgb(45 36 30 / 0.06);
+  transform: rotate(-1.4deg);
+}
+
+html[data-theme='dark'] .share-polaroid {
+  background: #F7F0E6;
+  border-color: transparent;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+}
+
+.share-polaroid-photo {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #EFE6DA;
+}
+
+.share-polaroid-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.share-polaroid-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 4px 0;
+  color: #2D241E;
+}
+
+.share-polaroid-tags {
+  gap: 4px;
+}
+
+.share-polaroid .tag {
+  background: #F1E8DC;
+  color: #6B5E54;
+  box-shadow: none;
+  gap: 3px;
+}
+
+.share-polaroid .tag-region {
+  background: #FBECE6;
+  color: #C8451F;
+}
+
+.share-polaroid .tag-category {
+  background: #F1E8DC;
+  color: #6B5E54;
+}
+
+.share-polaroid .tag svg {
+  display: block;
+}
+
+.share-polaroid-title {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  color: #2D241E;
+  word-break: keep-all;
+}
+
+.share-polaroid-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6B5E54;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.share-polaroid-practical {
+  gap: 4px;
+}
+
+.share-polaroid-brand {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #E4D7C8;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #B08D7A;
+}
+
+.share-polaroid-brand-mark {
+  display: inline-flex;
+  color: #D94E28;
+}
+
+.share-card-note {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--quiet);
+  word-break: keep-all;
+}
+
+.share-card-note.is-duplicate {
+  color: var(--green);
+}
+
+.share-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-card-actions .btn {
+  width: 100%;
+  height: 46px;
+  border-radius: 14px;
+  font-size: 14.5px;
+  font-weight: 800;
+  gap: 6px;
+}
+
+.share-card-actions .btn svg {
+  display: block;
+}

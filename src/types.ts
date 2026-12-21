@@ -3,6 +3,17 @@ export type PlaceStatus = 'wish' | 'visited'
 /** 모아보기 보기 방식 — 카드(폴라로이드 카드 그리드) · 리스트(고밀도 목록) · 앨범(정사각 갤러리) */
 export type ViewMode = 'card' | 'list' | 'album'
 
+/** 방문 기록 한 건 — `또 다녀왔어요` 또는 처음 도장 찍을 때 자동 기록된다 */
+export interface VisitLog {
+  id: string
+  /** 방문 날짜 (YYYY-MM-DD) */
+  date: string
+  /** 간단한 방문 메모 */
+  memo?: string
+  /** 방문 사진 data URL / 이미지 주소 여러 장 (720px WebP 압축) */
+  photos?: string[]
+}
+
 export interface Place {
   id: string
   title: string
@@ -32,6 +43,12 @@ export interface Place {
   author_name?: string | null
   /** 원격 공유방 장소를 담은 계정 id — 수정·삭제 권한 판단에 쓴다 */
   user_id?: string | null
+  /** `또 갈래` — 다시 가고 싶은 곳 표시 (기본 false) */
+  revisit?: boolean
+  /** 실용 태그 (예: 아이 동반 · 주차 편함 · 실내/비 오는 날) */
+  tags?: string[]
+  /** 누적 방문 기록 (최신 기능). 없거나 비어 있으면 visited_at 으로 1회 방문으로 호환한다 */
+  visit_logs?: VisitLog[]
 }
 
 /** 모임별 공유방 (public.rooms + 내 room_members 정보) */

@@ -13,6 +13,7 @@ import { RoomModal } from './components/RoomModal'
 import { PlaceModal } from './components/PlaceModal'
 import type { PlaceFormData } from './components/PlaceModal'
 import { PlaceDetailModal } from './components/PlaceDetailModal'
+import { ShareCardModal } from './components/ShareCardModal'
 import { QuickReviewModal } from './components/QuickReviewModal'
 import { ApiKeyModal } from './components/ApiKeyModal'
 import { LoginModal } from './components/LoginModal'
@@ -37,6 +38,22 @@ import { downloadBackupFile, mergeBackupPlaces, parseBackupText } from './lib/ba
 import type { BackupImportResult } from './lib/backup'
 import { hasAnyApiKey } from './lib/vision'
 import { groupPlacesByStatus } from './lib/placeOrder'
+import {
+  appendVisitLog,
+  makeVisitLog,
+  removeVisitPhoto,
+  todayVisitDate,
+  visitCount,
+  visitDateKey,
+} from './lib/visits'
+import {
+  buildShareUrl,
+  findDuplicatePlace,
+  sharedToPlace,
+  shareOrCopy,
+  takeShareFromLocation,
+} from './lib/share'
+import type { SharedPlace } from './lib/share'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import {
   deleteAccountWithServer,
@@ -235,6 +252,9 @@ export default function App() {
   // ✓ 체크 토스트의 `✏️ 한줄평` 버튼으로 여는 한줄평 입력 팝업 — 목록이 바뀌면 항상 최신 장소로 다시 그린다
   const [quickReviewId, setQuickReviewId] = useState<string | null>(null)
   const quickReviewPlace = quickReviewId ? activePlaces.find((p) => p.id === quickReviewId) ?? null : null
+  // `?share=...` 공유 링크로 들어온 공유 장소 — 있으면 폴라로이드 공유 카드 모달이 열린다
+  const [sharedPlace, setSharedPlace] = useState<SharedPlace | null>(null)
+  const sharedDuplicate = sharedPlace ? findDuplicatePlace(places, sharedPlace) : null
   // 모아보기 꾹 누르기 편집 모드 · 포토맵 미리보기 카드 열림 여부 — 플로팅 + 버튼을 숨길지 결정
   const [boardEditing, setBoardEditing] = useState(false)
   const [mapPreviewOpen, setMapPreviewOpen] = useState(false)
@@ -283,6 +303,12 @@ export default function App() {
       setToast(null)
       toastTimer.current = null
     }, options?.duration ?? 3000)
+  }, [])
+
+  // 💌 공유 링크(`?share=...`)로 들어오면 공유 정보를 읽고 주소창에서 share 파라미터를 지운 뒤 공유 카드 모달을 연다
+  useEffect(() => {
+    const incoming = takeShareFromLocation()
+    if (incoming) setSharedPlace(incoming)
   }, [])
 
   // 📲 공유 단축어(?add_url=...) 딥링크 — 앱에 들어오면 한 번 읽고 주소창에서 파라미터를 지운 뒤 장소 담기 모달을 연다
@@ -772,7 +798,8 @@ export default function App() {
 
   const handleToggleVisited = useCallback(
     (id: string) => {
-      const now = new Date().toISOString()
+      const nowDate = new Date()
+      const now = nowDate.toISOString()
       const target = activePlaces.find((p) => p.id === id)
       const wasVisited = target?.status === 'visited'
       // 원탭 체크/해제: 배열 순서는 그 자리 그대로 두고 status·visited_at 만 바꾼다.
@@ -781,9 +808,14 @@ export default function App() {
         prev.map((p) => {
           if (p.id !== id) return p
           if (p.status === 'visited') {
+            // 체크 해제: 방문 기록(사진·메모)은 지우지 않고 그대로 둔다
             return { ...p, status: 'wish', visited_at: null, updated_at: now }
           }
-          return { ...p, status: 'visited', visited_at: now, updated_at: now }
+          // wish → visited 로 처음 도장을 찍으면 오늘 날짜로 1회 방문을 자동 기록한다
+          if ((p.visit_logs ?? []).length > 0) {
+            return { ...p, status: 'visited', visited_at: now, updated_at: now }
+          }
+          return appendVisitLog(p, makeVisitLog({ date: todayVisitDate(nowDate) }), nowDate)
         }),
       )
       if (!target) return
@@ -792,7 +824,7 @@ export default function App() {
         showToast(`「${target.title}」 다녀온 곳 해제`)
       } else {
         // 다녀온 곳 체크(wish → visited)에만 `✏️ 한줄평` 버튼을 함께 4.5초 동안 띄운다
-        showToast('다녀온 곳으로 체크했어요', {
+        showToast('다녀온 곳으로 체크했어요 — 1회 방문', {
           duration: 4500,
           actionLabel: '한줄평',
           onAction: () => handleOpenQuickReview(id),
@@ -833,6 +865,84 @@ export default function App() {
     )
   }, [patchActivePlaces])
 
+  /** `또 갈래` 토글 — 다시 가고 싶은 곳 표시 */
+  const handleToggleRevisit = useCallback(
+    (id: string) => {
+      const target = activePlaces.find((p) => p.id === id)
+      if (!target) return
+      const next = target.revisit !== true
+      handleUpdatePlace(id, { revisit: next })
+      showToast(next ? `「${target.title}」 또 갈래에 담았어요` : `「${target.title}」 또 갈래 해제`)
+    },
+    [activePlaces, handleUpdatePlace, showToast],
+  )
+
+  /** `+ 또 다녀왔어요` — 날짜·메모·사진으로 방문 횟수 1회 추가 */
+  const handleAddVisit = useCallback(
+    (id: string, input: { date: string; memo: string; photos: string[] }) => {
+      const nowDate = new Date()
+      const target = activePlaces.find((p) => p.id === id)
+      if (!target) return
+      const nextCount = (target.status === 'visited' ? visitCount(target) : 0) + 1
+      const log = makeVisitLog({ date: input.date, memo: input.memo, photos: input.photos })
+      patchActivePlaces((prev) => prev.map((p) => (p.id === id ? appendVisitLog(p, log, nowDate) : p)))
+      showToast(`「${target.title}」 ${nextCount}회차 방문을 기록했어요`)
+    },
+    [activePlaces, patchActivePlaces, showToast],
+  )
+
+  /** 방문 사진 한 장 삭제 (상세의 사진 크게 보기에서) */
+  const handleRemoveVisitPhoto = useCallback(
+    (id: string, logId: string, photoIndex: number) => {
+      patchActivePlaces((prev) => prev.map((p) => (p.id === id ? removeVisitPhoto(p, logId, photoIndex) : p)))
+    },
+    [patchActivePlaces],
+  )
+
+  /** 상세 창의 `공유` — 공개 정보만 담은 `?share=...` 링크를 공유 시트 또는 클립보드로 */
+  const handleSharePlace = useCallback(
+    async (place: Place) => {
+      const url = buildShareUrl(place)
+      const result = await shareOrCopy(url, place.title)
+      if (result === 'shared') {
+        showToast('공유 링크를 보냈어요')
+      } else if (result === 'copied') {
+        showToast('공유 링크를 복사했어요 — 원하는 곳에 붙여넣어 보세요', { duration: 4000 })
+      } else if (result === 'failed') {
+        showToast('공유 링크를 만들지 못했어요 — 다시 시도해 주세요')
+      }
+    },
+    [showToast],
+  )
+
+  /** 공유 카드의 `내 코코플레이스에 담기` — 내 가볼 곳 목록에 새 장소로 저장 */
+  const handleImportShared = useCallback(
+    (shared: SharedPlace) => {
+      const duplicate = findDuplicatePlace(placesRef.current, shared)
+      if (duplicate) {
+        showToast('이미 내 코코플레이스에 담겨 있어요')
+        setSharedPlace(null)
+        return
+      }
+      const place = sharedToPlace(shared)
+      setPlaces((prev) => groupPlacesByStatus([place, ...prev]))
+      setSharedPlace(null)
+      showToast(`「${place.title}」을 내 코코플레이스에 담았어요`)
+    },
+    [showToast],
+  )
+
+  /** 공유 카드에서 중복일 때 — 내 목록의 그 장소 상세 보기 열기 */
+  const handleOpenSharedExisting = useCallback(
+    (place: Place) => {
+      setSharedPlace(null)
+      if (activeRoomIdRef.current) handleSelectRoom(null)
+      if (pathname !== '/') navigate('/')
+      setDetailId(place.id)
+    },
+    [handleSelectRoom, navigate, pathname],
+  )
+
   const handleSavePlace = useCallback(
     (data: PlaceFormData, existingId: string | null) => {
       const now = new Date().toISOString()
@@ -840,7 +950,16 @@ export default function App() {
       if (existingId) {
         patchActivePlaces((prev) =>
           groupPlacesByStatus(
-            prev.map((p) => (p.id === existingId ? { ...p, ...data, updated_at: now } : p)),
+            prev.map((p) => {
+              if (p.id !== existingId) return p
+              let next: Place = { ...p, ...data, updated_at: now }
+              // 수정 폼에서 가볼 곳 → 다녀온 곳으로 바꿨는데 방문 기록이 없으면 그 방문일로 1회 기록을 남긴다
+              if (data.status === 'visited' && p.status !== 'visited' && (p.visit_logs ?? []).length === 0) {
+                const dateKey = visitDateKey(data.visited_at) || todayVisitDate()
+                next = { ...next, visit_logs: [makeVisitLog({ date: dateKey })] }
+              }
+              return next
+            }),
           ),
         )
         showToast('장소를 저장했어요')
@@ -848,6 +967,8 @@ export default function App() {
         const place: Place = {
           id: newPlaceId(),
           ...data,
+          revisit: false,
+          visit_logs: data.status === 'visited' ? [makeVisitLog({ date: visitDateKey(data.visited_at) || todayVisitDate() })] : [],
           created_at: now,
           updated_at: now,
           ...(roomId
@@ -1019,6 +1140,7 @@ export default function App() {
     !modal.open &&
     !detailPlace &&
     !quickReviewPlace &&
+    !sharedPlace &&
     !apiKeyOpen &&
     !loginOpen &&
     !legalTab &&
@@ -1177,6 +1299,19 @@ export default function App() {
         onClose={handleCloseDetail}
         onEdit={handleEdit}
         onToggleVisited={handleToggleVisited}
+        onToggleRevisit={handleToggleRevisit}
+        onAddVisit={handleAddVisit}
+        onRemoveVisitPhoto={handleRemoveVisitPhoto}
+        onShare={(place) => void handleSharePlace(place)}
+        onNotify={showToast}
+      />
+
+      <ShareCardModal
+        shared={sharedPlace}
+        duplicate={sharedDuplicate}
+        onClose={() => setSharedPlace(null)}
+        onImport={handleImportShared}
+        onOpenExisting={handleOpenSharedExisting}
       />
 
       <QuickReviewModal
