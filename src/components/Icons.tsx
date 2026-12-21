@@ -323,11 +323,32 @@ export function FolderIcon({ size = 16, className = '', strokeWidth = 1.8, style
   )
 }
 
-/** 전화기 — 전화번호 · 단축어 */
+/** 전화기 — 전화번호 · 전화 걸기 */
 export function PhoneIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
   return (
     <svg {...svgProps('phone', size, className, strokeWidth, style)}>
       <path d="M7.2 4.4h2.4l1.3 3.4-1.8 1.4a10.6 10.6 0 0 0 5.7 5.7l1.4-1.8 3.4 1.3v2.4a2 2 0 0 1-2.2 2C10.5 18 6 13.5 5.2 6.6a2 2 0 0 1 2-2.2Z" />
+    </svg>
+  )
+}
+
+/** 스마트폰 — 아이폰 단축어 (📞 전화기 아이콘 대체) */
+export function SmartphoneIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('smartphone', size, className, strokeWidth, style)}>
+      <rect x="6.8" y="2.6" width="10.4" height="18.8" rx="2.6" />
+      <path d="M10.6 18.3h2.8" />
+    </svg>
+  )
+}
+
+/** 로그아웃 — 문 밖으로 나가는 화살표 */
+export function LogoutIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('logout', size, className, strokeWidth, style)}>
+      <path d="M10.2 4.6H6.6a2.2 2.2 0 0 0-2.2 2.2v10.4a2.2 2.2 0 0 0 2.2 2.2h3.6" />
+      <path d="M15.2 8.2 19 12l-3.8 3.8" />
+      <path d="M18.8 12H9.6" />
     </svg>
   )
 }
@@ -361,6 +382,15 @@ export function ArrowUpRightIcon({ size = 11, className = '', strokeWidth = 2.1,
     <svg {...svgProps('arrow-up-right', size, className, strokeWidth, style)}>
       <path d="M7 17 17 7" />
       <path d="M8.5 7H17v8.5" />
+    </svg>
+  )
+}
+
+/** 왼쪽 꺾쇠 — 상세 화면 뒤로 가기 */
+export function ChevronLeftIcon({ size = 14, className = '', strokeWidth = 2, style }: IconProps) {
+  return (
+    <svg {...svgProps('chevron-left', size, className, strokeWidth, style)}>
+      <path d="m15 6-6 6 6 6" />
     </svg>
   )
 }

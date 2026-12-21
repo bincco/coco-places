@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import type { SyncStatus } from '../lib/placeSync'
 import type { ThemeMode } from '../lib/theme'
@@ -9,13 +9,16 @@ import type { LegalTab } from './LegalModal'
 import { ThemeSegmented } from './ThemeControl'
 import {
   AlertIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
   FileIcon,
   KeyIcon,
-  PhoneIcon,
+  LogoutIcon,
   RefreshIcon,
   ScrollIcon,
+  SmartphoneIcon,
+  UserIcon,
 } from './Icons'
 
 interface MyInfoSheetProps {
@@ -28,8 +31,6 @@ interface MyInfoSheetProps {
   themeMode: ThemeMode
   onThemeChange: (mode: ThemeMode) => void
   onLogin?: () => void
-  /** 비로그인 상태의 「비밀번호 찾기」 — 로그인 모달의 비밀번호 찾기로 안내 */
-  onFindPassword?: () => void
   onLogout?: () => void
   onSyncNow?: () => void
   onChangePassword?: () => void
@@ -37,7 +38,7 @@ interface MyInfoSheetProps {
   onOpenLegal?: (tab: LegalTab) => void
   /** AI 설정(ApiKeyModal) 열기 — API 키·제공자(모델) 설정 */
   onOpenApiKeys?: () => void
-  /** AI 키가 하나라도 저장돼 있는지 — 버튼 옆 상태 배지 */
+  /** AI 키가 하나라도 저장돼 있는지 — 행 오른쪽 상태 배지 */
   apiKeyReady?: boolean
   /** 위에 다른 모달(약관·비밀번호·탈퇴 확인 등)이 열려 있을 때는 Esc·배경 클릭으로 닫지 않는다 */
   suspended?: boolean
@@ -55,7 +56,9 @@ export const SHORTCUT_ICLOUD_URL = 'https://www.icloud.com/shortcuts/daf1b5bbf0c
 
 /**
  * 상단 사람 아이콘으로 여는 「내 정보」 시트 —
- * 계정(로그인·동기화·비밀번호·로그아웃·탈퇴) · 화면 모드 · 아이폰 단축어 · AI 설정 · 약관을 한 곳에 모은다.
+ * 계정(로그인·동기화·비밀번호·로그아웃·탈퇴) · 화면 모드 · 아이폰 단축어 · AI 설정 · 약관을
+ * 모두 같은 모양의 한 줄 리스트 행(아이콘 + 제목 + 배지/꺾쇠)으로 통일한다.
+ * 아이폰 단축어 행을 누르면 같은 시트 안의 상세 화면으로 전환된다.
  */
 export function MyInfoSheet({
   open,
@@ -66,7 +69,6 @@ export function MyInfoSheet({
   themeMode,
   onThemeChange,
   onLogin,
-  onFindPassword,
   onLogout,
   onSyncNow,
   onChangePassword,
@@ -80,14 +82,24 @@ export function MyInfoSheet({
   const sheetRef = useRef<HTMLDivElement | null>(null)
   useSwipeToDismiss(sheetRef, open, onClose)
   useVisualViewportFit(open, sheetRef)
+  /** main: 내 정보 목록 · shortcut: 아이폰 단축어 상세 안내 */
+  const [view, setView] = useState<'main' | 'shortcut'>('main')
+
+  // 시트를 열 때마다 첫 화면(목록)으로 돌아온다
+  useEffect(() => {
+    if (open) setView('main')
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !suspended) onClose()
+      if (e.key !== 'Escape' || suspended) return
+      if (view === 'shortcut') setView('main')
+      else onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, suspended, onClose])
+  }, [open, suspended, onClose, view])
 
   if (!open) return null
 
@@ -99,6 +111,12 @@ export function MyInfoSheet({
   const statusLabel = syncStatus === 'syncing' ? '동기화 중' : syncStatus === 'error' ? '동기화 오류' : '클라우드 연결됨'
   const statusClass = syncStatus === 'syncing' ? ' is-syncing' : syncStatus === 'error' ? ' is-error' : ''
   const loggedIn = Boolean(isSupabaseConfigured && user)
+  const inShortcutView = view === 'shortcut'
+
+  const closeThen = (action?: () => void) => {
+    onClose()
+    action?.()
+  }
 
   return (
     <div
@@ -118,216 +136,215 @@ export function MyInfoSheet({
       >
         <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
-          <h2 className="modal-title" id="myinfo-title">
-            내 정보
-          </h2>
+          <div className="myinfo-heading">
+            {inShortcutView && (
+              <button
+                type="button"
+                className="icon-btn myinfo-back-btn"
+                onClick={() => setView('main')}
+                aria-label="뒤로 가기"
+                data-testid="shortcut-back-btn"
+              >
+                <ChevronLeftIcon size={17} />
+              </button>
+            )}
+            <h2 className="modal-title" id="myinfo-title">
+              {inShortcutView ? '아이폰 단축어' : '내 정보'}
+            </h2>
+          </div>
           <button type="button" className="icon-btn myinfo-close-btn" onClick={onClose} aria-label="내 정보 닫기">
             <CloseIcon size={15} />
           </button>
         </div>
 
         <div className="modal-body myinfo-body">
-          <section className={`myinfo-account${loggedIn ? '' : ' myinfo-account--guest'}`} aria-label="계정">
-            {loggedIn && user ? (
-              <>
-                <span className="myinfo-avatar" aria-hidden="true">
-                  {avatarUrl ? <img src={avatarUrl} alt="" referrerPolicy="no-referrer" /> : initial}
+          {inShortcutView ? (
+            <section
+              className="myinfo-shortcut-view"
+              aria-label="아이폰 단축어 안내"
+              data-testid="myinfo-shortcut-view"
+            >
+              <div className="myinfo-shortcut-card">
+                <span className="myinfo-shortcut-card-icon" aria-hidden="true">
+                  <SmartphoneIcon size={24} />
                 </span>
-                <div className="myinfo-account-text">
-                  <strong className="myinfo-account-name">{displayName || '내 계정'}</strong>
-                  {user.email && user.email !== displayName && (
-                    <span className="myinfo-account-email">{user.email}</span>
-                  )}
-                  <span className={`myinfo-sync${statusClass}`} data-testid="myinfo-sync-status">
-                    <span className="myinfo-sync-dot" aria-hidden="true" />
-                    {statusLabel}
-                  </span>
-                  <div className="myinfo-account-actions">
+                <strong className="myinfo-shortcut-heading">인스타·유튜브·네이버에서 공유해서 바로 담기</strong>
+                <p className="myinfo-shortcut-desc">
+                  인스타·유튜브·네이버에서 공유 → &apos;📍 코코플레이스 담기&apos;로 바로 저장할 수 있어요.
+                </p>
+              </div>
+              <a
+                className="btn btn-key myinfo-shortcut-add"
+                href={SHORTCUT_ICLOUD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="shortcut-add-btn"
+              >
+                <SmartphoneIcon size={18} />
+                아이폰 단축어 바로 추가
+              </a>
+            </section>
+          ) : (
+            <>
+              {loggedIn && user ? (
+                <section className="myinfo-account-section" aria-label="계정">
+                  <div className="myinfo-account">
+                    <span className="myinfo-avatar" aria-hidden="true">
+                      {avatarUrl ? <img src={avatarUrl} alt="" referrerPolicy="no-referrer" /> : initial}
+                    </span>
+                    <div className="myinfo-account-text">
+                      <strong className="myinfo-account-name">{displayName || '내 계정'}</strong>
+                      {user.email && user.email !== displayName && (
+                        <span className="myinfo-account-email">{user.email}</span>
+                      )}
+                    </div>
+                    <span className={`myinfo-sync${statusClass}`} data-testid="myinfo-sync-status">
+                      <span className="myinfo-sync-dot" aria-hidden="true" />
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <nav className="myinfo-menu" aria-label="계정 관리 메뉴">
                     <button
                       type="button"
-                      className="myinfo-mini-btn"
-                      onClick={() => {
-                        onClose()
-                        onSyncNow?.()
-                      }}
+                      className="myinfo-item"
+                      onClick={() => closeThen(onSyncNow)}
                       data-testid="myinfo-sync-now"
                     >
-                      <RefreshIcon size={14} />
-                      지금 다시 동기화
+                      <span className="myinfo-item-icon" aria-hidden="true">
+                        <RefreshIcon size={17} />
+                      </span>
+                      <span className="myinfo-item-label">클라우드 다시 동기화</span>
+                      <ChevronRightIcon size={14} className="myinfo-item-chevron" />
                     </button>
                     <button
                       type="button"
-                      className="myinfo-mini-btn"
-                      onClick={() => {
-                        onClose()
-                        onChangePassword?.()
-                      }}
+                      className="myinfo-item"
+                      onClick={() => closeThen(onChangePassword)}
                       data-testid="myinfo-change-password"
                     >
-                      <KeyIcon size={14} />
-                      비밀번호 변경
+                      <span className="myinfo-item-icon" aria-hidden="true">
+                        <KeyIcon size={17} />
+                      </span>
+                      <span className="myinfo-item-label">비밀번호 변경</span>
+                      <ChevronRightIcon size={14} className="myinfo-item-chevron" />
                     </button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="myinfo-account-text">
-                  <strong className="myinfo-account-name">로그인하고 어느 기기에서든 이어서 보세요</strong>
-                  <span className="myinfo-account-email">저장한 장소가 클라우드에 안전하게 보관돼요.</span>
-                  {isSupabaseConfigured && (
+                  </nav>
+                </section>
+              ) : (
+                isSupabaseConfigured && (
+                  <section aria-label="로그인">
                     <button
                       type="button"
-                      className="myinfo-find-btn"
-                      onClick={() => {
-                        onClose()
-                        onFindPassword?.()
-                      }}
-                      data-testid="myinfo-find-password"
+                      className="myinfo-item myinfo-login-row"
+                      onClick={() => closeThen(onLogin)}
+                      data-testid="myinfo-login"
                     >
-                      비밀번호 찾기
+                      <span className="myinfo-item-icon myinfo-item-icon--accent" aria-hidden="true">
+                        <UserIcon size={17} />
+                      </span>
+                      <span className="myinfo-item-label">로그인하고 기기 간 동기화하기</span>
+                      <span className="myinfo-login-cta">로그인</span>
                     </button>
-                  )}
+                  </section>
+                )
+              )}
+
+              <section className="myinfo-section" aria-label="화면 모드">
+                <div className="myinfo-section-head">
+                  <span className="myinfo-section-title">화면 모드</span>
+                  <span className="myinfo-section-hint">기기 설정을 따르거나 라이트·다크를 고정해요</span>
                 </div>
-                {isSupabaseConfigured && (
-                  <button
-                    type="button"
-                    className="btn btn-key btn-sm myinfo-login-btn"
-                    onClick={() => {
-                      onClose()
-                      onLogin?.()
-                    }}
-                    data-testid="myinfo-login"
-                  >
-                    로그인
-                  </button>
-                )}
-              </>
-            )}
-          </section>
+                <ThemeSegmented
+                  mode={themeMode}
+                  onChange={onThemeChange}
+                  name="theme-mode-sheet"
+                  className="myinfo-segmented"
+                />
+              </section>
 
-          <section className="myinfo-section" aria-label="화면 모드">
-            <div className="myinfo-section-head">
-              <span className="myinfo-section-title">화면 모드</span>
-              <span className="myinfo-section-hint">기기 설정을 따르거나 라이트·다크를 고정해요</span>
-            </div>
-            <ThemeSegmented mode={themeMode} onChange={onThemeChange} name="theme-mode-sheet" className="myinfo-segmented" />
-          </section>
-
-          <section className="myinfo-section myinfo-shortcut" aria-label="아이폰 단축어">
-            <div className="myinfo-section-head">
-              <span className="myinfo-section-title myinfo-shortcut-title">
-                <PhoneIcon size={15} />
-                아이폰 단축어로 인스타/유튜브에서 바로 담기
-              </span>
-            </div>
-            <p className="myinfo-shortcut-desc">
-              버튼을 눌러 단축어를 추가하면 인스타·유튜브·네이버에서 공유 → &apos;📍 코코플레이스 담기&apos;로 바로 저장할 수
-              있어요.
-            </p>
-            <a
-              className="btn btn-key myinfo-shortcut-add"
-              href={SHORTCUT_ICLOUD_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="shortcut-add-btn"
-            >
-              <PhoneIcon size={17} />
-              아이폰 단축어 바로 추가
-            </a>
-          </section>
-
-          <section className="myinfo-section myinfo-ai" aria-label="AI 설정">
-            <div className="myinfo-section-head">
-              <span className="myinfo-section-title myinfo-shortcut-title">
-                <KeyIcon size={15} />
-                AI 설정
-              </span>
-              <span className="myinfo-section-hint">사진·링크 자동 채우기</span>
-            </div>
-            <p className="myinfo-shortcut-desc">
-              장소·주소·사진 검색(카카오·네이버)은 기본으로 준비돼 있어요. 사진·링크 자동 채우기에 쓸 AI 키와 모델은
-              여기서 설정할 수 있어요.
-            </p>
-            <button
-              type="button"
-              className="settings-ai-btn"
-              data-testid="myinfo-ai-btn"
-              onClick={() => {
-                onClose()
-                onOpenApiKeys?.()
-              }}
-            >
-              <span className="settings-ai-btn-label myinfo-ai-btn-label">
-                <KeyIcon size={16} />
-                AI 설정 열기
-              </span>
-              <span className={`settings-ai-state${apiKeyReady ? ' is-ready' : ''}`}>
-                {apiKeyReady ? 'AI 키 설정됨' : 'AI 키 미설정'}
-              </span>
-              <ChevronRightIcon size={14} className="myinfo-item-chevron" />
-            </button>
-          </section>
-
-          <nav className="myinfo-menu" aria-label="내 정보 메뉴">
-            <button
-              type="button"
-              className="myinfo-item"
-              onClick={() => {
-                onClose()
-                onOpenLegal?.('privacy')
-              }}
-            >
-              <span className="myinfo-item-icon" aria-hidden="true">
-                <FileIcon size={17} />
-              </span>
-              개인정보처리방침
-              <ChevronRightIcon size={14} className="myinfo-item-chevron" />
-            </button>
-            <button
-              type="button"
-              className="myinfo-item"
-              onClick={() => {
-                onClose()
-                onOpenLegal?.('terms')
-              }}
-            >
-              <span className="myinfo-item-icon" aria-hidden="true">
-                <ScrollIcon size={17} />
-              </span>
-              이용약관
-              <ChevronRightIcon size={14} className="myinfo-item-chevron" />
-            </button>
-
-            {loggedIn && (
-              <>
-                <div className="myinfo-sep" role="separator" />
+              <nav className="myinfo-menu" aria-label="내 정보 메뉴">
                 <button
                   type="button"
                   className="myinfo-item"
-                  onClick={() => {
-                    onClose()
-                    onLogout?.()
-                  }}
+                  onClick={() => setView('shortcut')}
+                  data-testid="myinfo-shortcut-row"
                 >
-                  로그아웃
+                  <span className="myinfo-item-icon" aria-hidden="true">
+                    <SmartphoneIcon size={17} />
+                  </span>
+                  <span className="myinfo-item-label">아이폰 단축어</span>
+                  <ChevronRightIcon size={14} className="myinfo-item-chevron" />
                 </button>
                 <button
                   type="button"
-                  className="myinfo-item myinfo-item--withdraw"
-                  onClick={() => {
-                    onClose()
-                    onDeleteAccount?.()
-                  }}
+                  className="myinfo-item"
+                  onClick={() => closeThen(onOpenApiKeys)}
+                  data-testid="myinfo-ai-btn"
                 >
                   <span className="myinfo-item-icon" aria-hidden="true">
-                    <AlertIcon size={17} />
+                    <KeyIcon size={17} />
                   </span>
-                  회원 탈퇴
+                  <span className="myinfo-item-label">AI 설정</span>
+                  <span className={`myinfo-badge${apiKeyReady ? ' is-ready' : ''}`} data-testid="myinfo-ai-state">
+                    {apiKeyReady ? '연결됨' : 'AI 키 미설정'}
+                  </span>
+                  <ChevronRightIcon size={14} className="myinfo-item-chevron" />
                 </button>
-              </>
-            )}
-          </nav>
+                <button
+                  type="button"
+                  className="myinfo-item"
+                  onClick={() => closeThen(() => onOpenLegal?.('privacy'))}
+                  data-testid="myinfo-privacy"
+                >
+                  <span className="myinfo-item-icon" aria-hidden="true">
+                    <FileIcon size={17} />
+                  </span>
+                  <span className="myinfo-item-label">개인정보처리방침</span>
+                  <ChevronRightIcon size={14} className="myinfo-item-chevron" />
+                </button>
+                <button
+                  type="button"
+                  className="myinfo-item"
+                  onClick={() => closeThen(() => onOpenLegal?.('terms'))}
+                  data-testid="myinfo-terms"
+                >
+                  <span className="myinfo-item-icon" aria-hidden="true">
+                    <ScrollIcon size={17} />
+                  </span>
+                  <span className="myinfo-item-label">이용약관</span>
+                  <ChevronRightIcon size={14} className="myinfo-item-chevron" />
+                </button>
+              </nav>
+
+              {loggedIn && (
+                <nav className="myinfo-menu myinfo-menu--session" aria-label="로그인 메뉴">
+                  <button
+                    type="button"
+                    className="myinfo-item"
+                    onClick={() => closeThen(onLogout)}
+                    data-testid="myinfo-logout"
+                  >
+                    <span className="myinfo-item-icon" aria-hidden="true">
+                      <LogoutIcon size={17} />
+                    </span>
+                    <span className="myinfo-item-label">로그아웃</span>
+                    <ChevronRightIcon size={14} className="myinfo-item-chevron" />
+                  </button>
+                  <button
+                    type="button"
+                    className="myinfo-item myinfo-item--withdraw"
+                    onClick={() => closeThen(onDeleteAccount)}
+                    data-testid="myinfo-withdraw"
+                  >
+                    <span className="myinfo-item-icon" aria-hidden="true">
+                      <AlertIcon size={17} />
+                    </span>
+                    <span className="myinfo-item-label">회원 탈퇴</span>
+                  </button>
+                </nav>
+              )}
+            </>
+          )}
         </div>
       </div>
     </div>
