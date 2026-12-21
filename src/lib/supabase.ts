@@ -13,8 +13,11 @@ function createSupabaseClient(): SupabaseClient | null {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
-        // OAuth 로그인을 PKCE 코드 교환 방식으로 처리한다 (돌아온 URL 의 ?code= 를 세션으로 바꿈)
-        flowType: 'pkce',
+        // 이메일·비밀번호 전용이라 implicit 방식을 쓴다.
+        // 비밀번호 찾기 메일 링크가 #access_token=...&type=recovery 로 돌아오므로,
+        // 홈 화면 앱(PWA)·사파리·메일 인앱 브라우저 중 어디에서 링크를 열어도
+        // localStorage 에 남은 code_verifier 없이 바로 PASSWORD_RECOVERY 이벤트가 발생한다.
+        flowType: 'implicit',
       },
     })
   } catch (err) {
