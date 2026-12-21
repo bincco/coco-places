@@ -5,6 +5,7 @@ import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
+import { PinIcon } from './Icons'
 
 interface PlaceCardProps {
   place: Place
@@ -160,7 +161,7 @@ export function PlaceCard({
         <div className="tag-row">
           {distanceM !== null && Number.isFinite(distanceM) && (
             <span className="tag tag-distance" data-testid="distance-badge" title="내 위치에서의 직선 거리">
-              📍 {formatDistance(distanceM)}
+              <PinIcon size={11} /> {formatDistance(distanceM)}
             </span>
           )}
           {place.region && <RegionMapButton place={place} />}

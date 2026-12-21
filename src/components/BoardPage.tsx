@@ -13,6 +13,17 @@ import type { LatLng } from '../lib/geo'
 import { PlaceCard } from './PlaceCard'
 import { PlaceListItem } from './PlaceListItem'
 import { PlaceAlbumItem } from './PlaceAlbumItem'
+import {
+  AlbumViewIcon,
+  CardViewIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  FilterIcon,
+  ListViewIcon,
+  PinIcon,
+  ResetIcon,
+  SearchIcon,
+} from './Icons'
 
 interface BoardPageProps {
   places: Place[]
@@ -55,12 +66,18 @@ const FLIP_DURATION_MS = 220
 /** 1열(리스트)에서 드래그 행의 가로 흔들림 허용 범위(px) */
 const MOBILE_DRAG_X_LIMIT = 18
 
-/** 모아보기 보기 전환 스위치 — [값, 아이콘, 라벨] */
-const VIEW_OPTIONS: [ViewMode, string, string][] = [
-  ['card', '⊞', '카드'],
-  ['list', '☰', '리스트'],
-  ['album', '▦', '앨범'],
+/** 모아보기 보기 전환 스위치 — [값, 라벨] (아이콘은 얇은 라인 SVG 로 그린다) */
+const VIEW_OPTIONS: [ViewMode, string][] = [
+  ['card', '카드'],
+  ['list', '리스트'],
+  ['album', '앨범'],
 ]
+
+function ViewModeIcon({ mode }: { mode: ViewMode }) {
+  if (mode === 'list') return <ListViewIcon />
+  if (mode === 'album') return <AlbumViewIcon />
+  return <CardViewIcon />
+}
 
 interface LongPressState {
   timer: number
@@ -282,7 +299,7 @@ export function BoardPage({
       .then((pos) => {
         setNearbyPos(pos)
         setNearbyOn(true)
-        onNotify?.('📍 현재 위치 기준 가까운 순으로 정렬했어요')
+        onNotify?.('현재 위치 기준 가까운 순으로 정렬했어요')
       })
       .catch((err) => {
         setNearbyOn(false)
@@ -661,22 +678,41 @@ export function BoardPage({
     setPendingDelete(null)
   }, [])
 
-  // 🎛️ 필터 버튼 활성 배지 개수 — 상태·지역·카테고리·가까운 순 중 켜진 항목 수 (검색어는 입력칸에 보이므로 제외)
+  // 필터 버튼 활성 배지 개수 — 상태·지역·카테고리·가까운 순 중 켜진 항목 수 (검색어는 입력칸에 보이므로 제외)
   const activeFilterCount =
     (statusFilter !== 'all' ? 1 : 0) +
     (regionFilter !== 'all' ? 1 : 0) +
     (categoryFilter !== 'all' ? 1 : 0) +
     (nearbyOn ? 1 : 0)
 
+  // 검색어·필터·정렬 중 하나라도 켜져 있을 때만 조그만 「초기화」 칩을 보여 준다
+  const hasAnyActive = activeFilterCount > 0 || search.trim() !== ''
+
+  // 히어로 서브 문구 — 저장한 장소 중 아직 가보지 않은 곳(가볼 곳) 수를 알려 준다
+  const heroSub =
+    places.length === 0
+      ? '첫 번째 장소를 담아 보세요'
+      : counts.wish === 0
+        ? `저장한 ${places.length}곳을 모두 다녀왔어요`
+        : `저장한 장소 ${places.length}곳 중 ${counts.wish}곳은 아직 가보기 전이에요`
   return (
     <section className={`board-page${editMode ? ' is-editing' : ''}`} aria-label="모아보기">
       {roomBar}
 
+      <div className="board-hero">
+        <h2 className="board-hero-title">오늘은 어디 가볼까요?</h2>
+        <p className="board-hero-sub" data-testid="board-hero-sub">
+          {heroSub}
+        </p>
+      </div>
+
       <div className="board-summary">
         <div className="board-summary-info">
-          <span className="board-summary-count">
-            {displayed.length}곳<span className="board-summary-suffix"> 표시</span>
-          </span>
+          {(!isFullView || nearbyOn) && (
+            <span className="board-summary-count">
+              {displayed.length}곳<span className="board-summary-suffix"> 표시</span>
+            </span>
+          )}
           {!isFullView && (
             <span className="board-summary-total">
               {" "}· <span className="board-summary-total-word">전체 </span>
@@ -685,7 +721,7 @@ export function BoardPage({
           )}
           {nearbyOn && (
             <span className="nearby-active-note board-summary-nearby" data-testid="nearby-active-note">
-              {" "}· 📍 가까운 순
+              <PinIcon size={12} /> 가까운 순
             </span>
           )}
         </div>
@@ -700,7 +736,7 @@ export function BoardPage({
             data-testid="search-toggle"
             onClick={() => setSearchOpen((v) => !v)}
           >
-            <span aria-hidden="true">🔍</span>
+            <SearchIcon size={18} />
           </button>
 
           <button
@@ -714,7 +750,7 @@ export function BoardPage({
             data-testid="filter-toggle"
             onClick={() => setFilterOpen((v) => !v)}
           >
-            <span aria-hidden="true">🎛️</span>
+            <FilterIcon size={18} />
             {activeFilterCount > 0 && (
               <span
                 className="filter-badge board-tool-badge"
@@ -727,7 +763,7 @@ export function BoardPage({
           </button>
 
           <div className="view-switch" role="tablist" aria-label="보기 방식">
-            {VIEW_OPTIONS.map(([value, icon, label]) => (
+            {VIEW_OPTIONS.map(([value, label]) => (
               <button
                 key={value}
                 type="button"
@@ -740,7 +776,7 @@ export function BoardPage({
                 onClick={() => handleViewModeChange(value)}
               >
                 <span className="view-switch-icon" aria-hidden="true">
-                  {icon}
+                  <ViewModeIcon mode={value} />
                 </span>
               </button>
             ))}
@@ -756,10 +792,7 @@ export function BoardPage({
         <div className="filter-collapse-inner">
           <div className="search-wrap board-search-wrap">
             <span className="search-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="6.5" />
-                <path d="m16 16 4.5 4.5" />
-              </svg>
+              <SearchIcon size={18} />
             </span>
             <input
               ref={searchInputRef}
@@ -790,7 +823,7 @@ export function BoardPage({
                   searchInputRef.current?.focus()
                 }}
               >
-                ✕
+                <CloseIcon size={11} />
               </button>
             )}
           </div>
@@ -820,7 +853,6 @@ export function BoardPage({
                   className={`status-tab status-tab--${value}${statusFilter === value ? ' active' : ''}`}
                   onClick={() => handleStatusFilterChange(value)}
                 >
-                  {value !== 'all' && <span className="status-tab-dot" aria-hidden="true" />}
                   {label}
                   <span className="status-tab-count">{n}</span>
                 </button>
@@ -828,55 +860,71 @@ export function BoardPage({
             </div>
 
             <div className="filter-row">
-              <label className="select-wrap select-wrap--region">
-                <span className="sr-only">지역 필터</span>
-                <select value={regionFilter} onChange={(e) => setRegionFilter(e.target.value)} aria-label="지역 필터">
-                  <option value="all">📍 전체 지역</option>
-                  {regions.map((r) => (
-                    <option key={r} value={r}>
-                      📍 {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="select-wrap select-wrap--category">
-                <span className="sr-only">카테고리 필터</span>
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  aria-label="카테고리 필터"
+              <div className="filter-chips-track" role="group" aria-label="지역 · 정렬 · 카테고리 필터">
+                <label
+                  className={`region-select-chip${regionFilter !== 'all' ? ' is-active' : ''}`}
+                  title="지역으로 거르기"
                 >
-                  <option value="all">전체 카테고리</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
+                  <PinIcon size={14} className="chip-pin" />
+                  <span className="region-select-value" aria-hidden="true">
+                    {regionFilter === 'all' ? '전체 지역' : regionFilter}
+                  </span>
+                  <ChevronDownIcon size={13} className="chip-caret-icon" />
+                  <select
+                    value={regionFilter}
+                    onChange={(e) => setRegionFilter(e.target.value)}
+                    aria-label="지역 필터"
+                    data-testid="region-filter"
+                  >
+                    <option value="all">전체 지역</option>
+                    {regions.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <button
+                  type="button"
+                  className={`nearby-chip${nearbyOn ? ' active' : ''}`}
+                  data-testid="nearby-toggle"
+                  aria-pressed={nearbyOn}
+                  onClick={handleNearbyToggle}
+                  disabled={nearbyBusy}
+                  title={nearbyOn ? '가까운 순 정렬 끄기 (내 순서로)' : '현재 위치에서 가까운 순으로 정렬'}
+                >
+                  <PinIcon size={14} className="chip-pin" />
+                  <span>{nearbyBusy ? '위치 찾는 중…' : nearbyOn ? '가까운 순 ON' : '가까운 순'}</span>
+                </button>
+
+                {categories.map((c) => {
+                  const active = categoryFilter === c
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`category-chip${active ? ' active' : ''}`}
+                      data-testid={`category-chip-${c}`}
+                      aria-pressed={active}
+                      onClick={() => setCategoryFilter(active ? 'all' : c)}
+                    >
                       {c}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                    </button>
+                  )
+                })}
+              </div>
 
-              <button
-                type="button"
-                className={`nearby-chip${nearbyOn ? ' active' : ''}`}
-                data-testid="nearby-toggle"
-                aria-pressed={nearbyOn}
-                onClick={handleNearbyToggle}
-                disabled={nearbyBusy}
-                title={nearbyOn ? '가까운 순 정렬 끄기 (내 순서로)' : '현재 위치에서 가까운 순으로 정렬'}
-              >
-                <span aria-hidden="true">📍</span> {nearbyBusy ? '위치 찾는 중…' : nearbyOn ? '가까운 순 ON' : '가까운 순'}
-              </button>
-
-              <button
-                type="button"
-                className="filter-reset-chip"
-                data-testid="filter-reset"
-                onClick={resetFilters}
-                disabled={activeFilterCount === 0 && !search.trim()}
-              >
-                ↺ 초기화
-              </button>
+              {hasAnyActive && (
+                <button
+                  type="button"
+                  className="filter-reset-chip"
+                  data-testid="filter-reset"
+                  onClick={resetFilters}
+                >
+                  <ResetIcon size={11} /> 초기화
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -889,7 +937,7 @@ export function BoardPage({
               {canReorder
                 ? '✋ 장소를 끌어 순서를 바꾸거나 ✕로 삭제하세요'
                 : nearbyOn
-                  ? '📍 가까운 순 정렬 중에는 순서 변경이 꺼져 있어요'
+                  ? '가까운 순 정렬 중에는 순서 변경이 꺼져 있어요'
                   : '✕를 눌러 삭제할 수 있어요'}
             </span>
             {nearbyOn ? (

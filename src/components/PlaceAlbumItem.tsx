@@ -4,6 +4,7 @@ import type { Place } from '../types'
 import { formatDistance } from '../lib/geo'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
+import { PinIcon } from './Icons'
 
 export interface PlaceAlbumItemProps {
   place: Place
@@ -136,7 +137,7 @@ export function PlaceAlbumItem({
 
       {!editing && (
         <span className={`album-badge${isVisited ? ' is-visited' : ' is-wish'}`}>
-          <span className="album-dot" aria-hidden="true" />
+          <PinIcon size={11} className="album-pin" />
           {regionLabel && <span className="album-region">{regionLabel}</span>}
         </span>
       )}
@@ -161,7 +162,7 @@ export function PlaceAlbumItem({
       <div className="album-caption">
         {distanceM !== null && Number.isFinite(distanceM) && (
           <span className="album-distance" data-testid="distance-badge" title="내 위치에서의 직선 거리">
-            📍 {formatDistance(distanceM)}
+            <PinIcon size={9} strokeWidth={2} /> {formatDistance(distanceM)}
           </span>
         )}
         <span className="album-title">{place.title}</span>

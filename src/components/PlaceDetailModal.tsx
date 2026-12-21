@@ -6,6 +6,7 @@ import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
+import { PinIcon } from './Icons'
 
 interface PlaceDetailModalProps {
   /** 상세 보기로 보여 줄 장소. null 이면 닫힘 */
@@ -102,7 +103,7 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
         <div className="modal-header detail-header">
           <h2 className="modal-title detail-header-title" id="place-detail-title">
             <span className="detail-header-pin" aria-hidden="true">
-              📍
+              <PinIcon size={20} />
             </span>
             <span className="detail-header-name">{title}</span>
           </h2>

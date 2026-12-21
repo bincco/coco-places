@@ -7,6 +7,7 @@ import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
 import { MapPicker, RegionMapButton } from './MapPicker'
+import { PinIcon, SearchIcon } from './Icons'
 
 interface MapPageProps {
   places: Place[]
@@ -263,7 +264,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
     // 방금 배치한 핀이 지금 필터에 가려지지 않게 보여 준다
     if (target.status === 'wish') setMapStatus((prev) => (prev === 'visited' ? 'all' : prev))
     else setMapStatus((prev) => (prev === 'wish' ? 'all' : prev))
-    setNotice(`📍 「${target.title}」 위치를 지도에 꽂았어요`)
+    setNotice(`「${target.title}」 위치를 지도에 꽂았어요`)
     mapRef.current?.panTo([lat, lng])
   }
   const onMapClickRef = useRef(handleMapClick)
@@ -539,7 +540,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
                   aria-pressed={mapRegion === 'all'}
                   onClick={() => setMapRegion('all')}
                 >
-                  📍 전체
+                  <PinIcon size={13} /> 전체
                 </button>
                 {regions.map((r) => (
                   <button
@@ -549,7 +550,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
                     aria-pressed={mapRegion === r}
                     onClick={() => setMapRegion(r)}
                   >
-                    📍 {r}
+                    <PinIcon size={13} /> {r}
                   </button>
                 ))}
               </div>
@@ -571,14 +572,14 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
 
           {zoomLevel < POLAROID_MIN_ZOOM && pinnedPlaces.length > 0 && !placingTarget && (
             <div className="map-zoom-hint" role="note">
-              🔍 확대하면 사진 핀으로 바뀌어요
+              <SearchIcon size={13} /> 확대하면 사진 핀으로 바뀌어요
             </div>
           )}
 
           {placingTarget && (
             <div className="placing-banner" role="status">
               <span>
-                📍 「{placingTarget.title}」 놓을 위치를 지도에서 클릭하세요
+                <PinIcon size={14} /> 「{placingTarget.title}」 놓을 위치를 지도에서 클릭하세요
                 <span className="placing-sub"> (핀이 이미 있는 곳을 눌러도 그 자리로 배치돼요)</span>
               </span>
               <button type="button" className="btn btn-ghost btn-xs" onClick={() => setPlacingId(null)}>
@@ -612,7 +613,11 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
                         <div className="drawer-item-info">
                           <span className="drawer-item-title">{p.title}</span>
                           <span className="drawer-item-tags">
-                            {p.region && <span className="tag tag-region">📍 {regionLabel(p.region)}</span>}
+                            {p.region && (
+                              <span className="tag tag-region">
+                                <PinIcon size={11} /> {regionLabel(p.region)}
+                              </span>
+                            )}
                             {p.category && <span className="tag tag-category">{p.category}</span>}
                             <span className={`tag ${p.status === 'visited' ? 'tag-visited' : 'tag-wish'}`}>
                               {p.status === 'visited' ? '다녀온 곳' : '가볼 곳'}
@@ -621,7 +626,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
                         </div>
                         <div className="drawer-item-actions">
                           <button type="button" className="btn btn-key btn-xs" onClick={() => startPlacing(p.id)}>
-                            📍 위치 찍기
+                            <PinIcon size={12} /> 위치 찍기
                           </button>
                           <button type="button" className="btn btn-ghost btn-xs" onClick={() => onEdit(p)}>
                             ✏️
@@ -706,7 +711,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
                 className="btn btn-ghost btn-xs"
                 onClick={() => startPlacing(selectedPlace.id)}
               >
-                📍 위치 다시 찍기
+                <PinIcon size={11} /> 위치 다시 찍기
               </button>
               <button type="button" className="btn btn-ghost btn-xs" onClick={() => onEdit(selectedPlace)}>
                 ✏️ 수정/메모

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Place } from '../types'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { buildMapChoices, hasMapData } from '../lib/mapLinks'
+import { ChevronDownIcon, PinIcon } from './Icons'
 
 interface MapPickerProps {
   place: Place
@@ -35,7 +36,7 @@ export function MapPicker({ place, onClose }: MapPickerProps) {
         <div className="map-picker-head">
           <div className="map-picker-heading">
             <span className="map-picker-badge" aria-hidden="true">
-              📍
+              <PinIcon size={20} />
             </span>
             <div className="map-picker-heading-text">
               <h3 className="map-picker-title">{place.title}</h3>
@@ -49,7 +50,7 @@ export function MapPicker({ place, onClose }: MapPickerProps) {
 
         {!ready && (
           <p className="map-picker-notice" role="status">
-            아직 지도 링크·좌표가 없어요. 장소명으로 검색해 열거나, ✏️ 수정 → 🔍 검색으로 지도를 연결해 주세요.
+            아직 지도 링크·좌표가 없어요. 장소명으로 검색해 열거나, 수정 → 검색으로 지도를 연결해 주세요.
           </p>
         )}
 
@@ -87,7 +88,7 @@ interface RegionMapButtonProps {
   variant?: 'tag' | 'list'
 }
 
-/** 📍 지역 태그 버튼 — 누르면 지도 선택 팝업(4종)이 열립니다. */
+/** 지역 태그 버튼 — 누르면 지도 선택 팝업(4종)이 열립니다. */
 export function RegionMapButton({ place, className, variant = 'tag' }: RegionMapButtonProps) {
   const [open, setOpen] = useState(false)
   const ready = hasMapData(place)
@@ -108,8 +109,8 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
         aria-expanded={open}
         aria-label={
           isList
-            ? `📍 ${regionLabel || '지역 없음'} — 지도에서 열기 (${isVisited ? '다녀온 곳' : '가볼 곳'})`
-            : `📍 ${regionLabel || '지역'} — 지도에서 열기`
+            ? `${regionLabel || '지역 없음'} — 지도에서 열기 (${isVisited ? '다녀온 곳' : '가볼 곳'})`
+            : `${regionLabel || '지역'} — 지도에서 열기`
         }
         title={ready ? '지도 앱으로 열기' : '지도 링크·좌표 없음 — 장소명으로 검색'}
         onClick={(e) => {
@@ -122,14 +123,15 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
             <span className="list-pin" aria-hidden="true" />
             <span className="list-region-text">{regionLabel || '지역'}</span>
             <span className="list-region-caret" aria-hidden="true">
-              ▾
+              <ChevronDownIcon size={10} strokeWidth={2.2} />
             </span>
           </>
         ) : (
           <>
-            📍 {regionLabel || '지역'}
+            <PinIcon size={12} strokeWidth={1.9} />
+            {regionLabel || '지역'}
             <span className="region-map-caret" aria-hidden="true">
-              ▾
+              <ChevronDownIcon size={10} strokeWidth={2.2} />
             </span>
           </>
         )}

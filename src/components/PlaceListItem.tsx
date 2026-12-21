@@ -5,6 +5,7 @@ import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
+import { PinIcon } from './Icons'
 
 export interface PlaceListItemProps {
   place: Place
@@ -134,7 +135,7 @@ export function PlaceListItem({
           <div className="list-meta">
             {distanceM !== null && Number.isFinite(distanceM) && (
               <span className="tag tag-distance list-distance" data-testid="distance-badge" title="내 위치에서의 직선 거리">
-                📍 {formatDistance(distanceM)}
+                <PinIcon size={10} /> {formatDistance(distanceM)}
               </span>
             )}
             {place.category && <span className="tag list-cat">{place.category}</span>}
