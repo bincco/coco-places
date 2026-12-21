@@ -10882,3 +10882,22 @@ html[data-theme='dark'] .share-polaroid {
 .share-card-actions .btn svg {
   display: block;
 }
+
+/* -------- 추천 모달 하단 고정 영역 — 조건이 많거나 결과가 길어도 뽑기 버튼이 항상 보인다 -------- */
+.recommend-body {
+  padding: 4px 16px 12px;
+}
+
+.recommend-footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+.recommend-footer .recommend-count-line {
+  margin: 0;
+}
