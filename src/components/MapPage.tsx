@@ -34,15 +34,18 @@ const POLAROID_MIN_ZOOM = 13
 /**
  * CARTO Basemaps 는 2026-09-25 부터 raster 타일에 API 키를 요구한다.
  * 키 없이 요청하면 HTTP 200 으로 'API KEY REQUIRED' 워터마크 타일(약 2KB)이 오기 때문에
- * tileerror 로는 알아챌 수 없어, 시작 시 타일 한 장을 probe 해서 키가 없으면 CartoDB 를 건너뛴다.
+ * tileerror 로는 알아챌 수 없어, 시작 시 타일 한 장을 probe 해서 정상 지도 타일이 아니면 CartoDB 를 건너뛴다.
  * 무료 키: https://carto.com/basemaps/apikey → Vercel 환경변수 VITE_CARTO_API_KEY 에 넣으면 된다.
+ * probe 에도 같은 키를 붙여야 키를 넣은 뒤에도 워터마크 타일로 오인하지 않는다.
  */
 const CARTO_API_KEY = String(import.meta.env.VITE_CARTO_API_KEY ?? '').trim()
+/** CARTO 타일 URL 끝에 붙는 키 쿼리 (?key=...) — 키가 없으면 빈 문자열 */
+const CARTO_KEY_QUERY = CARTO_API_KEY ? `?key=${encodeURIComponent(CARTO_API_KEY)}` : ''
 /** 서울 도심 타일 한 장 — 정상 지도 타일이면 수십 KB, 워터마크 타일이면 약 2KB 라 크기로 구분한다 */
-const CARTO_PROBE_URL = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/12/3492/1586.png'
+const CARTO_PROBE_URL = `https://a.basemaps.cartocdn.com/rastertiles/voyager/12/3492/1586.png${CARTO_KEY_QUERY}`
 const CARTO_PROBE_MIN_BYTES = 4096
 
-/** 키 없이 CartoDB Voyager 타일이 실제 지도인지 확인 (워터마크 타일이면 false) */
+/** CartoDB Voyager 타일이 실제 지도인지 확인 (키 없음·키 오류로 워터마크 타일이면 false) */
 async function probeCartoTiles(): Promise<boolean> {
   try {
     const res = await fetch(CARTO_PROBE_URL, { mode: 'cors', cache: 'no-store' })
@@ -65,11 +68,22 @@ const TILE_SOURCES: TileSource[] = [
   {
     name: 'CartoDB Voyager',
     url:
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png' +
-      (CARTO_API_KEY ? `?key=${encodeURIComponent(CARTO_API_KEY)}` : ''),
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png' + CARTO_KEY_QUERY,
     options: {
       subdomains: 'abcd',
       maxZoom: 20,
+      /**
+       * CARTO raster 타일은 z18 이 최대다 — z19 이상은 403 ("Forbidden: raster tiles are available up to zoom 18").
+       * maxNativeZoom: 18 을 두면 19~20 단계에서도 z18 타일을 키워서 보여 주므로 에러 타일 없이 매끄럽게 확대된다.
+       */
+      maxNativeZoom: 18,
+      /**
+       * detectRetina 는 끈다: Leaflet 은 detectRetina 가 켜진 레티나 기기(DPR>1)에서 타일 크기를 128px 로 줄이고
+       * 요청 z 를 +1 해서 z19@2x 를 받는데, CARTO 는 z19 를 403 으로 거절해 타일 에러가 난다(실측 24/24 실패).
+       * detectRetina 여부와 상관없이 Leaflet 은 레티나 기기에서 URL 의 {r} 을 자동으로 '@2x' 로 채워 주므로,
+       * 여기서는 z18 @2x(512px) 고화질 타일을 그대로 받으면서 타일 에러가 없다.
+       */
+      detectRetina: false,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>',
     },
@@ -78,7 +92,8 @@ const TILE_SOURCES: TileSource[] = [
     name: 'Esri World Street Map',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     options: {
-      maxZoom: 19,
+      maxZoom: 20,
+      maxNativeZoom: 17,
       attribution:
         'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> — Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
     },
@@ -87,7 +102,8 @@ const TILE_SOURCES: TileSource[] = [
     name: 'OpenStreetMap',
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
     options: {
-      maxZoom: 19,
+      maxZoom: 20,
+      maxNativeZoom: 19,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
     },
@@ -304,6 +320,8 @@ export function MapPage({
       zoomControl: false,
       attributionControl: true,
       minZoom: 3,
+      // 타일 레이어의 maxZoom(20)과 같은 선 — 20 을 넘겨 더 확대하면 타일이 사라지므로 지도 자체를 20 에서 멈춘다
+      maxZoom: 20,
       worldCopyJump: true,
     })
     map.setView([35.95, 128.1], 8)
@@ -373,20 +391,21 @@ export function MapPage({
       activeTileLayer = layer
     }
 
-    // 시작 타일 정하기: CARTO 키가 있으면 바로 CartoDB Voyager, 키가 없으면 probe 로 워터마크 여부를 확인해
-    // 우터마크면 CartoDB 를 건너뛰고 Esri World Street Map 으로 시작한다
+    // 시작 타일 정하기: probe(키가 있으면 키를 붙여서)로 실제 지도 타일이 오는지 확인해
+    // 워터마크 타일이거나 키가 없으면 CartoDB 를 건너뛰고 Esri World Street Map 으로 시작한다
     let disposed = false
     const startTileSource = async () => {
       let startIndex = 0
-      if (!CARTO_API_KEY) {
-        const cartoOk = await probeCartoTiles()
-        if (disposed || mapRef.current !== map) return
-        if (!cartoOk) {
-          startIndex = 1
-          console.warn('[코코플레이스] CartoDB Voyager API 키 없음(워터마크 타일) — Esri World Street Map 로 시작합니다')
-        }
-      }
+      const cartoOk = await probeCartoTiles()
       if (disposed || mapRef.current !== map) return
+      if (!cartoOk) {
+        startIndex = 1
+        console.warn(
+          CARTO_API_KEY
+            ? '[코코플레이스] CartoDB Voyager 타일 확인 실패(키 오류 또는 워터마크) — Esri World Street Map 로 시작합니다'
+            : '[코코플레이스] CartoDB Voyager API 키 없음(워터마크 타일) — Esri World Street Map 로 시작합니다',
+        )
+      }
       applyTileSource(startIndex)
     }
     mapRef.current = map
@@ -523,7 +542,11 @@ export function MapPage({
   return (
     <section className="map-page" aria-label="포토맵">
       <div className="map-stage">
-        <div ref={containerRef} className={`leaflet-host${placingId ? ' placing-mode' : ''}`} />
+        <div
+          ref={containerRef}
+          className={`leaflet-host${placingId ? ' placing-mode' : ''}`}
+          data-zoom={zoomLevel}
+        />
 
         <div className="map-top-layer">
           {roomBar}
