@@ -5,7 +5,8 @@ import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
-import { CheckIcon, CloseIcon, PinIcon, UserIcon } from './Icons'
+import { CloseIcon, PinIcon, UserIcon } from './Icons'
+import { VisitStamp } from './VisitStamp'
 
 interface PlaceCardProps {
   place: Place
@@ -144,21 +145,15 @@ export function PlaceCard({
           </span>
         )}
         {!editing && (
-          <button
-            type="button"
-            className={`photo-check photo-check--card${isVisited ? ' is-visited' : ' is-wish'}`}
-            aria-pressed={isVisited}
-            aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
-            title={isVisited ? '다녀온 곳 해제' : '다녀온 곳으로 표시'}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation()
+          <VisitStamp
+            title={place.title}
+            visited={isVisited}
+            variant="card"
+            onToggle={() => {
               if (editing) return
               onToggleVisited(place.id)
             }}
-          >
-            {isVisited && <CheckIcon size={16} strokeWidth={2.6} />}
-          </button>
+          />
         )}
       </div>
 
@@ -180,8 +175,8 @@ export function PlaceCard({
         <h3 className="card-title">{place.title}</h3>
         {place.summary && <p className="card-summary">{place.summary}</p>}
 
-        <div className="card-meta">
-          {linkUrl && !linkInfo.disabled ? (
+        {linkUrl && !linkInfo.disabled && (
+          <div className="card-meta">
             <a
               className={`link-btn link-btn-${linkInfo.kind}`}
               href={linkUrl}
@@ -195,12 +190,8 @@ export function PlaceCard({
             >
               {linkInfo.label}
             </a>
-          ) : (
-            <span className="link-btn disabled" aria-disabled="true">
-              {linkInfo.label}
-            </span>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </article>
   )

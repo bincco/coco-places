@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import type { SyncStatus } from '../lib/placeSync'
 import type { ThemeMode } from '../lib/theme'
@@ -9,15 +10,18 @@ import type { LegalTab } from './LegalModal'
 import { ThemeSegmented } from './ThemeControl'
 import {
   AlertIcon,
+  ArchiveIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
+  DownloadIcon,
   FileIcon,
   KeyIcon,
   LogoutIcon,
   RefreshIcon,
   ScrollIcon,
   SmartphoneIcon,
+  UploadIcon,
   UserIcon,
 } from './Icons'
 
@@ -40,6 +44,12 @@ interface MyInfoSheetProps {
   onOpenApiKeys?: () => void
   /** AI 키가 하나라도 저장돼 있는지 — 행 오른쪽 상태 배지 */
   apiKeyReady?: boolean
+  /** 이 기기에 저장된 내 장소 수 — 데이터 백업·복원 행 배지와 안내에 쓴다 */
+  placeCount?: number
+  /** 데이터 백업·복원: 내 장소를 JSON 파일로 내려받기 */
+  onExportData?: () => void
+  /** 데이터 백업·복원: JSON 파일을 읽어 기존 장소와 합치기 */
+  onImportData?: (file: File) => Promise<{ ok: boolean; message: string }>
   /** 위에 다른 모달(약관·비밀번호·탈퇴 확인 등)이 열려 있을 때는 Esc·배경 클릭으로 닫지 않는다 */
   suspended?: boolean
 }
@@ -76,25 +86,35 @@ export function MyInfoSheet({
   onOpenLegal,
   onOpenApiKeys,
   apiKeyReady = false,
+  placeCount = 0,
+  onExportData,
+  onImportData,
   suspended = false,
 }: MyInfoSheetProps) {
   useBodyScrollLock(open)
   const sheetRef = useRef<HTMLDivElement | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   useSwipeToDismiss(sheetRef, open, onClose)
   useVisualViewportFit(open, sheetRef)
-  /** main: 내 정보 목록 · shortcut: 아이폰 단축어 상세 안내 */
-  const [view, setView] = useState<'main' | 'shortcut'>('main')
+  /** main: 내 정보 목록 · shortcut: 아이폰 단축어 상세 · backup: 데이터 백업·복원 상세 */
+  const [view, setView] = useState<'main' | 'shortcut' | 'backup'>('main')
+  const [importing, setImporting] = useState(false)
+  const [backupStatus, setBackupStatus] = useState('')
+  const [backupStatusOk, setBackupStatusOk] = useState(true)
 
   // 시트를 열 때마다 첫 화면(목록)으로 돌아온다
   useEffect(() => {
-    if (open) setView('main')
+    if (open) {
+      setView('main')
+      setBackupStatus('')
+    }
   }, [open])
 
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || suspended) return
-      if (view === 'shortcut') setView('main')
+      if (view !== 'main') setView('main')
       else onClose()
     }
     window.addEventListener('keydown', onKey)
@@ -112,10 +132,31 @@ export function MyInfoSheet({
   const statusClass = syncStatus === 'syncing' ? ' is-syncing' : syncStatus === 'error' ? ' is-error' : ''
   const loggedIn = Boolean(isSupabaseConfigured && user)
   const inShortcutView = view === 'shortcut'
+  const inBackupView = view === 'backup'
+  const viewTitle = inShortcutView ? '아이폰 단축어' : inBackupView ? '데이터 백업·복원' : '내 정보'
 
   const closeThen = (action?: () => void) => {
     onClose()
     action?.()
+  }
+
+  const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !onImportData) return
+    setImporting(true)
+    setBackupStatus('가져오는 중…')
+    setBackupStatusOk(true)
+    try {
+      const result = await onImportData(file)
+      setBackupStatus(result.message)
+      setBackupStatusOk(result.ok)
+    } catch {
+      setBackupStatus('파일을 읽지 못했어요. 다시 시도해 주세요.')
+      setBackupStatusOk(false)
+    } finally {
+      setImporting(false)
+    }
   }
 
   return (
@@ -137,19 +178,19 @@ export function MyInfoSheet({
         <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
           <div className="myinfo-heading">
-            {inShortcutView && (
+            {view !== 'main' && (
               <button
                 type="button"
                 className="icon-btn myinfo-back-btn"
                 onClick={() => setView('main')}
                 aria-label="뒤로 가기"
-                data-testid="shortcut-back-btn"
+                data-testid={inShortcutView ? 'shortcut-back-btn' : 'backup-back-btn'}
               >
                 <ChevronLeftIcon size={17} />
               </button>
             )}
             <h2 className="modal-title" id="myinfo-title">
-              {inShortcutView ? '아이폰 단축어' : '내 정보'}
+              {viewTitle}
             </h2>
           </div>
           <button type="button" className="icon-btn myinfo-close-btn" onClick={onClose} aria-label="내 정보 닫기">
@@ -183,6 +224,60 @@ export function MyInfoSheet({
                 <SmartphoneIcon size={18} />
                 아이폰 단축어 바로 추가
               </a>
+            </section>
+          ) : inBackupView ? (
+            <section className="myinfo-backup-view" aria-label="데이터 백업·복원" data-testid="myinfo-backup-view">
+              <div className="myinfo-shortcut-card">
+                <span className="myinfo-shortcut-card-icon" aria-hidden="true">
+                  <ArchiveIcon size={24} />
+                </span>
+                <strong className="myinfo-shortcut-heading">내 장소 {placeCount}곳을 JSON 파일 하나로</strong>
+                <p className="myinfo-shortcut-desc">
+                  로그인하지 않아도 이 기기에 담은 장소를 파일로 내보내고, 다른 기기·브라우저에서 불러와 합칠 수
+                  있어요. 이미 있는 장소는 중복으로 더하지 않아요.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-key myinfo-shortcut-add"
+                onClick={() => {
+                  setBackupStatus('')
+                  onExportData?.()
+                }}
+                data-testid="backup-export-btn"
+              >
+                <DownloadIcon size={18} />
+                JSON 파일로 내보내기
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost myinfo-shortcut-add myinfo-backup-import-btn"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={importing}
+                data-testid="backup-import-btn"
+              >
+                <UploadIcon size={18} />
+                {importing ? '불러오는 중…' : 'JSON 파일 불러오기'}
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="myinfo-backup-file"
+                onChange={handleImportFile}
+                data-testid="backup-import-input"
+                tabIndex={-1}
+                aria-hidden="true"
+              />
+              {backupStatus && (
+                <p
+                  className={`myinfo-backup-status${backupStatusOk ? ' is-ok' : ' is-error'}`}
+                  role="status"
+                  data-testid="backup-status"
+                >
+                  {backupStatus}
+                </p>
+              )}
             </section>
           ) : (
             <>
@@ -288,6 +383,22 @@ export function MyInfoSheet({
                   <span className={`myinfo-badge${apiKeyReady ? ' is-ready' : ''}`} data-testid="myinfo-ai-state">
                     {apiKeyReady ? '연결됨' : 'AI 키 미설정'}
                   </span>
+                  <ChevronRightIcon size={14} className="myinfo-item-chevron" />
+                </button>
+                <button
+                  type="button"
+                  className="myinfo-item"
+                  onClick={() => {
+                    setBackupStatus('')
+                    setView('backup')
+                  }}
+                  data-testid="myinfo-backup-row"
+                >
+                  <span className="myinfo-item-icon" aria-hidden="true">
+                    <ArchiveIcon size={17} />
+                  </span>
+                  <span className="myinfo-item-label">데이터 백업·복원</span>
+                  <span className="myinfo-badge" data-testid="myinfo-place-count">{placeCount}곳</span>
                   <ChevronRightIcon size={14} className="myinfo-item-chevron" />
                 </button>
                 <button

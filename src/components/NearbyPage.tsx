@@ -35,7 +35,7 @@ const FILTER_OPTIONS: [NearbyFilter, string][] = [
 const FILTER_TITLE: Record<NearbyFilter, string> = {
   wish: '내 주변 가볼 곳',
   visited: '내 주변 다녀온 곳',
-  all: '내 주변 장소',
+  all: '내 주변 모든 곳',
 }
 
 function shortRegion(region: string): string {

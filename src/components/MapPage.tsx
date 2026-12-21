@@ -769,7 +769,7 @@ export function MapPage({
                 </svg>
                 길찾기
               </button>
-              {selectedLinkUrl ? (
+              {selectedLinkUrl && (
                 <a
                   className={`btn btn-sm map-link-btn link-btn-${selectedLinkInfo.kind}`}
                   href={selectedLinkUrl}
@@ -778,10 +778,6 @@ export function MapPage({
                 >
                   {selectedLinkInfo.label}
                 </a>
-              ) : (
-                <span className="btn btn-ghost btn-sm map-link-btn disabled" aria-disabled="true">
-                  {selectedLinkInfo.label}
-                </span>
               )}
             </div>
 

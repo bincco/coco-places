@@ -5,7 +5,8 @@ import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
-import { CheckIcon, CloseIcon, PinIcon } from './Icons'
+import { CloseIcon, PinIcon } from './Icons'
+import { VisitStamp } from './VisitStamp'
 
 export interface PlaceListItemProps {
   place: Place
@@ -175,20 +176,12 @@ export function PlaceListItem({
           )}
         </div>
         {!editing && onToggleVisited && (
-          <button
-            type="button"
-            className={`photo-check photo-check--list${isVisited ? ' is-visited' : ' is-wish'}`}
-            aria-pressed={isVisited}
-            aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
-            title={isVisited ? '다녀온 곳 해제' : '다녀온 곳으로 표시'}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggleVisited(place.id)
-            }}
-          >
-            {isVisited && <CheckIcon size={13} strokeWidth={2.6} />}
-          </button>
+          <VisitStamp
+            title={place.title}
+            visited={isVisited}
+            variant="list"
+            onToggle={() => onToggleVisited(place.id)}
+          />
         )}
       </div>
     </article>

@@ -4,7 +4,8 @@ import type { Place } from '../types'
 import { formatDistance } from '../lib/geo'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
-import { CheckIcon, CloseIcon, PinIcon } from './Icons'
+import { CloseIcon, PinIcon } from './Icons'
+import { VisitStamp } from './VisitStamp'
 
 function formatVisitedDate(iso: string | null): string {
   if (!iso) return ''
@@ -150,20 +151,12 @@ export function PlaceAlbumItem({
       )}
 
       {!editing && onToggleVisited && (
-        <button
-          type="button"
-          className={`photo-check photo-check--album${isVisited ? ' is-visited' : ' is-wish'}`}
-          aria-pressed={isVisited}
-          aria-label={isVisited ? `${place.title} 다녀온 곳 해제` : `${place.title} 다녀온 곳으로 표시`}
-          title={isVisited ? '다녀온 곳 해제' : '다녀온 곳으로 표시'}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleVisited(place.id)
-          }}
-        >
-          {isVisited && <CheckIcon size={15} strokeWidth={2.6} />}
-        </button>
+        <VisitStamp
+          title={place.title}
+          visited={isVisited}
+          variant="album"
+          onToggle={() => onToggleVisited(place.id)}
+        />
       )}
 
       <div className="album-caption">

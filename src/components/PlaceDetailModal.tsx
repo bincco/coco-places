@@ -6,7 +6,8 @@ import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
-import { CheckIcon, CloseIcon, PencilIcon, PhoneIcon, PinIcon, UserIcon } from './Icons'
+import { CloseIcon, PencilIcon, PhoneIcon, PinIcon, UserIcon } from './Icons'
+import { VisitStamp } from './VisitStamp'
 
 interface PlaceDetailModalProps {
   /** 상세 보기로 보여 줄 장소. null 이면 닫힘 */
@@ -136,16 +137,7 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
             ) : (
               <CoverFallback category={place.category} title={place.title} className="detail-img cover-fallback" />
             )}
-            <button
-              type="button"
-              className={`photo-check photo-check--detail${isVisited ? ' is-visited' : ' is-wish'}`}
-              aria-pressed={isVisited}
-              aria-label={isVisited ? `${title} 다녀온 곳 해제` : `${title} 다녀온 곳으로 표시`}
-              title={isVisited ? '다녀온 곳 해제' : '다녀온 곳으로 표시'}
-              onClick={() => onToggleVisited(place.id)}
-            >
-              {isVisited && <CheckIcon size={18} strokeWidth={2.6} />}
-            </button>
+            <VisitStamp title={title} visited={isVisited} variant="detail" onToggle={() => onToggleVisited(place.id)} />
           </div>
 
           <div className="tag-row detail-tags">

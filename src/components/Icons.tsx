@@ -376,6 +376,39 @@ export function PencilIcon({ size = 15, className = '', strokeWidth = 1.8, style
   )
 }
 
+/** 내보내기 — 트레이에서 아래로 꺼내는 화살표 (데이터 백업) */
+export function DownloadIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('download', size, className, strokeWidth, style)}>
+      <path d="M12 4.2v10.4" />
+      <path d="m7.6 10.4 4.4 4.4 4.4-4.4" />
+      <path d="M4.6 16.6v2.2a1.2 1.2 0 0 0 1.2 1.2h12.4a1.2 1.2 0 0 0 1.2-1.2v-2.2" />
+    </svg>
+  )
+}
+
+/** 가져오기 — 트레이에서 위로 올리는 화살표 (데이터 복원) */
+export function UploadIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('upload', size, className, strokeWidth, style)}>
+      <path d="M12 14.8V4.4" />
+      <path d="m7.6 8.8 4.4-4.4 4.4 4.4" />
+      <path d="M4.6 16.6v2.2a1.2 1.2 0 0 0 1.2 1.2h12.4a1.2 1.2 0 0 0 1.2-1.2v-2.2" />
+    </svg>
+  )
+}
+
+/** 보관함 — 데이터 백업·복원 행 */
+export function ArchiveIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('archive', size, className, strokeWidth, style)}>
+      <rect x="3.6" y="4.4" width="16.8" height="4.2" rx="1.3" />
+      <path d="M5.2 8.6v9a1.6 1.6 0 0 0 1.6 1.6h10.4a1.6 1.6 0 0 0 1.6-1.6v-9" />
+      <path d="M9.8 12.6h4.4" />
+    </svg>
+  )
+}
+
 /** 오른쪽 위 화살표 — 지역 태그(지도에서 열기) */
 export function ArrowUpRightIcon({ size = 11, className = '', strokeWidth = 2.1, style }: IconProps) {
   return (
