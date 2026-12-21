@@ -22,6 +22,29 @@ type MapStatusFilter = 'all' | PlaceStatus
 /** 이 줌 이상으로 확대하면 폴라로이드 사진 핀, 그보다 축소하면 작은 고정핀으로 표시 */
 const POLAROID_MIN_ZOOM = 13
 
+/**
+ * CARTO Basemaps 는 2026-09-25 부터 raster 타일에 API 키를 요구한다.
+ * 키 없이 요청하면 HTTP 200 으로 'API KEY REQUIRED' 워터마크 타일(약 2KB)이 오기 때문에
+ * tileerror 로는 알아챌 수 없어, 시작 시 타일 한 장을 probe 해서 키가 없으면 CartoDB 를 건너뛴다.
+ * 무료 키: https://carto.com/basemaps/apikey → Vercel 환경변수 VITE_CARTO_API_KEY 에 넣으면 된다.
+ */
+const CARTO_API_KEY = String(import.meta.env.VITE_CARTO_API_KEY ?? '').trim()
+/** 서울 도심 타일 한 장 — 정상 지도 타일이면 수십 KB, 워터마크 타일이면 약 2KB 라 크기로 구분한다 */
+const CARTO_PROBE_URL = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/12/3492/1586.png'
+const CARTO_PROBE_MIN_BYTES = 4096
+
+/** 키 없이 CartoDB Voyager 타일이 실제 지도인지 확인 (워터마크 타일이면 false) */
+async function probeCartoTiles(): Promise<boolean> {
+  try {
+    const res = await fetch(CARTO_PROBE_URL, { mode: 'cors', cache: 'no-store' })
+    if (!res.ok) return false
+    const blob = await res.blob()
+    return blob.size >= CARTO_PROBE_MIN_BYTES
+  } catch {
+    return false
+  }
+}
+
 /** 배경 지도 타일 소스 — 기본은 CartoDB Voyager, 타일 오류가 이어지면 Esri → OpenStreetMap 순으로 자동 전환 */
 interface TileSource {
   name: string
@@ -32,7 +55,9 @@ interface TileSource {
 const TILE_SOURCES: TileSource[] = [
   {
     name: 'CartoDB Voyager',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    url:
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png' +
+      (CARTO_API_KEY ? `?key=${encodeURIComponent(CARTO_API_KEY)}` : ''),
     options: {
       subdomains: 'abcd',
       maxZoom: 20,
@@ -324,16 +349,33 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange }: 
       activeTileLayer = layer
     }
 
-    applyTileSource(0)
+    // 시작 타일 정하기: CARTO 키가 있으면 바로 CartoDB Voyager, 키가 없으면 probe 로 워터마크 여부를 확인해
+    // 우터마크면 CartoDB 를 건너뛰고 Esri World Street Map 으로 시작한다
+    let disposed = false
+    const startTileSource = async () => {
+      let startIndex = 0
+      if (!CARTO_API_KEY) {
+        const cartoOk = await probeCartoTiles()
+        if (disposed || mapRef.current !== map) return
+        if (!cartoOk) {
+          startIndex = 1
+          console.warn('[코코플레이스] CartoDB Voyager API 키 없음(워터마크 타일) — Esri World Street Map 로 시작합니다')
+        }
+      }
+      if (disposed || mapRef.current !== map) return
+      applyTileSource(startIndex)
+    }
+    mapRef.current = map
+    void startTileSource()
 
     map.on('click', (e: L.LeafletMouseEvent) => {
       onMapClickRef.current(e.latlng.lat, e.latlng.lng)
     })
 
-    mapRef.current = map
     const resizeTimer = window.setTimeout(() => map.invalidateSize(), 150)
 
     return () => {
+      disposed = true
       window.clearTimeout(resizeTimer)
       fallbackTimers.forEach((timer) => window.clearTimeout(timer))
       map.off()
