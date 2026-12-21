@@ -4525,6 +4525,143 @@ html[data-theme='dark'] .theme-seg-btn.active {
   align-items: center;
 }
 
+/* ---------------- 초슬림 상단: 검색줄 + 🎛️ 필터 토글 한 줄 ---------------- */
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-row .search-wrap {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.filter-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 50px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  transition:
+    border-color 150ms ease-out,
+    color 150ms ease-out,
+    background 150ms ease-out,
+    transform 80ms ease-out;
+}
+
+.filter-toggle:hover {
+  border-color: var(--accent);
+}
+
+.filter-toggle:active {
+  transform: scale(0.97);
+}
+
+.filter-toggle.open {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+.filter-toggle.has-active:not(.open) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 필터 접기/펼치기 — grid-template-rows 0fr ↔ 1fr 로 높이를 부드럽게 전환한다 */
+.filter-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  margin-top: 0;
+  transition:
+    grid-template-rows 220ms ease,
+    opacity 180ms ease,
+    margin-top 220ms ease,
+    visibility 0s linear 220ms;
+}
+
+.filter-collapse.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  margin-top: 10px;
+  transition:
+    grid-template-rows 220ms ease,
+    opacity 220ms ease,
+    margin-top 220ms ease,
+    visibility 0s;
+}
+
+.filter-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.filter-reset-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--quiet);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease-out,
+    border-color 120ms ease-out,
+    background 120ms ease-out;
+}
+
+.filter-reset-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.filter-reset-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .status-tabs {
   gap: 8px;
   padding: 1px 0;
@@ -4653,7 +4790,7 @@ html[data-theme='dark'] .theme-seg-btn.active {
 }
 
 .board-summary {
-  margin: 10px 4px 10px;
+  margin: 8px 4px 8px;
   color: var(--quiet);
   font-weight: 600;
 }
