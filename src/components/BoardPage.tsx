@@ -2,6 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place, PlaceStatus, ViewMode } from '../types'
 import { loadViewMode, saveViewMode } from '../lib/storage'
+import {
+  describeGeolocationError,
+  getCurrentPosition,
+  hasCoords,
+  haversineMeters,
+} from '../lib/geo'
+import type { LatLng } from '../lib/geo'
 import { PlaceCard } from './PlaceCard'
 import { PlaceListItem } from './PlaceListItem'
 import { PlaceAlbumItem } from './PlaceAlbumItem'
@@ -21,6 +28,8 @@ interface BoardPageProps {
   /** 방문 상태 필터 — 하단 탭바의 「가볼 곳」과 함께 쓰도록 App 에서 관리한다 */
   statusFilter: StatusFilter
   onStatusFilterChange: (value: StatusFilter) => void
+  /** 가까운 순 정렬 안내 등 모달 밖 토스트 */
+  onNotify?: (message: string) => void
 }
 
 export type StatusFilter = 'all' | PlaceStatus
@@ -129,12 +138,19 @@ export function BoardPage({
   onEditingChange,
   statusFilter,
   onStatusFilterChange,
+  onNotify,
 }: BoardPageProps) {
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
   const [search, setSearch] = useState('')
   // 마지막으로 고른 보기 방식(카드·리스트·앨범) — localStorage(coco_place_view_v1)에 저장해 새로고침 후에도 유지
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode())
+  // 📍 가까운 순 — 기본 OFF(내 순서). 켜면 현재 위치 기준 Haversine 거리순 + 거리 배지
+  const [nearbyOn, setNearbyOn] = useState(false)
+  const [nearbyPos, setNearbyPos] = useState<LatLng | null>(null)
+  const [nearbyBusy, setNearbyBusy] = useState(false)
+  const nearbyOnRef = useRef(nearbyOn)
+  nearbyOnRef.current = nearbyOn
 
   const [editMode, setEditMode] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<Place | null>(null)
@@ -192,9 +208,66 @@ export function BoardPage({
     })
   }, [places, statusFilter, regionFilter, categoryFilter, search])
 
+  // 📍 가까운 순이 켜져 있으면: 상태 그룹(가볼 곳 위 / 다녀온 곳 아래) 안에서 가까운 순으로,
+  // 좌표가 없는 장소는 같은 그룹의 맨 뒤로 보낸다. 끄면 기존 내 순서 그대로.
+  const displayed = useMemo(() => {
+    if (!nearbyOn || !nearbyPos) return filtered
+    const rows = filtered.map((p, idx) => ({
+      p,
+      idx,
+      dist: hasCoords(p) ? haversineMeters(nearbyPos, { lat: p.lat, lng: p.lng }) : Number.POSITIVE_INFINITY,
+    }))
+    rows.sort((a, b) => {
+      const sa = a.p.status === 'visited' ? 1 : 0
+      const sb = b.p.status === 'visited' ? 1 : 0
+      if (sa !== sb) return sa - sb
+      if (a.dist !== b.dist) return a.dist < b.dist ? -1 : 1
+      return a.idx - b.idx
+    })
+    return rows.map((r) => r.p)
+  }, [filtered, nearbyOn, nearbyPos])
+
+  // 장소 id → 내 위치에서의 거리(m). 가까운 순이 꺼져 있으면 빈 맵(배지 미표시)
+  const distanceById = useMemo(() => {
+    const map = new Map<string, number>()
+    if (!nearbyOn || !nearbyPos) return map
+    for (const p of filtered) {
+      if (hasCoords(p)) map.set(p.id, haversineMeters(nearbyPos, { lat: p.lat, lng: p.lng }))
+    }
+    return map
+  }, [filtered, nearbyOn, nearbyPos])
+
   const isFullView = statusFilter === 'all' && regionFilter === 'all' && categoryFilter === 'all' && !search.trim()
-  /** 순서 변경(드래그)은 필터/검색이 없는 전체 보기에서만 가능 */
-  const canReorder = isFullView
+  /** 순서 변경(드래그)은 필터/검색이 없는 전체 보기일 때만 — 가까운 순 정렬 중에는 거리순이 우선이라 꺼둔다 */
+  const canReorder = isFullView && !nearbyOn
+
+  /** 📍 가까운 순 토글 — 켤 때 현재 위치를 한 번 받아온다 */
+  const handleNearbyToggle = () => {
+    if (nearbyBusy) return
+    if (nearbyOn) {
+      setNearbyOn(false)
+      setNearbyPos(null)
+      onNotify?.('가까운 순 정렬을 껐어요 — 내 순서로 돌아왔어요')
+      return
+    }
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      onNotify?.('이 기기에서는 위치 기능을 쓸 수 없어요')
+      return
+    }
+    setNearbyBusy(true)
+    getCurrentPosition()
+      .then((pos) => {
+        setNearbyPos(pos)
+        setNearbyOn(true)
+        onNotify?.('📍 현재 위치 기준 가까운 순으로 정렬했어요')
+      })
+      .catch((err) => {
+        setNearbyOn(false)
+        setNearbyPos(null)
+        onNotify?.(describeGeolocationError(err))
+      })
+      .finally(() => setNearbyBusy(false))
+  }
 
   const registerCard = useCallback((id: string, el: HTMLElement | null) => {
     if (el) cardRefs.current.set(id, el)
@@ -310,6 +383,9 @@ export function BoardPage({
       setPendingDelete(null)
       setEditMode(true)
       if (typeof navigator.vibrate === 'function') navigator.vibrate(8)
+      if (nearbyOnRef.current) {
+        onNotify?.('가까운 순 정렬 중에는 순서 변경이 꺼져 있어요')
+      }
     }, LONG_PRESS_MS)
     longPressRef.current = { timer, onMove, onEnd }
     window.addEventListener('pointermove', onMove, { passive: true })
@@ -515,7 +591,7 @@ export function BoardPage({
     }
     const drag = dragRef.current
     if (drag) updateDragTransform(drag, drag.lastClientX, drag.lastClientY)
-  }, [filtered])
+  }, [displayed])
 
   const resetFilters = () => {
     // 필터를 풀어 전체 보기로 돌아갈 때 가볼 곳 위 / 다녀온 곳 아래로 한 번 정리
@@ -642,6 +718,18 @@ export function BoardPage({
               ))}
             </select>
           </label>
+
+          <button
+            type="button"
+            className={`nearby-chip${nearbyOn ? ' active' : ''}`}
+            data-testid="nearby-toggle"
+            aria-pressed={nearbyOn}
+            onClick={handleNearbyToggle}
+            disabled={nearbyBusy}
+            title={nearbyOn ? '가까운 순 정렬 끄기 (내 순서로)' : '현재 위치에서 가까운 순으로 정렬'}
+          >
+            <span aria-hidden="true">📍</span> {nearbyBusy ? '위치 찾는 중…' : nearbyOn ? '가까운 순 ON' : '가까운 순'}
+          </button>
         </div>
       </div>
 
@@ -649,15 +737,28 @@ export function BoardPage({
         <div className="edit-bar" role="status" aria-live="polite">
           <div className="edit-bar-text">
             <span className="edit-bar-title">
-              {canReorder ? '✋ 장소를 끌어 순서를 바꾸거나 ✕로 삭제하세요' : '✕를 눌러 삭제할 수 있어요'}
+              {canReorder
+                ? '✋ 장소를 끌어 순서를 바꾸거나 ✕로 삭제하세요'
+                : nearbyOn
+                  ? '📍 가까운 순 정렬 중에는 순서 변경이 꺼져 있어요'
+                  : '✕를 눌러 삭제할 수 있어요'}
             </span>
-            {!canReorder && (
+            {nearbyOn ? (
               <span className="edit-bar-sub">
-                순서 변경은 전체 보기에서 가능해요
-                <button type="button" className="edit-bar-link" onClick={resetFilters}>
-                  전체 보기로
+                ✕ 삭제는 그대로 가능해요 · 순서를 바꾸려면
+                <button type="button" className="edit-bar-link" onClick={handleNearbyToggle}>
+                  가까운 순 끄기
                 </button>
               </span>
+            ) : (
+              !canReorder && (
+                <span className="edit-bar-sub">
+                  순서 변경은 전체 보기에서 가능해요
+                  <button type="button" className="edit-bar-link" onClick={resetFilters}>
+                    전체 보기로
+                  </button>
+                </span>
+              )
             )}
           </div>
           <button type="button" className="edit-done-btn" onClick={exitEditMode}>
@@ -669,7 +770,8 @@ export function BoardPage({
       <div className="board-summary">
         <div className="board-summary-info">
           <span>
-            {filtered.length}곳 표시 중 <span className="quiet">· 전체 {places.length}곳</span>
+            {displayed.length}곳 표시 중 <span className="quiet">· 전체 {places.length}곳</span>
+            {nearbyOn && <span className="nearby-active-note" data-testid="nearby-active-note"> · 📍 가까운 순</span>}
           </span>
           {(statusFilter !== 'all' || regionFilter !== 'all' || categoryFilter !== 'all' || search.trim() !== '') && (
             <button type="button" className="text-btn" onClick={resetFilters}>
@@ -699,15 +801,16 @@ export function BoardPage({
         </div>
       </div>
 
-      {filtered.length > 0 ? (
+      {displayed.length > 0 ? (
         <div
           className={`places-grid view-${viewMode}${editMode ? ' is-editing' : ''}${
             editMode && canReorder ? ' can-reorder' : ''
           }${draggingId ? ' is-dragging-active' : ''}`}
         >
-          {filtered.map((place) => {
+          {displayed.map((place) => {
             const itemProps = {
               place,
+              distanceM: distanceById.get(place.id) ?? null,
               onToggleVisited,
               onOpenDetail,
               editing: editMode,

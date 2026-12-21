@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place } from '../types'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
+import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
 
 interface PlaceCardProps {
   place: Place
+  /** 가까운 순 정렬 중일 때 내 위치에서의 거리(m). null 이면 배지 숨김 */
+  distanceM?: number | null
   onToggleVisited: (id: string) => void
   /** 카드 본문(사진·제목·요약)을 누르면 상세 보기 모달 열기 — 편집 모드에서는 열리지 않음 */
   onOpenDetail: (place: Place) => void
@@ -32,6 +35,7 @@ function formatVisitedDate(iso: string | null): string {
 
 export function PlaceCard({
   place,
+  distanceM = null,
   onToggleVisited,
   onOpenDetail,
   editing = false,
@@ -154,6 +158,11 @@ export function PlaceCard({
 
       <div className="card-body">
         <div className="tag-row">
+          {distanceM !== null && Number.isFinite(distanceM) && (
+            <span className="tag tag-distance" data-testid="distance-badge" title="내 위치에서의 직선 거리">
+              📍 {formatDistance(distanceM)}
+            </span>
+          )}
           {place.region && <RegionMapButton place={place} />}
           {place.category && <span className="tag tag-category">{place.category}</span>}
           {isVisited && <span className="tag tag-visited">{formatVisitedDate(place.visited_at) || '방문함'}</span>}

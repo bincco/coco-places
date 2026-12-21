@@ -158,8 +158,8 @@ export function ApiKeyModal({ open, keys, onSave, onClose }: ApiKeyModalProps) {
           <div className="info-banner subtle">
             <strong>링크 OG 추출 함수:</strong>{' '}
             {envOg
-              ? 'VITE_OG_FUNCTION_URL 이 설정되어 있어요.'
-              : 'VITE_OG_FUNCTION_URL 이 비어 있어 [링크 확인]은 안내 배너만 표시됩니다. (직접 입력·사진 자동 채우기는 그대로 동작)'}
+              ? 'VITE_OG_FUNCTION_URL 이 설정되어 있어 그 주소를 사용해요.'
+              : '내장 /api/og 함수로 링크의 제목·설명·대표 이미지를 자동으로 채워요. (VITE_OG_FUNCTION_URL 을 넣으면 그 주소를 대신 사용)'}
           </div>
         </div>
 

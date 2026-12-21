@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { ChangeEvent, ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { ApiKeys, ExtractedInfo, Place, PlaceStatus } from '../types'
 import { CATEGORY_SUGGESTIONS, REGION_SUGGESTIONS } from '../types'
 import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
@@ -9,11 +9,11 @@ import { isMapUrl } from '../lib/mapLinks'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
+import { compressImageFile, formatBytes } from '../lib/imageCompress'
 import {
   NoApiKeyError,
   cropImageByBox,
   extractFromCapture,
-  fileToDataUrl,
   getEffectiveKeys,
   hasAnyApiKey,
   parseExtractedJson,
@@ -48,6 +48,10 @@ interface PlaceModalProps {
   onOpenApiKeys: () => void
   /** AI 키(Gemini/OpenAI)가 준비되어 있는지 — 모달 안 ⚙️ 버튼에 초록 점 표시 */
   apiKeyReady: boolean
+  /** 공유 단축어(?add_url=) 등으로 넘어온 링크/검색어 — 모달이 열리면 입력칸에 넣고 자동 채우기를 한 번 실행한다 */
+  initialSmartQuery?: string | null
+  /** 모달 위에 잠깐 뜨는 토스트 안내(클립보드 권한 거부 등) */
+  onNotify?: (message: string) => void
 }
 
 interface Draft {
@@ -137,16 +141,30 @@ function randomPinRotation(): number {
   return Math.round((Math.random() * 10 - 5) * 10) / 10
 }
 
+/** 글 안에서 첫 번째 http/https URL 을 꺼낸다(끝에 붙은 문장부호는 떼어 낸다) */
+const URL_IN_TEXT_RE = /https?:\/\/[^\s<>"'`]+/i
+function extractFirstUrl(text: string): string | null {
+  const match = text.match(URL_IN_TEXT_RE)
+  if (!match) return null
+  const url = match[0].replace(/[),.;!?\]}]+$/g, '')
+  return /^https?:\/\//i.test(url) ? url : null
+}
+
+/** URL 을 붙여넣거나 📋 버튼을 누른 뒤 자동 채우기까지 기다리는 짧은 간격(ms) */
+const SMART_AUTOFILL_DELAY_MS = 180
+
 export function PlaceModal({
   open,
   place,
   keys,
   suspended = false,
+  initialSmartQuery = null,
   onClose,
   onSave,
   onDelete,
   onOpenApiKeys,
   apiKeyReady,
+  onNotify,
 }: PlaceModalProps) {
   const [draft, setDraft] = useState<Draft>(() => draftFromPlace(place))
   const draftRef = useRef<Draft>(draft)
@@ -163,6 +181,8 @@ export function PlaceModal({
   const [captureDataUrl, setCaptureDataUrl] = useState('')
   const [captureMime, setCaptureMime] = useState('image/png')
   const [captureName, setCaptureName] = useState('')
+  const [captureBytes, setCaptureBytes] = useState(0)
+  const [captureSqueezed, setCaptureSqueezed] = useState(false)
   const [captureBusy, setCaptureBusy] = useState(false)
   const [captureMsg, setCaptureMsg] = useState<Banner | null>(null)
   const [captureDetails, setCaptureDetails] = useState('')
@@ -172,11 +192,15 @@ export function PlaceModal({
   // 대표 이미지 업로드
   const [imageBusy, setImageBusy] = useState(false)
   const [imagePreviewError, setImagePreviewError] = useState(false)
+  const [imageCompressNote, setImageCompressNote] = useState('')
   const imageInputRef = useRef<HTMLInputElement | null>(null)
 
   // 통합 검색·등록 바 (장소·주소·링크·JSON 입력, 🔍 자동 판별 실행)
   const [smartText, setSmartText] = useState('')
   const [barMsg, setBarMsg] = useState<Banner | null>(null)
+  const pasteTimerRef = useRef<number | null>(null)
+  /** 공유 단축어(?add_url=) 자동 실행을 한 번만 하기 위한 기억 */
+  const autoQueryRanRef = useRef<string | null>(null)
 
   // 장소·주소·사진 통합 검색
   const [kakaoBusy, setKakaoBusy] = useState(false)
@@ -205,13 +229,20 @@ export function PlaceModal({
     setCaptureDataUrl('')
     setCaptureMime('image/png')
     setCaptureName('')
+    setCaptureBytes(0)
+    setCaptureSqueezed(false)
     setCaptureBusy(false)
     setCaptureMsg(null)
     setCaptureDetails('')
     setImageBusy(false)
     setImagePreviewError(false)
+    setImageCompressNote('')
     setSmartText('')
     setBarMsg(null)
+    if (pasteTimerRef.current !== null) {
+      window.clearTimeout(pasteTimerRef.current)
+      pasteTimerRef.current = null
+    }
     setKakaoBusy(false)
     setKakaoPlaces([])
     setKakaoImages([])
@@ -270,11 +301,12 @@ export function PlaceModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  // 언마운트/닫힘 시 진행 중 요청 취소
+  // 언마운트/닫힘 시 진행 중 요청·예약된 자동 채우기 타이머 취소
   useEffect(() => {
     return () => {
       abortRef.current?.abort()
       kakaoAbortRef.current?.abort()
+      if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current)
     }
   }, [])
 
@@ -291,15 +323,18 @@ export function PlaceModal({
       setCaptureMsg({ kind: 'error', text: '이미지 파일만 올릴 수 있어요. (PNG, JPG, WebP 등)' })
       return
     }
-    const maxBytes = 10 * 1024 * 1024
+    const maxBytes = 20 * 1024 * 1024
     if (file.size > maxBytes) {
-      setCaptureMsg({ kind: 'error', text: '캡처 이미지가 너무 커요. 10MB 이하 이미지를 올려 주세요.' })
+      setCaptureMsg({ kind: 'error', text: '캡처 이미지가 너무 커요. 20MB 이하 이미지를 올려 주세요.' })
       return
     }
     try {
-      const dataUrl = await fileToDataUrl(file)
-      setCaptureDataUrl(dataUrl)
-      setCaptureMime(file.type || 'image/png')
+      // 긴 변 720px·WebP(미지원 시 JPEG) 품질 0.72 로 초경량 압축 (저장 용량·전송량 절약)
+      const compressed = await compressImageFile(file, { maxEdge: 720, quality: 0.72 })
+      setCaptureDataUrl(compressed.dataUrl)
+      setCaptureMime(compressed.mime)
+      setCaptureBytes(compressed.bytes)
+      setCaptureSqueezed(compressed.squeezed)
       setCaptureName(file.name || '붙여넣은 이미지')
       setCaptureMsg(null)
       setCaptureDetails('')
@@ -322,14 +357,18 @@ export function PlaceModal({
       setFormError('대표 이미지는 이미지 파일만 올릴 수 있어요.')
       return
     }
-    if (file.size > 3 * 1024 * 1024) {
-      setFormError('대표 이미지 파일이 커요(3MB 이하 권장). 큰 파일은 URL 을 직접 입력해 주세요.')
+    if (file.size > 20 * 1024 * 1024) {
+      setFormError('대표 이미지 파일이 너무 커요(20MB 이하). 20MB 를 넘는 파일은 URL 을 직접 입력해 주세요.')
       return
     }
     setImageBusy(true)
     try {
-      const dataUrl = await fileToDataUrl(file)
-      update('image_url', dataUrl)
+      // 긴 변 720px·WebP(미지원 시 JPEG) 품질 0.72 로 자동 초경량 압축 — Supabase 500MB 무료 용량 절약
+      const compressed = await compressImageFile(file, { maxEdge: 720, quality: 0.72 })
+      update('image_url', compressed.dataUrl)
+      setImageCompressNote(
+        `${compressed.width}×${compressed.height}px · ${compressed.mime === 'image/webp' ? 'WebP' : 'JPEG'} · ${formatBytes(compressed.bytes)}로 자동 압축했어요 (원본 ${formatBytes(compressed.originalBytes)}${compressed.squeezed ? ' · 품질 조정' : ''})`,
+      )
       setFormError('')
     } catch (err) {
       setFormError(err instanceof Error ? err.message : '이미지를 읽지 못했어요.')
@@ -687,9 +726,9 @@ export function PlaceModal({
   }
 
   /** 통합 바 입력 내용을 판별해 실행합니다: JSON → 빈 칸 채우기, URL → 링크 정보, 그 외 → 장소·주소·사진 검색 */
-  const runSmartAction = async () => {
+  const runSmartQuery = async (rawInput: string) => {
     if (kakaoBusy || linkBusy) return
-    const raw = smartText.trim()
+    const raw = rawInput.trim()
     if (!raw) {
       const fallbackQuery = buildKakaoQuery(draftRef.current.title, draftRef.current.region)
       if (fallbackQuery) {
@@ -710,6 +749,83 @@ export function PlaceModal({
     }
     await handleKakaoSearch(raw)
   }
+
+  /** 🔍 버튼·Enter — 입력칸(smartText) 내용으로 판별 실행 */
+  const runSmartAction = async () => {
+    await runSmartQuery(smartText)
+  }
+
+  /** 입력칸에 URL 을 직접 붙여넣기(onPaste)하면 한 박자 뒤 자동으로 링크 정보를 채운다 */
+  const handleSmartPaste = (e: ReactClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData?.getData('text') ?? ''
+    const url = extractFirstUrl(pasted)
+    if (!url) return
+    e.preventDefault()
+    setSmartText(url)
+    if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current)
+    pasteTimerRef.current = window.setTimeout(() => {
+      pasteTimerRef.current = null
+      void runSmartQuery(url)
+    }, SMART_AUTOFILL_DELAY_MS)
+  }
+
+  /** 📋 붙여넣기 & 채우기 — 클립보드에서 읽어 입력칸에 넣고 URL 이면 자동으로 ✨ 자동 채우기까지 실행 */
+  const handleClipboardPaste = async () => {
+    if (kakaoBusy || linkBusy) return
+    const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
+    if (!clip || typeof clip.readText !== 'function') {
+      onNotify?.('이 브라우저에서는 클립보드 읽기를 지원하지 않아요. 직접 길게 눌러 붙여넣기 해 주세요.')
+      return
+    }
+    let text = ''
+    try {
+      text = (await clip.readText()).trim()
+    } catch {
+      onNotify?.('클립보드 권한이 없어요. 직접 길게 눌러 붙여넣기 해 주세요.')
+      return
+    }
+    if (!text) {
+      onNotify?.('클립보드가 비어 있어요.')
+      return
+    }
+    const url = extractFirstUrl(text)
+    const value = url ?? text
+    setSmartText(value)
+    if (url) {
+      onNotify?.('📋 붙여넣은 링크로 자동 채우기를 시작해요')
+      if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current)
+      pasteTimerRef.current = window.setTimeout(() => {
+        pasteTimerRef.current = null
+        void runSmartQuery(url)
+      }, SMART_AUTOFILL_DELAY_MS)
+      return
+    }
+    if (value.startsWith('{') || value.startsWith('```')) {
+      window.setTimeout(() => {
+        void runSmartQuery(value)
+      }, 0)
+      return
+    }
+    onNotify?.('📋 입력칸에 붙여넣었어요 — 🔍를 누르면 장소를 찾아요')
+  }
+
+  // 공유 단축어(?add_url=)로 모달이 열리면 입력칸에 링크를 넣고 자동 채우기를 한 번 실행한다
+  useEffect(() => {
+    if (!open) return
+    const q = (initialSmartQuery ?? '').trim()
+    if (!q) return
+    if (autoQueryRanRef.current === q) return
+    autoQueryRanRef.current = q
+    setSmartText(q)
+    const timer = window.setTimeout(() => {
+      void runSmartQuery(q)
+    }, 240)
+    return () => {
+      window.clearTimeout(timer)
+      if (autoQueryRanRef.current === q) autoQueryRanRef.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialSmartQuery])
 
   const handleSmartKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
@@ -824,6 +940,7 @@ export function PlaceModal({
                   value={smartText}
                   onChange={(e) => setSmartText(e.target.value)}
                   onKeyDown={handleSmartKeyDown}
+                  onPaste={handleSmartPaste}
                   placeholder="장소·주소·링크·캡처·JSON"
                   aria-label="장소 검색·등록 입력"
                   enterKeyHint="search"
@@ -872,17 +989,32 @@ export function PlaceModal({
               </button>
               <input ref={captureInputRef} type="file" accept="image/*" onChange={handleCaptureInput} hidden />
             </div>
-            <p className="smart-hint">
-              장소·주소·링크·JSON → 🔍 · 캡처는 📷 또는 Ctrl+V 붙여넣기
-            </p>
+            <div className="smart-sub-row">
+              <button
+                type="button"
+                className="smart-paste-btn"
+                data-testid="clipboard-paste-btn"
+                onClick={() => void handleClipboardPaste()}
+                disabled={smartBusy}
+                title="클립보드의 링크·텍스트를 입력칸에 넣고 자동으로 채워요"
+              >
+                <span aria-hidden="true">📋</span> 붙여넣기 &amp; 채우기
+              </button>
+              <p className="smart-hint">
+                장소·주소·링크·JSON → 🔍 · 캡처는 📷 또는 Ctrl+V · 링크는 붙여넣으면 자동으로 채워져요
+              </p>
+            </div>
 
             {captureDataUrl && (
               <div className="smart-capture-row">
                 <img className="smart-capture-thumb" src={captureDataUrl} alt="업로드한 캡처 미리보기" />
                 <div className="smart-capture-meta">
                   <span className="smart-capture-name">{captureName}</span>
-                  <span className="smart-capture-provider">
+                  <span className="smart-capture-provider" data-testid="capture-compress-meta">
                     {activeProvider === 'gemini' ? 'Gemini 3.5 Flash-Lite' : 'GPT-4o mini'}
+                    {captureBytes > 0
+                      ? ` · ${formatBytes(captureBytes)} 자동 압축${captureSqueezed ? ' (품질 조정)' : ''}`
+                      : ''}
                   </span>
                 </div>
                 <button
@@ -1064,10 +1196,15 @@ export function PlaceModal({
             </div>
             {draft.image_url.startsWith('data:') && (
               <p className="field-hint">
-                업로드한 파일이 data URL 로 저장되어 있어요.{' '}
+                업로드한 사진은 긴 변 720px·WebP로 자동 압축되어 data URL 로 저장돼요.{' '}
                 <button type="button" className="text-btn" onClick={() => update('image_url', '')}>
                   이미지 지우기
                 </button>
+              </p>
+            )}
+            {imageCompressNote && (
+              <p className="field-hint image-compress-note" data-testid="image-compress-note">
+                🗜️ {imageCompressNote}
               </p>
             )}
             <div className="image-preview">

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place } from '../types'
+import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 
 export interface PlaceAlbumItemProps {
   place: Place
+  /** 가까운 순 정렬 중일 때 내 위치에서의 거리(m). null 이면 배지 숨김 */
+  distanceM?: number | null
   /** 타일 오른쪽 위 원형 체크 버튼 — 누르면 바로 가볼 곳 ⇄ 다녀온 곳 */
   onToggleVisited?: (id: string) => void
   /** 타일을 누르면 상세 보기 모달 열기 — 편집 모드에서는 열리지 않음 */
@@ -29,6 +32,7 @@ export interface PlaceAlbumItemProps {
  */
 export function PlaceAlbumItem({
   place,
+  distanceM = null,
   onToggleVisited,
   onOpenDetail,
   editing = false,
@@ -153,6 +157,11 @@ export function PlaceAlbumItem({
       )}
 
       <div className="album-caption">
+        {distanceM !== null && Number.isFinite(distanceM) && (
+          <span className="album-distance" data-testid="distance-badge" title="내 위치에서의 직선 거리">
+            📍 {formatDistance(distanceM)}
+          </span>
+        )}
         <span className="album-title">{place.title}</span>
       </div>
     </article>

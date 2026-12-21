@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place } from '../types'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
+import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
 
 export interface PlaceListItemProps {
   place: Place
+  /** 가까운 순 정렬 중일 때 내 위치에서의 거리(m). null 이면 배지 숨김 */
+  distanceM?: number | null
   /** 카드 보기와 같은 원탭 토글 — 누르면 바로 가볼 곳 ⇄ 다녀온 곳 */
   onToggleVisited?: (id: string) => void
   /** 본문(제목·요약·썸네일)을 누르면 상세 보기 모달 열기 — 편집 모드에서는 열리지 않음 */
@@ -31,6 +34,7 @@ export interface PlaceListItemProps {
  */
 export function PlaceListItem({
   place,
+  distanceM = null,
   onToggleVisited,
   onOpenDetail,
   editing = false,
@@ -50,7 +54,7 @@ export function PlaceListItem({
   const hasLink = Boolean(linkUrl) && !linkInfo.disabled
   // 요약이 비어 있으면 사용자가 적은 메모를 대신 2줄 요약으로 보여 준다
   const description = (place.summary.trim() || place.memo.trim())
-  const hasMeta = Boolean(place.category) || hasLink
+  const hasMeta = Boolean(place.category) || hasLink || (distanceM !== null && Number.isFinite(distanceM))
 
   useEffect(() => {
     setImgError(false)
@@ -128,6 +132,11 @@ export function PlaceListItem({
         {description && <p className="list-summary">{description}</p>}
         {hasMeta && (
           <div className="list-meta">
+            {distanceM !== null && Number.isFinite(distanceM) && (
+              <span className="tag tag-distance list-distance" data-testid="distance-badge" title="내 위치에서의 직선 거리">
+                📍 {formatDistance(distanceM)}
+              </span>
+            )}
             {place.category && <span className="tag list-cat">{place.category}</span>}
             {hasLink && (
               <a
