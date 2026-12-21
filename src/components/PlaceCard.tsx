@@ -3,9 +3,11 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place } from '../types'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { formatDistance } from '../lib/geo'
+import { visitBadgeLabel } from '../lib/visits'
+import { normalizeTags } from '../lib/tags'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
-import { CloseIcon, PinIcon, UserIcon } from './Icons'
+import { CloseIcon, PinIcon, RepeatIcon, UserIcon } from './Icons'
 import { VisitStamp } from './VisitStamp'
 
 interface PlaceCardProps {
@@ -28,13 +30,6 @@ interface PlaceCardProps {
   registerCard?: (id: string, el: HTMLElement | null) => void
 }
 
-function formatVisitedDate(iso: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. 방문`
-}
-
 export function PlaceCard({
   place,
   distanceM = null,
@@ -54,6 +49,12 @@ export function PlaceCard({
   const isVisited = place.status === 'visited'
   const linkUrl = getPlaceLinkUrl(place)
   const linkInfo = getLinkButtonInfo(linkUrl)
+  // 1회면 `2026. 12. 21. 방문`, 2회 이상이면 `3번째 방문`
+  const visitLabel = isVisited ? visitBadgeLabel(place) : ''
+  // 카드가 복잡해지지 않게 실용 태그는 앞의 2개만 보여 주고 나머지는 개수로 알린다
+  const cardTags = normalizeTags(place.tags)
+  const visibleTags = cardTags.slice(0, 2)
+  const moreTagCount = cardTags.length - visibleTags.length
 
   useEffect(() => {
     setImgError(false)
@@ -141,7 +142,12 @@ export function PlaceCard({
         )}
         {isVisited && (
           <span className="media-visited-badge" data-testid="visited-date-badge">
-            {formatVisitedDate(place.visited_at) || '방문함'}
+            {visitLabel || '방문함'}
+          </span>
+        )}
+        {place.revisit === true && (
+          <span className="media-revisit-badge" data-testid="revisit-badge">
+            <RepeatIcon size={10} strokeWidth={2.2} /> 또 갈래
           </span>
         )}
         {!editing && (
@@ -166,6 +172,12 @@ export function PlaceCard({
           )}
           {place.region && <RegionMapButton place={place} />}
           {place.category && <span className="tag tag-category">{place.category}</span>}
+          {visibleTags.map((tag) => (
+            <span key={tag} className="tag tag-practical" data-testid="card-practical-tag">
+              {tag}
+            </span>
+          ))}
+          {moreTagCount > 0 && <span className="tag tag-practical-more">+{moreTagCount}</span>}
           {place.room_id && place.author_name && (
             <span className="tag tag-author" data-testid="author-tag">
               <UserIcon size={11} /> {place.author_name}

@@ -11,21 +11,25 @@ import {
 } from '../lib/geo'
 import type { LatLng } from '../lib/geo'
 import { PLACE_SEARCH_PLACEHOLDER, matchesPlaceSearch } from '../lib/search'
+import { normalizeTags, orderTags } from '../lib/tags'
 import { PlaceCard } from './PlaceCard'
 import { PlaceListItem } from './PlaceListItem'
 import { PlaceAlbumItem } from './PlaceAlbumItem'
+import { RecommendModal } from './RecommendModal'
 import {
   AlbumViewIcon,
   CardViewIcon,
   CheckIcon,
   ChevronDownIcon,
   CloseIcon,
+  DiceIcon,
   FilterIcon,
   InboxIcon,
   ListViewIcon,
   PinIcon,
   ResetIcon,
   SearchIcon,
+  TagIcon,
 } from './Icons'
 
 interface BoardPageProps {
@@ -179,6 +183,10 @@ export function BoardPage({
 }: BoardPageProps) {
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
+  // 실용 태그 필터 — 고른 태그를 모두 가진 장소만 (여러 개 선택 가능)
+  const [tagFilters, setTagFilters] = useState<string[]>([])
+  // 🎲 `오늘 어디 갈까?` 추천 뽑기 모달
+  const [recommendOpen, setRecommendOpen] = useState(false)
   const [search, setSearch] = useState('')
   // 🎛️ 필터 패널(상태 칩·지역·카테고리·가까운 순) 접기/펼치기 — 기본은 접힘(초미니멀 상단)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -254,6 +262,12 @@ export function BoardPage({
 
   const regions = useMemo(() => uniqueSorted(places.map((p) => regionLabel(p.region))), [places])
   const categories = useMemo(() => uniqueSorted(places.map((p) => p.category)), [places])
+  // 필터에 보여 줄 태그 — 지금 장소들에 붙어 있는 실용 태그만 (프리셋 순서 우선)
+  const availableTags = useMemo(() => {
+    const set = new Set<string>()
+    places.forEach((p) => normalizeTags(p.tags).forEach((t) => set.add(t)))
+    return orderTags(Array.from(set))
+  }, [places])
 
   const counts = useMemo(
     () => ({
@@ -271,10 +285,14 @@ export function BoardPage({
       if (statusFilter !== 'all' && p.status !== statusFilter) return false
       if (regionFilter !== 'all' && regionLabel(p.region) !== regionFilter) return false
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false
+      if (tagFilters.length > 0) {
+        const tags = normalizeTags(p.tags)
+        if (!tagFilters.every((tag) => tags.includes(tag))) return false
+      }
       if (search.trim() && !matchesPlaceSearch(p, search)) return false
       return true
     })
-  }, [places, statusFilter, regionFilter, categoryFilter, search])
+  }, [places, statusFilter, regionFilter, categoryFilter, tagFilters, search])
 
   // 📍 가까운 순이 켜져 있으면: 상태 그룹(가볼 곳 위 / 다녀온 곳 아래) 안에서 가까운 순으로,
   // 좌표가 없는 장소는 같은 그룹의 맨 뒤로 보낸다. 끄면 기존 내 순서 그대로.
@@ -305,7 +323,12 @@ export function BoardPage({
     return map
   }, [filtered, nearbyOn, nearbyPos])
 
-  const isFullView = statusFilter === 'all' && regionFilter === 'all' && categoryFilter === 'all' && !search.trim()
+  const isFullView =
+    statusFilter === 'all' &&
+    regionFilter === 'all' &&
+    categoryFilter === 'all' &&
+    tagFilters.length === 0 &&
+    !search.trim()
   /** 순서 변경(드래그)은 필터/검색이 없는 전체 보기일 때만 — 가까운 순 정렬 중에는 거리순이 우선이라 꺼둔다 */
   const canReorder = isFullView && !nearbyOn
 
@@ -667,6 +690,7 @@ export function BoardPage({
     onStatusFilterChange('all')
     setRegionFilter('all')
     setCategoryFilter('all')
+    setTagFilters([])
     setSearch('')
     // 필터 패널 안의 정렬(가까운 순)까지 함께 초기화
     if (nearbyOn) {
@@ -707,11 +731,12 @@ export function BoardPage({
     setPendingDelete(null)
   }, [])
 
-  // 필터 버튼 활성 배지 개수 — 상태·지역·카테고리·가까운 순 중 켜진 항목 수 (검색어는 입력칸에 보이므로 제외)
+  // 필터 버튼 활성 배지 개수 — 상태·지역·카테고리·태그·가까운 순 중 켜진 항목 수 (검색어는 입력칸에 보이므로 제외)
   const activeFilterCount =
     (statusFilter !== 'all' ? 1 : 0) +
     (regionFilter !== 'all' ? 1 : 0) +
     (categoryFilter !== 'all' ? 1 : 0) +
+    (tagFilters.length > 0 ? 1 : 0) +
     (nearbyOn ? 1 : 0)
 
   // 검색어·필터·정렬 중 하나라도 켜져 있을 때만 조그만 「초기화」 칩을 보여 준다
@@ -827,6 +852,16 @@ export function BoardPage({
         <p className="board-hero-sub" data-testid="board-hero-sub">
           {heroSub}
         </p>
+        <div className="board-hero-extra">
+          <button
+            type="button"
+            className="hero-recommend-btn"
+            data-testid="recommend-open"
+            onClick={() => setRecommendOpen(true)}
+          >
+            <DiceIcon size={15} /> 오늘 어디 갈까?
+          </button>
+        </div>
       </div>
 
       {(hasAnyActive || nearbyOn) && (
@@ -995,6 +1030,34 @@ export function BoardPage({
                 </button>
               )}
             </div>
+
+            {availableTags.length > 0 && (
+              <div className="filter-tag-row" role="group" aria-label="실용 태그 필터">
+                <span className="filter-tag-label">
+                  <TagIcon size={13} /> 태그
+                </span>
+                <div className="filter-chips-track filter-tag-track">
+                  {availableTags.map((tag) => {
+                    const active = tagFilters.includes(tag)
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        className={`tag-filter-chip${active ? ' active' : ''}`}
+                        data-testid={`tag-filter-${tag}`}
+                        aria-pressed={active}
+                        onClick={() =>
+                          setTagFilters((prev) => (active ? prev.filter((t) => t !== tag) : [...prev, tag]))
+                        }
+                      >
+                        {active && <CheckIcon size={11} strokeWidth={2.6} />}
+                        {tag}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1090,6 +1153,17 @@ export function BoardPage({
           </div>
         </div>
       )}
+
+      <RecommendModal
+        open={recommendOpen}
+        places={places}
+        onClose={() => setRecommendOpen(false)}
+        onOpenDetail={(place) => {
+          setRecommendOpen(false)
+          onOpenDetail(place)
+        }}
+        onNotify={onNotify}
+      />
     </section>
   )
 }

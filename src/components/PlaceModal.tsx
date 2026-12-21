@@ -11,6 +11,7 @@ import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 import { compressImageFile, formatBytes } from '../lib/imageCompress'
+import { PRESET_TAGS, orderTags } from '../lib/tags'
 import {
   NoApiKeyError,
   cropImageByBox,
@@ -35,6 +36,7 @@ import {
   PlusIcon,
   SearchIcon,
   SparklesIcon,
+  TagIcon,
   TrashIcon,
 } from './Icons'
 
@@ -53,6 +55,8 @@ export interface PlaceFormData {
   lat: number | null
   lng: number | null
   pin_rotation: number
+  /** 실용 태그 (아이 동반 · 주차 편함 · 실내/비 오는 날 …) */
+  tags: string[]
 }
 
 interface PlaceModalProps {
@@ -88,6 +92,7 @@ interface Draft {
   lat: string
   lng: string
   pin_rotation: number
+  tags: string[]
 }
 
 interface Banner {
@@ -130,6 +135,7 @@ function draftFromPlace(place: Place | null): Draft {
       lat: '',
       lng: '',
       pin_rotation: randomPinRotation(),
+      tags: [],
     }
   }
   // 구버전 데이터: url 칸에 지도 도메인 주소만 있으면 지도 링크(map_url)로 옮겨 보여 줍니다.
@@ -150,6 +156,7 @@ function draftFromPlace(place: Place | null): Draft {
     lat: place.lat !== null ? String(place.lat) : '',
     lng: place.lng !== null ? String(place.lng) : '',
     pin_rotation: place.pin_rotation,
+    tags: [...(place.tags ?? [])],
   }
 }
 
@@ -277,7 +284,10 @@ export function PlaceModal({
     setFormError('')
     setConfirmDelete(false)
     setExpandedConn(null)
-    setDetailsOpen(Boolean(place) || Boolean(next.summary.trim() || next.memo.trim() || next.image_url.trim()))
+    setDetailsOpen(
+      Boolean(place) ||
+        Boolean(next.summary.trim() || next.memo.trim() || next.image_url.trim() || next.tags.length > 0),
+    )
     setLinkMsg(null)
     setLinkBusy(false)
     setCaptureDataUrl('')
@@ -317,8 +327,8 @@ export function PlaceModal({
   // 자동 추출·링크 채우기·사진 선택 등으로 요약·메모·대표 이미지 중 하나라도 값이 생기면 「더 적기」를 펼친다
   useEffect(() => {
     if (!open) return
-    if (draft.summary.trim() || draft.memo.trim() || draft.image_url.trim()) setDetailsOpen(true)
-  }, [open, draft.summary, draft.memo, draft.image_url])
+    if (draft.summary.trim() || draft.memo.trim() || draft.image_url.trim() || draft.tags.length > 0) setDetailsOpen(true)
+  }, [open, draft.summary, draft.memo, draft.image_url, draft.tags.length])
 
   // iOS Safari 뒷페이지 스크롤 완전 잠금 (참조 카운트 — 모달 전환 시 스크롤 위치 유지)
   useBodyScrollLock(open)
@@ -1045,6 +1055,7 @@ export function PlaceModal({
       lat,
       lng,
       pin_rotation: clampRotation(d.pin_rotation),
+      tags: orderTags(d.tags),
     }
     onSave(data, place?.id ?? null)
   }
@@ -1056,7 +1067,12 @@ export function PlaceModal({
   const smartBusy = kakaoBusy || linkBusy
   // 카카오·네이버 사진 후보를 합쳐 최대 12장까지 보여 줍니다.
   const visibleKakaoImages = kakaoImages.filter((img) => !brokenImages[img.thumbnailUrl]).slice(0, 12)
-  const detailsCount = [draft.summary.trim(), draft.memo.trim(), draft.image_url.trim()].filter(Boolean).length
+  const detailsCount = [
+    draft.summary.trim(),
+    draft.memo.trim(),
+    draft.image_url.trim(),
+    draft.tags.length > 0 ? 'tags' : '',
+  ].filter(Boolean).length
 
   return (
     <div
@@ -1299,13 +1315,43 @@ export function PlaceModal({
             >
               <span className="place-more-label">더 적기</span>
               <span className="place-more-hint">
-                {detailsCount > 0 ? `요약·메모·사진 ${detailsCount}개 적음` : '한 줄 요약 · 내 메모 · 대표 이미지'}
+                {detailsCount > 0 ? `요약·메모·사진·태그 ${detailsCount}개 적음` : '한 줄 요약 · 내 메모 · 태그 · 대표 이미지'}
               </span>
               <ChevronDownIcon size={14} className="place-more-caret" />
             </button>
 
             {detailsOpen && (
               <div className="place-more-panel" id="place-more-panel">
+                {/* 실용 태그 — 탭으로 여러 개 고르기 */}
+                <div className="field">
+                  <span className="field-label" id="place-tags-label">
+                    <TagIcon size={13} /> 실용 태그
+                  </span>
+                  <div className="practical-tag-picker" role="group" aria-labelledby="place-tags-label">
+                    {PRESET_TAGS.map((tag) => {
+                      const active = draft.tags.includes(tag)
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          className={`practical-tag-chip${active ? ' active' : ''}`}
+                          aria-pressed={active}
+                          data-testid={`place-tag-${tag}`}
+                          onClick={() =>
+                            update(
+                              'tags',
+                              active ? draft.tags.filter((t) => t !== tag) : orderTags([...draft.tags, tag]),
+                            )
+                          }
+                        >
+                          {active && <CheckIcon size={11} strokeWidth={2.6} />}
+                          {tag}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
                 <div className="field">
                   <label className="field-label" htmlFor="place-summary">
                     한 줄 요약

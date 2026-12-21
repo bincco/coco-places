@@ -3,16 +3,10 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place } from '../types'
 import { formatDistance } from '../lib/geo'
 import { inferRegionFromAddress } from '../lib/kakao'
+import { visitBadgeLabel } from '../lib/visits'
 import { CoverFallback } from './CoverFallback'
 import { CloseIcon, PinIcon } from './Icons'
 import { VisitStamp } from './VisitStamp'
-
-function formatVisitedDate(iso: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. 방문`
-}
 
 export interface PlaceAlbumItemProps {
   place: Place
@@ -58,6 +52,7 @@ export function PlaceAlbumItem({
   const imageSrc = place.image_url.trim()
   const isVisited = place.status === 'visited'
   const regionLabel = place.region ? (inferRegionFromAddress(place.region) || place.region).trim() : ''
+  const visitLabel = isVisited ? visitBadgeLabel(place) : ''
 
   useEffect(() => {
     setImgError(false)
@@ -167,7 +162,7 @@ export function PlaceAlbumItem({
         )}
         {isVisited && (
           <span className="album-visited-date" data-testid="visited-date-badge">
-            {formatVisitedDate(place.visited_at) || '방문함'}
+            {visitLabel || '방문함'}
           </span>
         )}
         <span className="album-title">{place.title}</span>

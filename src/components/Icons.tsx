@@ -484,6 +484,65 @@ export function CrownIcon({ size = 14, className = '', strokeWidth = 1.8, style 
   )
 }
 
+/** 얇은 라인 공유하기 — 상세 창 공유 버튼 (상자에서 위로 나가는 화살표) */
+export function ShareIcon({ size = 15, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('share', size, className, strokeWidth, style)}>
+      <path d="M12 3.8v10.6" />
+      <path d="m8.2 7.4 3.8-3.6 3.8 3.6" />
+      <path d="M7.6 11H6a1.6 1.6 0 0 0-1.6 1.6v6a1.6 1.6 0 0 0 1.6 1.6h12a1.6 1.6 0 0 0 1.6-1.6v-6A1.6 1.6 0 0 0 18 11h-1.6" />
+    </svg>
+  )
+}
+
+/** 얇은 라인 또 갈래(되돌아가는 화살표 두 개) — `또 갈래` 토글 칩 · 재방문 표시 */
+export function RepeatIcon({ size = 14, className = '', strokeWidth = 1.9, style }: IconProps) {
+  return (
+    <svg {...svgProps('repeat', size, className, strokeWidth, style)}>
+      <path d="M4.4 11.4a7.6 7.6 0 0 1 12.8-5.5l2.4 2.3" />
+      <path d="M19.6 4.2v4.2h-4.2" />
+      <path d="M19.6 12.6a7.6 7.6 0 0 1-12.8 5.5l-2.4-2.3" />
+      <path d="M4.4 19.8v-4.2h4.2" />
+    </svg>
+  )
+}
+
+/** 얇은 라인 태그 — 실용 태그 · 태그 필터 */
+export function TagIcon({ size = 13, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('tag', size, className, strokeWidth, style)}>
+      <path d="M4.6 5.8a1.2 1.2 0 0 1 1.2-1.2h5.4l8.4 8.4a1.4 1.4 0 0 1 0 2l-4.6 4.6a1.4 1.4 0 0 1-2 0L4.6 11.2V5.8Z" />
+      <circle cx="8.4" cy="8.4" r="1.3" />
+    </svg>
+  )
+}
+
+/** 얇은 라인 주사위 — `오늘 어디 갈까?` 추천 뽑기 · 다시 뽑기 */
+export function DiceIcon({ size = 15, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('dice', size, className, strokeWidth, style)}>
+      <rect x="4.4" y="4.4" width="15.2" height="15.2" rx="3.4" />
+      <circle cx="8.7" cy="8.7" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15.3" cy="8.7" r="1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
+      <circle cx="8.7" cy="15.3" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15.3" cy="15.3" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** 얇은 라인 달력 — 방문 날짜 고르기 */
+export function CalendarIcon({ size = 14, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('calendar', size, className, strokeWidth, style)}>
+      <rect x="4.2" y="5.6" width="15.6" height="14.4" rx="2.4" />
+      <path d="M4.6 10h14.8" />
+      <path d="M8.4 3.8v3.4" />
+      <path d="M15.6 3.8v3.4" />
+    </svg>
+  )
+}
+
 /** 빈 목록 — 모아보기 빈 화면 */
 export function InboxIcon({ size = 26, className = '', strokeWidth = 1.7, style }: IconProps) {
   return (
