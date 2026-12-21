@@ -354,19 +354,149 @@ function normalizeAddressMatch(match: string): string | undefined {
   return out.length >= 7 ? out : undefined
 }
 
-function findAddressMatch(line: string): { address: string; index: number } | undefined {
-  if (/https?:\/\//i.test(line)) return undefined
+/** 주소가 지도 링크(https://naver.me/…)와 같은 줄에 있어도 찾을 수 있게 URL·끝 구분 기호(: |)를 뗀 문자열 */
+function stripUrlFromAddressLine(line: string): string {
+  return line
+    .replace(URL_IN_YT_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s:：|]+$/g, '')
+    .trim()
+}
+
+function findAddressMatch(line: string): { address: string; index: number; source: string } | undefined {
+  const cleanedLine = stripUrlFromAddressLine(line)
+  if (!cleanedLine) return undefined
   ADDRESS_RE.lastIndex = 0
   let m: RegExpExecArray | null
-  while ((m = ADDRESS_RE.exec(line)) !== null) {
+  while ((m = ADDRESS_RE.exec(cleanedLine)) !== null) {
     const addr = normalizeAddressMatch(m[0])
-    if (addr) return { address: addr, index: m.index }
+    if (addr) return { address: addr, index: m.index, source: cleanedLine }
     if (m[0].length === 0) ADDRESS_RE.lastIndex++
   }
   return undefined
 }
 
-/** 설명글 각 줄에서 한국 도로명·지번 주소 첫 번째를 꺼낸다. 예) '📍 대구 북구 옥산로 53' → '대구 북구 옥산로 53' */
+// 번지 없는 행정구역 폴백: '시/도 + 구/군/시' 또는 '구/군/시 + 동/읍/면/리/가' 최소 2단어
+const FALLBACK_SIGUNGU_SRC = '[가-힣]{1,4}(?:구|군|시)'
+const FALLBACK_DONG_SRC = '(?:[가-힣]{1,5}(?:동|읍|면|리)|[가-힣]{1,5}\\d+가)'
+const FALLBACK_ADDR_SRC = `(?:(?:${PROVINCE_RE_SRC})\\s+${FALLBACK_SIGUNGU_SRC}(?:\\s+${FALLBACK_SIGUNGU_SRC})?(?:\\s+${FALLBACK_DONG_SRC}(?:\\s+${FALLBACK_DONG_SRC})?)?|${FALLBACK_SIGUNGU_SRC}(?:\\s+${FALLBACK_SIGUNGU_SRC})?\\s+${FALLBACK_DONG_SRC}(?:\\s+${FALLBACK_DONG_SRC})?)`
+const FALLBACK_ADDR_RE = new RegExp(`(?<![가-힣A-Za-z0-9])${FALLBACK_ADDR_SRC}(?![가-힣A-Za-z0-9])`, 'g')
+const FALLBACK_SIGUNGU_TOKEN_RE = new RegExp(`^${FALLBACK_SIGUNGU_SRC}$`)
+const FALLBACK_DONG_TOKEN_RE = new RegExp(`^${FALLBACK_DONG_SRC}$`)
+// 행정구역 접미사로 끝나지만 주소가 아닌 흔한 단어(오탐 제외)
+const GENERIC_ADMIN_WORDS = new Set([
+  '친구', '가구', '연구', '도구', '축구', '야구', '식구', '지구', '문구', '배구', '농구', '광구', '어구',
+  '육군', '해군', '공군', '장군',
+  '도시', '잠시', '혹시', '당시', '동시', '상시', '임시', '무시', '개시', '실시', '전시',
+  '운동', '활동', '행동', '변동', '공동', '이동', '자동', '노동', '감동', '충동', '협동', '아동', '유동', '진동',
+  '파동', '작동', '구동', '시동', '제동', '출동', '태동', '대동', '소동', '부동',
+  '화면', '장면', '표면', '이면', '측면', '단면', '전면', '후면', '내면', '외면', '수면', '라면',
+  '유리', '정리', '거리', '머리', '다리', '허리', '요리', '조리', '관리', '처리', '논리', '원리', '물리', '심리',
+  '권리', '자리', '소리', '서리', '궁리', '빨리', '국가', '평가', '추가', '작가', '화가',
+])
+const ADDRESS_STOP_WORDS = new Set([
+  '인근', '근처', '부근', '근방', '주변', '일대', '앞', '뒤', '옆', '건너편', '맞은편', '방면', '쪽', '부터', '까지',
+])
+const LANDMARK_TOKEN_RE =
+  /(?:역|출구|입구|공원|시장|광장|대학교|대학|병원|학교|성당|교회|사찰|터미널|주차장|아파트|빌딩|타워|백화점|마트|센터|플라자|은행|약국|호텔|리조트|해수욕장|해변|계곡|저수지|항구|포구|사거리|교차로|오거리|정류장|박물관|미술관|도서관|체육관|경기장|휴게소|유원지|유적지|전망대|스카이워크|케이블카)$/
+const LOCATION_CUE_RE = /(?:위치|주소|오시는\s?길|찾아오시는\s?길|location|address|📍|🚩|🏠|📌)/i
+
+/** 폴백 매치 토큰을 '시도(+시군구…)' 또는 '시군구+동…' 형태만 남기고 자른다 */
+function trimFallbackAddressTokens(tokens: string[]): string[] | undefined {
+  const kept: string[] = []
+  for (const token of tokens) {
+    if (kept.length >= 4) break
+    const prev = kept[kept.length - 1]
+    if (!prev) {
+      if (PROVINCE_ONLY_RE.test(token) || (FALLBACK_SIGUNGU_TOKEN_RE.test(token) && !GENERIC_ADMIN_WORDS.has(token))) {
+        kept.push(token)
+        continue
+      }
+      return undefined
+    }
+    if (kept.length === 1 && PROVINCE_ONLY_RE.test(prev)) {
+      if (FALLBACK_SIGUNGU_TOKEN_RE.test(token) && !PROVINCE_ONLY_RE.test(token) && !GENERIC_ADMIN_WORDS.has(token)) {
+        kept.push(token)
+        continue
+      }
+      break
+    }
+    if (FALLBACK_DONG_TOKEN_RE.test(token) && !GENERIC_ADMIN_WORDS.has(token)) {
+      kept.push(token)
+      continue
+    }
+    // '경기 성남시 분당구'처럼 시군구 뒤에 구가 하나 더 오는 경우
+    const chainAfterProvince = kept.slice(1)
+    const sigunguChainOk = (chainAfterProvince.length > 0 ? chainAfterProvince : kept).every(
+      (t) => FALLBACK_SIGUNGU_TOKEN_RE.test(t) && !PROVINCE_ONLY_RE.test(t) && !GENERIC_ADMIN_WORDS.has(t),
+    )
+    if (sigunguChainOk && FALLBACK_SIGUNGU_TOKEN_RE.test(token) && !PROVINCE_ONLY_RE.test(token) && !GENERIC_ADMIN_WORDS.has(token)) {
+      kept.push(token)
+      continue
+    }
+    break
+  }
+  if (kept.length < 2) return undefined
+  // '시도 + 시군구' 또는 '시군구 + 동/읍/면/리/가' 최소 2단어인지 확인
+  const firstIsProvince = PROVINCE_ONLY_RE.test(kept[0])
+  const secondIsSigungu = FALLBACK_SIGUNGU_TOKEN_RE.test(kept[1]) && !PROVINCE_ONLY_RE.test(kept[1]) && !GENERIC_ADMIN_WORDS.has(kept[1])
+  const secondIsDong = FALLBACK_DONG_TOKEN_RE.test(kept[1]) && !GENERIC_ADMIN_WORDS.has(kept[1])
+  if (firstIsProvince ? !secondIsSigungu : !(secondIsSigungu || secondIsDong)) return undefined
+  return kept
+}
+
+/** 행정구역 뒤에 붙은 역·출구 같은 랜드마크 토큰을 최대 3개까지 이어 붙인다 (예: '석계역 1번출구') */
+function extractLandmarkTail(rest: string): string[] {
+  const out: string[] = []
+  for (const raw of rest.trim().split(/\s+/)) {
+    if (!raw) break
+    const token = raw.replace(/^[([{"'·~]+|[)\]}"'·~,.;:!?]+$/g, '')
+    if (!token || ADDRESS_STOP_WORDS.has(token)) break
+    if (token.length < 2 || token.length > 12) break
+    if (LANDMARK_TOKEN_RE.test(token)) {
+      out.push(token)
+      if (out.length >= 3) break
+      continue
+    }
+    // '1번 출구'처럼 숫자 토큰 뒤에 랜드마크가 이어지는 경우는 통과
+    if (/^\d+(?:번|호)?$/.test(token) && out.length < 3) {
+      out.push(token)
+      continue
+    }
+    break
+  }
+  // 랜드마크 없이 숫자만 남았으면 버린다
+  while (out.length > 0 && !out.some((t) => LANDMARK_TOKEN_RE.test(t))) out.pop()
+  return out
+}
+
+function extractFallbackAddress(description: string): string | undefined {
+  const lines = description
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  // 위치·주소 라벨, 📍·🚩 이모지, 지도 링크가 있는 줄을 먼저 보고, 없으면 전체 줄을 순서대로 본다
+  const isCueLine = (l: string): boolean => LOCATION_CUE_RE.test(l) || Boolean(extractMapUrl(l))
+  const ordered = [...lines.filter(isCueLine), ...lines.filter((l) => !isCueLine(l))]
+  for (const rawLine of ordered) {
+    const cleanedLine = stripUrlFromAddressLine(rawLine)
+    if (!cleanedLine) continue
+    FALLBACK_ADDR_RE.lastIndex = 0
+    let m: RegExpExecArray | null
+    while ((m = FALLBACK_ADDR_RE.exec(cleanedLine)) !== null) {
+      const kept = trimFallbackAddressTokens(m[0].split(/\s+/).filter(Boolean))
+      if (kept) {
+        const tail = extractLandmarkTail(cleanedLine.slice(m.index + m[0].length))
+        return [...kept, ...tail].join(' ')
+      }
+      if (m[0].length === 0) FALLBACK_ADDR_RE.lastIndex++
+    }
+  }
+  return undefined
+}
+
+/** 설명글 각 줄에서 한국 도로명·지번 주소 첫 번째를 꺼낸다. 예) '📍 대구 북구 옥산로 53' → '대구 북구 옥산로 53'
+ *  번지가 없으면 '서울 노원구 월계동 석계역 1번출구' 같은 행정구역(+랜드마크) 폴백으로 찾는다. */
 function extractAddress(description: string): string | undefined {
   for (const rawLine of description.split(/\r?\n/)) {
     const line = rawLine.trim()
@@ -374,12 +504,19 @@ function extractAddress(description: string): string | undefined {
     const hit = findAddressMatch(line)
     if (hit) return hit.address
   }
-  return undefined
+  return extractFallbackAddress(description)
 }
 
 function looksLikeAddress(text: string): boolean {
   const m = text.match(ADDRESS_TEST_RE)
-  return Boolean(m && normalizeAddressMatch(m[0]))
+  if (m && normalizeAddressMatch(m[0])) return true
+  FALLBACK_ADDR_RE.lastIndex = 0
+  let fb: RegExpExecArray | null
+  while ((fb = FALLBACK_ADDR_RE.exec(text)) !== null) {
+    if (trimFallbackAddressTokens(fb[0].split(/\s+/).filter(Boolean))) return true
+    if (fb[0].length === 0) FALLBACK_ADDR_RE.lastIndex++
+  }
+  return false
 }
 
 const HINT_LABEL_RE =
@@ -472,7 +609,7 @@ function extractPlaceHint(description: string): string | undefined {
   for (const line of lines) {
     const hit = findAddressMatch(line)
     if (!hit || hit.index <= 0) continue
-    const hint = cleanPlaceHint(line.slice(0, hit.index))
+    const hint = cleanPlaceHint(hit.source.slice(0, hit.index))
     if (hint) return hint
   }
   // 5) 주소 줄 바로 앞뒤의 짧은 한 줄 이름
