@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import L from 'leaflet'
 import type { Place, PlaceStatus } from '../types'
 import { fallbackThumbDataUrl } from '../lib/imageFallback'
@@ -12,6 +13,8 @@ interface MapPageProps {
   onEdit: (place: Place) => void
   /** 핀 미리보기 카드가 열림/닫힘을 App 에 알려 — 카드와 겹치지 않게 플로팅 + 버튼을 숨긴다 */
   onPreviewOpenChange?: (open: boolean) => void
+  /** 포토맵 상단 공유방 전환 바 (App 이 RoomBar 를 넘겨준다) */
+  roomBar?: ReactNode
 }
 
 type PinnedPlace = Place & { lat: number; lng: number }
@@ -155,7 +158,7 @@ function PreviewCover({ place }: { place: Place }) {
   return <img className="map-detail-cover" src={src} alt={place.title} referrerPolicy="no-referrer" onError={() => setErr(true)} />
 }
 
-export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange }: MapPageProps) {
+export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, roomBar }: MapPageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markersLayerRef = useRef<L.LayerGroup | null>(null)
@@ -486,6 +489,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange }: 
         <div ref={containerRef} className={`leaflet-host${placingId ? ' placing-mode' : ''}`} />
 
         <div className="map-top-layer">
+          {roomBar}
           <div className="map-overlay-bar">
             <div className="map-search-row">
               <div className="map-search">

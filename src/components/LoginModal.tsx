@@ -25,6 +25,8 @@ interface LoginModalProps {
   onOpenLegal?: (tab: LegalTab) => void
   /** 그 위에 다른 모달(약관 등)이 열려 있을 때는 Esc·배경 클릭으로 닫지 않는다 */
   suspended?: boolean
+  /** 초대 링크(?join=CODE)로 들어와 로그인 전일 때 안내 문구 */
+  inviteNotice?: string | null
 }
 
 type PasswordMode = 'login' | 'signup' | 'reset'
@@ -104,6 +106,7 @@ export function LoginModal({
   onPasswordReset,
   onOpenLegal,
   suspended = false,
+  inviteNotice = null,
 }: LoginModalProps) {
   // iOS Safari 뒷페이지 스크롤 완전 잠금
   useBodyScrollLock(open)
@@ -304,6 +307,12 @@ export function LoginModal({
             </h2>
             <p className="modal-desc login-hero-sub">{heroSub}</p>
           </div>
+
+          {inviteNotice && (
+            <p className="login-notice login-notice--info" role="status" data-testid="login-invite-notice">
+              {inviteNotice}
+            </p>
+          )}
 
           <form className="login-form" onSubmit={handlePasswordSubmit} noValidate>
             <div className="login-field">

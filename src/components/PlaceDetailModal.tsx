@@ -148,6 +148,11 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
             <RegionMapButton place={place} />
             {place.category && <span className="tag tag-category">{place.category}</span>}
             {isVisited && <span className="tag tag-visited">{visitedLabel}</span>}
+            {place.room_id && place.author_name && (
+              <span className="tag tag-author" data-testid="author-tag">
+                👤 {place.author_name} 님이 담음
+              </span>
+            )}
           </div>
 
           <h3 className="detail-title">{title}</h3>

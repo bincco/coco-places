@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { Place, PlaceStatus, ViewMode } from '../types'
 import { loadViewMode, saveViewMode } from '../lib/storage'
 import {
@@ -30,6 +30,10 @@ interface BoardPageProps {
   onStatusFilterChange: (value: StatusFilter) => void
   /** 가까운 순 정렬 안내 등 모달 밖 토스트 */
   onNotify?: (message: string) => void
+  /** 모아보기 상단 공유방 전환 바 (App 이 RoomBar 를 넘겨준다) */
+  roomBar?: ReactNode
+  /** 지금 보고 있는 공유방 — 있으면 빈 화면·안내 문구가 공유방 맥락으로 바뀐다 */
+  roomContext?: { name: string; emoji: string } | null
 }
 
 export type StatusFilter = 'all' | PlaceStatus
@@ -139,6 +143,8 @@ export function BoardPage({
   statusFilter,
   onStatusFilterChange,
   onNotify,
+  roomBar,
+  roomContext = null,
 }: BoardPageProps) {
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -636,7 +642,9 @@ export function BoardPage({
   const wishLeft = counts.wish
   const heroSub =
     places.length === 0
-      ? '아직 저장한 장소가 없어요. 가고 싶은 곳을 처음 담아 볼까요?'
+      ? roomContext
+        ? `「${roomContext.emoji} ${roomContext.name}」에 아직 담긴 장소가 없어요. 함께 가고 싶은 곳을 처음 담아 볼까요?`
+        : '아직 저장한 장소가 없어요. 가고 싶은 곳을 처음 담아 볼까요?'
       : wishLeft === 0
         ? `저장한 장소 ${places.length}곳 모두 다녀왔어요`
         : `저장한 장소 ${places.length}곳 중 ${wishLeft}곳은 아직 가보기 전이에요`
@@ -649,6 +657,8 @@ export function BoardPage({
         </h1>
         <p className="board-hero-sub">{heroSub}</p>
       </div>
+
+      {roomBar}
 
       <div className="filter-panel">
         <div className="search-wrap">
@@ -832,10 +842,18 @@ export function BoardPage({
           <div className="empty-emoji" aria-hidden="true">
             📭
           </div>
-          <h3 className="empty-title">{places.length === 0 ? '아직 수집한 장소가 없어요' : '조건에 맞는 장소가 없어요'}</h3>
+          <h3 className="empty-title">
+            {places.length === 0
+              ? roomContext
+                ? '공유방에 아직 장소가 없어요'
+                : '아직 수집한 장소가 없어요'
+              : '조건에 맞는 장소가 없어요'}
+          </h3>
           <p className="empty-desc">
             {places.length === 0
-              ? '캡처 이미지나 링크로 가고 싶은 곳, 다녀온 곳을 모아 보세요.'
+              ? roomContext
+                ? '함께 가고 싶은 곳을 + 장소 담기로 올려 보세요. 방 멤버 모두에게 보여요.'
+                : '캡처 이미지나 링크로 가고 싶은 곳, 다녀온 곳을 모아 보세요.'
               : '필터를 바꾸거나 검색어를 지워 보세요.'}
           </p>
           <div className="empty-actions">

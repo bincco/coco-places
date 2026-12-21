@@ -166,6 +166,11 @@ export function PlaceCard({
           {place.region && <RegionMapButton place={place} />}
           {place.category && <span className="tag tag-category">{place.category}</span>}
           {isVisited && <span className="tag tag-visited">{formatVisitedDate(place.visited_at) || '방문함'}</span>}
+          {place.room_id && place.author_name && (
+            <span className="tag tag-author" data-testid="author-tag">
+              👤 {place.author_name}
+            </span>
+          )}
         </div>
         <h3 className="card-title">{place.title}</h3>
         {place.summary && <p className="card-summary">{place.summary}</p>}
