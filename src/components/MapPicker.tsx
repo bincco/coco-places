@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Place } from '../types'
+import { inferRegionFromAddress } from '../lib/kakao'
 import { buildMapChoices, hasMapData } from '../lib/mapLinks'
 
 interface MapPickerProps {
@@ -20,7 +21,7 @@ export function MapPicker({ place, onClose }: MapPickerProps) {
 
   const choices = buildMapChoices(place)
   const ready = hasMapData(place)
-  const region = place.region.trim()
+  const region = (inferRegionFromAddress(place.region) || place.region).trim()
 
   return createPortal(
     <div
@@ -92,6 +93,8 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
   const ready = hasMapData(place)
   const isList = variant === 'list'
   const isVisited = place.status === 'visited'
+  // 저장된 region 이 상세 주소여도 배지에는 짧은 지역명만 표시한다(예: '경북 성주군 월항면 …' → '성주').
+  const regionLabel = (inferRegionFromAddress(place.region) || place.region).trim()
   const baseClass = isList
     ? `list-region-btn region-map-btn${ready ? '' : ' is-empty'} ${isVisited ? 'is-visited' : 'is-wish'}`
     : `${className ?? 'tag tag-region'} region-map-btn${ready ? '' : ' is-empty'}`
@@ -105,8 +108,8 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
         aria-expanded={open}
         aria-label={
           isList
-            ? `📍 ${place.region || '지역 없음'} — 지도에서 열기 (${isVisited ? '다녀온 곳' : '가볼 곳'})`
-            : `📍 ${place.region || '지역'} — 지도에서 열기`
+            ? `📍 ${regionLabel || '지역 없음'} — 지도에서 열기 (${isVisited ? '다녀온 곳' : '가볼 곳'})`
+            : `📍 ${regionLabel || '지역'} — 지도에서 열기`
         }
         title={ready ? '지도 앱으로 열기' : '지도 링크·좌표 없음 — 장소명으로 검색'}
         onClick={(e) => {
@@ -117,14 +120,14 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
         {isList ? (
           <>
             <span className="list-pin" aria-hidden="true" />
-            <span className="list-region-text">{place.region || '지역'}</span>
+            <span className="list-region-text">{regionLabel || '지역'}</span>
             <span className="list-region-caret" aria-hidden="true">
               ▾
             </span>
           </>
         ) : (
           <>
-            📍 {place.region || '지역'}
+            📍 {regionLabel || '지역'}
             <span className="region-map-caret" aria-hidden="true">
               ▾
             </span>

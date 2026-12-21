@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import type { Place, PlaceStatus, ViewMode } from '../types'
 import { loadViewMode, saveViewMode } from '../lib/storage'
+import { inferRegionFromAddress } from '../lib/kakao'
 import {
   describeGeolocationError,
   getCurrentPosition,
@@ -96,6 +97,11 @@ interface Box {
 
 function uniqueSorted(values: string[]): string[] {
   return Array.from(new Set(values.map((v) => v.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko'))
+}
+
+/** 저장된 region(짧은 지역명 또는 상세 주소)에서 배지·필터용 짧은 지역명을 얻습니다. */
+function regionLabel(region: string): string {
+  return (inferRegionFromAddress(region) || region).trim()
 }
 
 /**
@@ -197,7 +203,7 @@ export function BoardPage({
   const onReorderRef = useRef(onReorderPlaces)
   onReorderRef.current = onReorderPlaces
 
-  const regions = useMemo(() => uniqueSorted(places.map((p) => p.region)), [places])
+  const regions = useMemo(() => uniqueSorted(places.map((p) => regionLabel(p.region))), [places])
   const categories = useMemo(() => uniqueSorted(places.map((p) => p.category)), [places])
 
   const counts = useMemo(
@@ -215,7 +221,7 @@ export function BoardPage({
     const q = search.trim().toLowerCase()
     return places.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false
-      if (regionFilter !== 'all' && p.region !== regionFilter) return false
+      if (regionFilter !== 'all' && regionLabel(p.region) !== regionFilter) return false
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false
       if (q) {
         const haystack = [p.title, p.summary, p.memo, p.region, p.category].join(' ').toLowerCase()

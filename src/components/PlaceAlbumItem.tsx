@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Place } from '../types'
 import { formatDistance } from '../lib/geo'
+import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
 
 export interface PlaceAlbumItemProps {
@@ -47,6 +48,7 @@ export function PlaceAlbumItem({
   const [imgError, setImgError] = useState(false)
   const imageSrc = place.image_url.trim()
   const isVisited = place.status === 'visited'
+  const regionLabel = place.region ? (inferRegionFromAddress(place.region) || place.region).trim() : ''
 
   useEffect(() => {
     setImgError(false)
@@ -135,7 +137,7 @@ export function PlaceAlbumItem({
       {!editing && (
         <span className={`album-badge${isVisited ? ' is-visited' : ' is-wish'}`}>
           <span className="album-dot" aria-hidden="true" />
-          {place.region && <span className="album-region">{place.region}</span>}
+          {regionLabel && <span className="album-region">{regionLabel}</span>}
         </span>
       )}
 

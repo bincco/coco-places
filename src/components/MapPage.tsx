@@ -4,6 +4,7 @@ import L from 'leaflet'
 import type { Place, PlaceStatus } from '../types'
 import { fallbackThumbDataUrl } from '../lib/imageFallback'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
+import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
 import { MapPicker, RegionMapButton } from './MapPicker'
 
@@ -140,6 +141,11 @@ function formatVisitedDate(iso: string | null): string {
   return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. 방문`
 }
 
+/** 저장된 region(짧은 지역명 또는 상세 주소)에서 배지·필터용 짧은 지역명을 얻습니다. */
+function regionLabel(region: string): string {
+  return (inferRegionFromAddress(region) || region).trim()
+}
+
 function matchesSearch(place: Place, query: string): boolean {
   if (!query) return true
   const haystack = [place.title, place.summary, place.memo, place.region, place.category].join(' ').toLowerCase()
@@ -185,7 +191,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
 
   const regions = useMemo(
     () =>
-      Array.from(new Set(places.map((p) => p.region.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko')),
+      Array.from(new Set(places.map((p) => regionLabel(p.region)).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko')),
     [places],
   )
 
@@ -195,7 +201,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
   const scopedPlaces = useMemo(
     () =>
       places.filter(
-        (p) => (mapRegion === 'all' || p.region === mapRegion) && matchesSearch(p, query),
+        (p) => (mapRegion === 'all' || regionLabel(p.region) === mapRegion) && matchesSearch(p, query),
       ),
     [places, mapRegion, query],
   )
@@ -606,7 +612,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
                         <div className="drawer-item-info">
                           <span className="drawer-item-title">{p.title}</span>
                           <span className="drawer-item-tags">
-                            {p.region && <span className="tag tag-region">📍 {p.region}</span>}
+                            {p.region && <span className="tag tag-region">📍 {regionLabel(p.region)}</span>}
                             {p.category && <span className="tag tag-category">{p.category}</span>}
                             <span className={`tag ${p.status === 'visited' ? 'tag-visited' : 'tag-wish'}`}>
                               {p.status === 'visited' ? '다녀온 곳' : '가볼 곳'}

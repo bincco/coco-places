@@ -3,7 +3,7 @@ import type { ChangeEvent, ClipboardEvent as ReactClipboardEvent, KeyboardEvent 
 import type { ApiKeys, ExtractedInfo, Place, PlaceStatus } from '../types'
 import { CATEGORY_SUGGESTIONS, REGION_SUGGESTIONS } from '../types'
 import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
-import { buildKakaoQuery, inferRegionFromAddress, searchKakaoPlace, suggestCategoryFromKakao } from '../lib/kakao'
+import { buildKakaoQuery, searchKakaoPlace, suggestCategoryFromKakao } from '../lib/kakao'
 import { suggestCategoryFromText } from '../lib/category'
 import type { KakaoImage, KakaoPlace } from '../lib/kakao'
 import { isMapUrl } from '../lib/mapLinks'
@@ -463,14 +463,17 @@ export function PlaceModal({
         filled.push('카테고리')
       }
     }
+    // 주소 / 지역 칸에는 상세 주소를 그대로 저장한다(예: '경북 성주군 월항면 주산로 454').
+    // 상세 주소가 없을 때만 API가 추론한 짧은 지역명('성주' 등)을 쓴다.
+    const detailedAddress = (candidate.roadAddress || candidate.address).trim()
     if (!next.region.trim()) {
-      const region = (candidate.region || inferRegionFromAddress(candidate.roadAddress || candidate.address)).trim()
+      const region = (detailedAddress || candidate.region).trim()
       if (region) {
         next.region = region
-        filled.push('지역')
+        filled.push(detailedAddress ? '주소 / 지역(주소)' : '지역')
       }
     } else {
-      kept.push('지역')
+      kept.push('주소 / 지역')
     }
 
     if (Number.isFinite(candidate.lat) && Number.isFinite(candidate.lng)) {
@@ -479,16 +482,8 @@ export function PlaceModal({
       filled.push('좌표(lat·lng)')
     }
 
-    const addressLine = (candidate.roadAddress || candidate.address).trim()
-    const memoLines: string[] = []
-    if (addressLine && !next.memo.includes(addressLine)) memoLines.push(`주소: ${addressLine}`)
-    if (memoLines.length > 0) {
-      const memoWasEmpty = !next.memo.trim()
-      next.memo = memoWasEmpty ? memoLines.join('\n') : `${next.memo.trimEnd()}\n${memoLines.join('\n')}`
-      filled.push(memoWasEmpty ? '메모(주소)' : '메모에 주소 추가')
-    } else if (next.memo.trim()) {
-      kept.push('메모')
-    }
+    // 내 메모에는 주소를 자동으로 넣지 않는다.
+    if (next.memo.trim()) kept.push('메모')
 
     draftRef.current = next
     setDraft(next)
@@ -561,7 +556,7 @@ export function PlaceModal({
 
       const head =
         result.places.length > 0
-          ? `장소 후보 ${result.places.length}곳을 찾았어요. 맞는 곳을 누르면 지도 링크·좌표·지역·전화번호·홈페이지가 채워져요(SNS · 홈페이지 링크는 이미 있으면 유지).`
+          ? `장소 후보 ${result.places.length}곳을 찾았어요. 맞는 곳을 누르면 지도 링크·좌표·주소 / 지역·전화번호·홈페이지가 채워져요(SNS · 홈페이지 링크는 이미 있으면 유지).`
           : '장소 후보는 없고 사진 후보만 찾았어요.'
       setBarMsg({
         kind: result.places.length > 0 ? 'info' : 'warn',
@@ -579,7 +574,7 @@ export function PlaceModal({
     }
   }
 
-  /** 자동 채우기로 찾은 정보를 '빈 칸'에만 채웁니다. phone 은 전화번호 칸에, address 는 메모에 넣습니다. */
+  /** 자동 채우기로 찾은 정보를 '빈 칸'에만 채웁니다. phone 은 전화번호 칸에, address 는 주소 / 지역 칸에 넣습니다(메모에는 넣지 않음). */
   const applyExtracted = (
     info: ExtractedInfo,
   ): { filled: string[]; kept: string[]; phone: string; address: string } => {
@@ -601,7 +596,6 @@ export function PlaceModal({
 
     put('title', info.title, '장소명')
     put('summary', info.summary, '요약')
-    put('region', info.region, '지역')
     put('category', info.category, '카테고리')
 
     const phone = (info.phone ?? '').trim()
@@ -614,17 +608,17 @@ export function PlaceModal({
         kept.push('전화번호')
       }
     }
-    if (address) {
-      if (!next.memo.trim()) {
-        next.memo = `주소: ${address}`
-        filled.push('메모(주소)')
-      } else if (!next.memo.includes(address)) {
-        next.memo = `${next.memo.trimEnd()}\n주소: ${address}`
-        filled.push('메모(주소 추가)')
-      } else {
-        kept.push('메모')
+    // 상세 주소가 있으면 그대로, 없으면 짧은 지역명을 주소 / 지역 칸에 채운다. 내 메모에는 주소를 넣지 않는다.
+    const regionValue = address || (info.region ?? '').trim()
+    if (regionValue) {
+      if (!next.region.trim()) {
+        next.region = regionValue
+        filled.push(address ? '주소 / 지역(주소)' : '지역')
+      } else if (next.region.trim() !== regionValue) {
+        kept.push('주소 / 지역')
       }
     }
+    if (next.memo.trim()) kept.push('메모')
 
     draftRef.current = next
     setDraft(next)
@@ -775,21 +769,12 @@ export function PlaceModal({
       if (meta.address) {
         ytBits.push('주소')
         const addr = meta.address.trim()
-        if (addr && !next.memo.includes(addr)) {
-          const line = `주소: ${addr}`
-          next.memo = next.memo.trim() ? `${next.memo.trimEnd()}\n${line}` : line
-          filled.push('메모(주소)')
+        // 상세 주소는 주소 / 지역 칸에 그대로 채우고, 내 메모에는 주소를 넣지 않는다.
+        if (addr && !next.region.trim()) {
+          next.region = addr
+          filled.push('주소 / 지역(주소)')
         } else if (addr) {
-          kept.push('메모')
-        }
-        if (!next.region.trim()) {
-          const region = inferRegionFromAddress(addr)
-          if (region) {
-            next.region = region
-            filled.push('지역')
-          }
-        } else {
-          kept.push('지역')
+          kept.push('주소 / 지역')
         }
       }
 
@@ -1204,40 +1189,19 @@ export function PlaceModal({
             )}
           </section>
 
-          {/* ============ 1) 장소명* ============ */}
-          <div className="field">
-            <label className="field-label" htmlFor="place-title">
-              장소명 <span className="required">*</span>
-            </label>
-            <input
-              id="place-title"
-              type="text"
-              value={draft.title}
-              onChange={(e) => update('title', e.target.value)}
-              placeholder="예: 성밖숲 한옥 로스터리 / 성주순환로1길 8-3"
-            />
-          </div>
-
-          {/* ============ 2) 주소 / 지역* · 3) 카테고리 — 2열 병렬 ============ */}
+          {/* ============ 1) 장소명* (1fr) · 2) 카테고리 (116px) — 첫 줄 2열 병렬 ============ */}
           <div className="field-row field-pair">
             <div className="field">
-              <label className="field-label" htmlFor="place-region">
-                주소 / 지역 <span className="required">*</span>
+              <label className="field-label" htmlFor="place-title">
+                장소명 <span className="required">*</span>
               </label>
               <input
-                id="place-region"
+                id="place-title"
                 type="text"
-                list="region-suggestions"
-                value={draft.region}
-                onChange={(e) => update('region', e.target.value)}
-                placeholder="예: 성주, 도로명"
-                autoComplete="off"
+                value={draft.title}
+                onChange={(e) => update('title', e.target.value)}
+                placeholder="예: 성밖숲 한옥 로스터리"
               />
-              <datalist id="region-suggestions">
-                {REGION_SUGGESTIONS.map((r) => (
-                  <option key={r} value={r} />
-                ))}
-              </datalist>
             </div>
 
             <div className="field">
@@ -1253,7 +1217,7 @@ export function PlaceModal({
                   categoryAutoRef.current = false
                   update('category', e.target.value)
                 }}
-                placeholder="예: 카페, 맛집"
+                placeholder="예: 카페"
                 autoComplete="off"
               />
               <datalist id="category-suggestions">
@@ -1262,6 +1226,27 @@ export function PlaceModal({
                 ))}
               </datalist>
             </div>
+          </div>
+
+          {/* ============ 3) 주소 / 지역* — 상세 주소를 그대로 넣을 수 있게 전체 폭 1열 ============ */}
+          <div className="field">
+            <label className="field-label" htmlFor="place-region">
+              주소 / 지역 <span className="required">*</span>
+            </label>
+            <input
+              id="place-region"
+              type="text"
+              list="region-suggestions"
+              value={draft.region}
+              onChange={(e) => update('region', e.target.value)}
+              placeholder="예: 성주 또는 도로명·지번 주소"
+              autoComplete="off"
+            />
+            <datalist id="region-suggestions">
+              {REGION_SUGGESTIONS.map((r) => (
+                <option key={r} value={r} />
+              ))}
+            </datalist>
           </div>
 
           {/* ============ 4) 한 줄 요약 · 내 메모 ============ */}
@@ -1289,7 +1274,7 @@ export function PlaceModal({
               rows={2}
               value={draft.memo}
               onChange={(e) => update('memo', e.target.value)}
-              placeholder={'예: 주차 편함. 아이스 아메리카노 추천.\n주소: 경북 성주군 ...'}
+              placeholder={'예: 주차 편함. 아이스 아메리카노 추천.'}
             />
           </div>
 
