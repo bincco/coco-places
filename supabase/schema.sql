@@ -1,5 +1,8 @@
 -- ============================================================
--- 코코플레이스 (CocoPlace) — Supabase 장소 동기화 스키마
+-- 코코플레이스 (CocoPlace) — Supabase 스키마
+--   · public.places        장소 동기화 (개인 장소: room_id is null)
+--   · public.rooms         모임별 공유방 (키즈모임 · 반려동물 모임 · 사교모임 …)
+--   · public.room_members  공유방 멤버 (방장 owner · 멤버 member)
 -- Supabase 대시보드 → SQL Editor → New query 에 이 파일 전체를 붙여넣고 Run 하세요.
 -- 여러 번 실행해도 안전합니다(idempotent).
 -- ============================================================
@@ -30,32 +33,285 @@ create table if not exists public.places (
 -- 사용자별 정렬 순서 조회용 인덱스
 create index if not exists places_user_sort_idx on public.places (user_id, sort_order);
 
--- 2) 행 수준 보안(RLS) — 자기 행만 읽고 쓸 수 있다
+-- 2) 모임별 공유방
+create table if not exists public.rooms (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  emoji text not null default '👥',
+  invite_code text not null unique,
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists rooms_owner_idx on public.rooms (owner_id);
+
+-- 3) 공유방 멤버
+create table if not exists public.room_members (
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  role text not null default 'member' check (role in ('owner', 'member')),
+  display_name text,
+  joined_at timestamptz not null default now(),
+  primary key (room_id, user_id)
+);
+
+create index if not exists room_members_user_idx on public.room_members (user_id);
+
+-- 4) places 확장 — 공유방 장소(room_id)와 남긴 사람(author_name).
+--    기존 개인 장소는 모두 room_id is null 로 그대로 유지된다.
+alter table public.places add column if not exists room_id uuid references public.rooms(id) on delete cascade;
+alter table public.places add column if not exists author_name text;
+create index if not exists places_room_sort_idx on public.places (room_id, sort_order) where room_id is not null;
+
+-- 5) 행 수준 보안(RLS) ==================================================
+
+-- 5-1) 공유방 멤버 확인 헬퍼 (security definer — room_members RLS 무한 재귀 방지)
+create or replace function public.is_room_member(p_room_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.room_members m
+    where m.room_id = p_room_id
+      and m.user_id = auth.uid()
+  );
+$$;
+
+-- 5-2) rooms — 멤버 또는 방장만 조회, 방장만 생성·수정·삭제
+alter table public.rooms enable row level security;
+
+drop policy if exists "rooms_select_member" on public.rooms;
+create policy "rooms_select_member"
+  on public.rooms for select
+  using (owner_id = auth.uid() or public.is_room_member(id));
+
+drop policy if exists "rooms_insert_owner" on public.rooms;
+create policy "rooms_insert_owner"
+  on public.rooms for insert
+  with check (owner_id = auth.uid());
+
+drop policy if exists "rooms_update_owner" on public.rooms;
+create policy "rooms_update_owner"
+  on public.rooms for update
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid());
+
+drop policy if exists "rooms_delete_owner" on public.rooms;
+create policy "rooms_delete_owner"
+  on public.rooms for delete
+  using (owner_id = auth.uid());
+
+-- 5-3) room_members — 같은 방 멤버만 목록 조회, 본인 탈퇴 또는 방장이 삭제
+alter table public.room_members enable row level security;
+
+drop policy if exists "room_members_select_member" on public.room_members;
+create policy "room_members_select_member"
+  on public.room_members for select
+  using (user_id = auth.uid() or public.is_room_member(room_id));
+
+drop policy if exists "room_members_delete_self_or_owner" on public.room_members;
+create policy "room_members_delete_self_or_owner"
+  on public.room_members for delete
+  using (
+    user_id = auth.uid()
+    or exists (
+      select 1 from public.rooms r
+      where r.id = room_members.room_id and r.owner_id = auth.uid()
+    )
+  );
+
+-- 5-4) places — 기존 4개 정책(본인 행만)을 교체: 개인 장소는 본인만, 공유방 장소는 방 멤버 모두
 alter table public.places enable row level security;
 
 drop policy if exists "places_select_own" on public.places;
-create policy "places_select_own"
-  on public.places for select
-  using (auth.uid() = user_id);
-
 drop policy if exists "places_insert_own" on public.places;
-create policy "places_insert_own"
-  on public.places for insert
-  with check (auth.uid() = user_id);
-
 drop policy if exists "places_update_own" on public.places;
-create policy "places_update_own"
-  on public.places for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
-
 drop policy if exists "places_delete_own" on public.places;
-create policy "places_delete_own"
-  on public.places for delete
-  using (auth.uid() = user_id);
 
--- 3) 서버 전용(service_role) 테이블 권한
---    Vercel 서버 함수(/api/delete-account)가 회원 탈퇴 때 그 사용자의 장소 행을 지우려면 필요합니다.
---    (RLS 는 service_role 에 적용되지 않지만, 테이블 권한은 따로 있어야 합니다)
-grant usage on schema public to service_role;
-grant select, insert, update, delete on public.places to service_role;
+drop policy if exists "places_select_own_or_room" on public.places;
+create policy "places_select_own_or_room"
+  on public.places for select
+  using (
+    (room_id is null and user_id = auth.uid())
+    or (room_id is not null and public.is_room_member(room_id))
+  );
+
+drop policy if exists "places_insert_own_or_room" on public.places;
+create policy "places_insert_own_or_room"
+  on public.places for insert
+  with check (
+    user_id = auth.uid()
+    and (room_id is null or public.is_room_member(room_id))
+  );
+
+drop policy if exists "places_update_own_or_room" on public.places;
+create policy "places_update_own_or_room"
+  on public.places for update
+  using (
+    (room_id is null and user_id = auth.uid())
+    or (room_id is not null and public.is_room_member(room_id))
+  )
+  with check (
+    (room_id is null and user_id = auth.uid())
+    or (room_id is not null and public.is_room_member(room_id))
+  );
+
+drop policy if exists "places_delete_own_or_room" on public.places;
+create policy "places_delete_own_or_room"
+  on public.places for delete
+  using (
+    (room_id is null and user_id = auth.uid())
+    or (
+      room_id is not null
+      and (
+        user_id = auth.uid()
+        or exists (
+          select 1 from public.rooms r
+          where r.id = places.room_id and r.owner_id = auth.uid()
+        )
+      )
+    )
+  );
+
+-- 6) RPC 함수 (security definer) ========================================
+
+-- 6-1) 방 만들기 — 8자리 초대 코드 생성 + 방장을 room_members('owner')에 자동 등록
+create or replace function public.create_room(p_name text, p_emoji text default '👥')
+returns public.rooms
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_name text := btrim(coalesce(p_name, ''));
+  v_emoji text := coalesce(nullif(btrim(coalesce(p_emoji, '')), ''), '👥');
+  v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  v_code text;
+  v_room public.rooms;
+  v_display text;
+begin
+  if v_uid is null then
+    raise exception 'LOGIN_REQUIRED';
+  end if;
+  if v_name = '' then
+    raise exception 'ROOM_NAME_REQUIRED';
+  end if;
+  if char_length(v_name) > 40 then
+    raise exception 'ROOM_NAME_TOO_LONG';
+  end if;
+
+  loop
+    v_code := '';
+    for i in 1..8 loop
+      v_code := v_code || substr(v_alphabet, (floor(random() * length(v_alphabet))::int + 1), 1);
+    end loop;
+    exit when not exists (select 1 from public.rooms r where r.invite_code = v_code);
+  end loop;
+
+  insert into public.rooms (name, emoji, invite_code, owner_id)
+  values (v_name, v_emoji, v_code, v_uid)
+  returning * into v_room;
+
+  select coalesce(
+           nullif(btrim(u.raw_user_meta_data->>'name'), ''),
+           nullif(btrim(u.raw_user_meta_data->>'full_name'), ''),
+           nullif(btrim(u.raw_user_meta_data->>'nickname'), ''),
+           nullif(split_part(coalesce(u.email, ''), '@', 1), ''),
+           '나'
+         )
+    into v_display
+    from auth.users u where u.id = v_uid;
+
+  insert into public.room_members (room_id, user_id, role, display_name)
+  values (v_room.id, v_uid, 'owner', coalesce(v_display, '나'))
+  on conflict (room_id, user_id) do update set role = 'owner';
+
+  return v_room;
+end;
+$$;
+
+-- 6-2) 초대 코드로 참여 — 대소문자 무시. 이미 멤버면 그대로 방을 돌려준다
+create or replace function public.join_room_by_code(p_code text)
+returns public.rooms
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_code text := upper(regexp_replace(coalesce(p_code, ''), '\s+', '', 'g'));
+  v_room public.rooms;
+  v_display text;
+begin
+  if v_uid is null then
+    raise exception 'LOGIN_REQUIRED';
+  end if;
+  if v_code = '' then
+    raise exception 'INVITE_CODE_REQUIRED';
+  end if;
+
+  select * into v_room from public.rooms r where r.invite_code = v_code limit 1;
+  if v_room.id is null then
+    raise exception 'ROOM_NOT_FOUND';
+  end if;
+
+  select coalesce(
+           nullif(btrim(u.raw_user_meta_data->>'name'), ''),
+           nullif(btrim(u.raw_user_meta_data->>'full_name'), ''),
+           nullif(btrim(u.raw_user_meta_data->>'nickname'), ''),
+           nullif(split_part(coalesce(u.email, ''), '@', 1), ''),
+           '나'
+         )
+    into v_display
+    from auth.users u where u.id = v_uid;
+
+  insert into public.room_members (room_id, user_id, role, display_name)
+  values (
+    v_room.id,
+    v_uid,
+    case when v_room.owner_id = v_uid then 'owner' else 'member' end,
+    coalesce(v_display, '나')
+  )
+  on conflict (room_id, user_id) do nothing;
+
+  return v_room;
+end;
+$$;
+
+-- 7) 권한(GRANT) ========================================================
+--    new tables 자동 권한이 꺼진 프로젝트에서도 403 이 나지 않도록 명시한다.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.places to authenticated, service_role;
+grant select, insert, update, delete on public.rooms to authenticated, service_role;
+grant select, insert, update, delete on public.room_members to authenticated, service_role;
+
+grant execute on function public.is_room_member(uuid) to authenticated, service_role;
+
+revoke all on function public.create_room(text, text) from public;
+grant execute on function public.create_room(text, text) to authenticated, service_role;
+
+revoke all on function public.join_room_by_code(text) from public;
+grant execute on function public.join_room_by_code(text) to authenticated, service_role;
+
+-- 8) Realtime — 다른 멤버가 올린 공유방 장소를 화면에 바로 반영 (RLS 가 그대로 적용된다)
+--    DELETE 이벤트에도 room_id 필터가 동작하도록 replica identity full 로 둔다.
+alter table public.places replica identity full;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'places'
+     ) then
+    alter publication supabase_realtime add table public.places;
+  end if;
+end $$;
+
+-- 9) PostgREST 스키마 캐시 새로고침
+notify pgrst, 'reload schema';
