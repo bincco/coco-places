@@ -108,7 +108,7 @@ npm run build    # 타입 체크 + 프로덕션 빌드
 ### 1) Supabase 프로젝트 만들기 + SQL 실행
 1. [supabase.com](https://supabase.com) → 로그인 → **New project** (이름 예: `coco-places`, 비밀번호·리전 선택).
 2. 프로젝트가 준비되면 왼쪽 **SQL Editor** → **New query** → 이 저장소의 [`supabase/schema.sql`](supabase/schema.sql) 파일 전체를 붙여넣고 **Run**.
-   - `public.places` 테이블(기본 키 `(user_id, id)`, `status` 는 `wish`/`visited` 체크), `(user_id, sort_order)` 인덱스, RLS 활성화, 본인 행만 허용하는 SELECT/INSERT/UPDATE/DELETE 정책 4개가 한 번에 만들어집니다. 여러 번 실행해도 안전합니다.
+   - `public.places` 테이블(기본 키 `(user_id, id)`, `status` 는 `wish`/`visited` 체크)와 공유방 확장 컬럼 `room_id`·`author_name`, `(user_id, sort_order)`·`(room_id, sort_order)` 인덱스, RLS 활성화, `public.rooms`·`public.room_members` 테이블과 RLS, 헬퍼 `is_room_member(uuid)`, RPC `create_room`·`join_room_by_code`, GRANT, Realtime publication 이 한 번에 적용됩니다. 여러 번 실행해도 안전합니다.
 3. 왼쪽 **Project Settings → API** 에서 **Project URL** 과 **anon public** 키를 복사합니다.
 
 ### 2) Google 로그인 허용 (Google Cloud + Supabase)
@@ -129,6 +129,19 @@ npm run build    # 타입 체크 + 프로덕션 빌드
 
 ### 로컬에서 확인하려면
 프로젝트 루트 `.env`(또는 `.env.local`)에 두 값을 넣고 `npm run dev`. Supabase Auth 의 Redirect URLs 에 `http://localhost:5173` 이 들어 있어야 로그인 후 돌아옵니다.
+
+## 👥 모임별 공유방 (초대 링크 · 방 전환)
+
+키즈모임 · 반려동물 모임 · 사교모임처럼 **모임별 공유방**을 만들어 초대 링크나 8자리 초대 코드로 친구를 부르고, 그 방의 장소만 함께 보고 담을 수 있습니다. (로그인 필요 · `supabase/schema.sql` 적용 후 사용 가능)
+
+- **방 전환 바 (`src/components/RoomBar.tsx`)**: 모아보기·포토맵 상단에 `🏠 내 장소` + 참여 중인 공유방 칩(`🧸 키즈모임` …) + `＋ 방 만들기 / 참여`. 공유방을 고르면 그 방의 장소만 표시되고, `🏠 내 장소`(개인 장소·`localStorage`)와는 절대 섞이지 않습니다. 비로그인이면 `＋ 공유방`을 눌렀을 때 로그인 모달을 안내합니다.
+- **공유방 모달 (`src/components/RoomModal.tsx`)**:
+  - **방 만들기**: 이모지 프리셋(`🧸 🐶 🍷 ☕ ✈️ 🍽️`) + 추천 이름 칩(`키즈모임` · `반려동물 모임` · `사교모임`) + 직접 입력 → RPC `create_room(name, emoji)` (초대 코드 자동 생성, 방장을 `room_members`에 `owner`로 등록)
+  - **코드로 참여**: 초대 코드 입력 → RPC `join_room_by_code(code)` (대소문자 무시)
+  - **방 정보 · 초대**: 8자리 초대 코드, 초대 링크 `https://coco-places.vercel.app/?join=CODE` 복사, 참여 멤버 수·목록, 방 나가기(멤버) / 방 삭제(방장·방 장소까지 cascade)
+  - **초대 링크 딥링크**: `?join=CODE`로 들어오면 주소창을 정리하고, 비로그인이면 로그인 모달에 초대 코드 안내를 띄워 두었다가 **로그인 완료 직후 자동으로 참여**합니다.
+- **실시간 동기화 (`src/lib/roomSync.ts`)**: 방을 고르면 Supabase에서 그 방 장소(`room_id = 방`)를 불러오고, Supabase Realtime(`postgres_changes` on `places` filtered by `room_id`) + 탭 포커스/가시성 복귀 시 재조회로 다른 사람이 올린 장소·✓ 체크가 바로 보입니다. 공유방 장소는 `room_id`·`author_name`(담은 사람)을 함께 저장하고 카드에 `👤 이름` 태그로 표시합니다.
+- **권한(RLS)**: 개인 장소(`room_id is null`)는 본인만, 공유방 장소는 `is_room_member(room_id)`(security definer 헬퍼)인 방 멤버만 조회·수정할 수 있고, 삭제는 담은 본인 또는 방장만 가능합니다. 회원 탈퇴(`/api/delete-account`)는 내가 방장인 방과 내 멤버 행을 함께 정리합니다.
 
 ## 🔍 장소·주소·사진 자동 찾기 (Vercel 서버리스 함수)
 
@@ -217,7 +230,7 @@ coco-place/
 │  ├─ naver-auth.ts          # Vercel 서버리스 함수: 네이버 로그인 브리지(OAuth → Supabase magiclink 토큰)
 │  └─ og.ts                  # Vercel 서버리스 함수: 링크 OG 메타데이터(제목·설명·대표 이미지) 추출
 ├─ supabase/
-│  └─ schema.sql             # public.places 테이블 + RLS 정책 (SQL Editor 에 붙여넣고 실행)
+│  └─ schema.sql             # public.places · rooms · room_members + RLS · RPC · Realtime (SQL Editor 에 붙여넣고 실행)
 ├─ public/covers/            # 샘플 카드용 SVG 커버 6종
 └─ src/
    ├─ main.tsx
@@ -230,6 +243,7 @@ coco-place/
    │  ├─ storage.ts          # localStorage CRUD(장소·API 키·보기 방식)
    │  ├─ supabase.ts         # 환경변수가 있을 때만 Supabase 클라이언트 생성(없으면 null)
    │  ├─ placeSync.ts        # 이메일·비밀번호 로그인/회원가입, 초기 병합(syncPlacesOnLogin)·diff 기반 CRUD 동기화
+   │  ├─ roomSync.ts         # 모임별 공유방 — 방 목록·생성/참여 RPC·멤버·방 장소 CRUD diff·Realtime 구독
    │  ├─ placeOrder.ts       # 표시 순서 — 가볼 곳 위 / 다녀온 곳 아래 안정 그룹 정렬
    │  ├─ vision.ts           # Gemini 3.5 Flash-Lite / GPT-4o mini 캡처 추출 + photo_box 크롭
    │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안
@@ -247,6 +261,8 @@ coco-place/
       ├─ LegalModal.tsx      # 개인정보처리방침 · 이용약관 탭 모달
       ├─ ChangePasswordModal.tsx # 비밀번호 변경 · 비밀번호 찾기 후 새 비밀번호 설정 모달
       ├─ DeleteAccountModal.tsx  # 회원 탈퇴 확인 모달
+      ├─ RoomBar.tsx         # 모아보기·포토맵 상단 공유방 전환 바(🏠 내 장소 · 공유방 칩 · ＋ 방 만들기/참여)
+      ├─ RoomModal.tsx       # 공유방 만들기 · 초대 코드로 참여 · 방 정보/초대 링크·멤버·나가기/삭제 모달
       ├─ BoardPage.tsx       # 모아보기 — 필터·보기 전환(카드/리스트/앨범)·꾹 누르기 편집·드래그 순서 변경
       ├─ PlaceCard.tsx       # ⊞ 카드 보기 폴라로이드 카드
       ├─ PlaceListItem.tsx   # ☰ 리스트 보기 한 줄(지역·요약·썸네일)
