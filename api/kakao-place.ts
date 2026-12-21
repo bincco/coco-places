@@ -18,7 +18,7 @@
  * 응답(성공 200):
  *   {
  *     query: string,
- *     places: [{ id, name, address, roadAddress, phone, placeUrl, lat, lng, category, region }],
+ *     places: [{ id, name, address, roadAddress, phone, placeUrl, homepageUrl?, lat, lng, category, region }],
  *     images: [{ imageUrl, thumbnailUrl, displaySitename }],
  *     imageError?: { error, message },
  *     naverError?: { error, message }
@@ -95,7 +95,10 @@ interface KakaoPlaceResult {
   address: string
   roadAddress: string
   phone: string
+  /** 지도 링크 (카카오맵 placeUrl 또는 좌표 기반 지도 링크) */
   placeUrl: string
+  /** 네이버 지역 검색 link 에서 얻은 공식 홈페이지·인스타·블로그 주소 (지도 링크가 아닐 때만) */
+  homepageUrl?: string
   lat: number
   lng: number
   category: string
@@ -316,6 +319,46 @@ function preferHttps(url: string): string {
   return url.replace(/^http:\/\//i, 'https://')
 }
 
+/** http/https URL 인지 판별합니다. */
+function isHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/** 단순 지도 링크(카카오맵·네이버지도·구글지도·naver.me 등)인지 판별합니다. */
+function isMapHostUrl(raw: string): boolean {
+  const url = (raw ?? '').trim()
+  if (!url) return false
+  let host = ''
+  let path = ''
+  try {
+    const parsed = new URL(url)
+    host = parsed.hostname.toLowerCase()
+    path = parsed.pathname.toLowerCase()
+  } catch {
+    return false
+  }
+  if (host === 'map.kakao.com' || host.endsWith('.map.kakao.com')) return true
+  if (host === 'place.map.kakao.com' || host.endsWith('.place.map.kakao.com')) return true
+  if (host === 'map.naver.com' || host.endsWith('.map.naver.com')) return true
+  if (host === 'naver.me') return true
+  if (host === 'maps.app.goo.gl' || host.endsWith('.maps.app.goo.gl')) return true
+  if (/(^|\.)google\.[a-z.]+$/.test(host) && path.startsWith('/maps')) return true
+  return false
+}
+
+/** 네이버 지역 검색 link 중 공식 홈페이지·SNS·블로그로 쓸 수 있는 주소만 골라 https 로 맞춥니다. */
+function homepageUrlFromNaverLink(raw: string): string {
+  const url = raw.trim()
+  if (!url || !isHttpUrl(url)) return ''
+  if (isMapHostUrl(url)) return ''
+  return preferHttps(url)
+}
+
 function toImageResult(doc: KakaoImageDocument): KakaoImageResult | null {
   const rawImageUrl = (doc.image_url ?? '').trim()
   if (!rawImageUrl) return null
@@ -366,7 +409,10 @@ function toNaverLocalResult(item: NaverLocalItem): KakaoPlaceResult | null {
   const address = String(item.address ?? '').trim()
   const roadAddress = String(item.roadAddress ?? '').trim()
   const link = String(item.link ?? '').trim()
-  const placeUrl = link ? preferHttps(link) : mapLinkFor(name, lat, lng)
+  const linkUrl = link && isHttpUrl(link) ? preferHttps(link) : ''
+  const homepageUrl = homepageUrlFromNaverLink(link)
+  // link 가 지도 링크면 지도 링크로, 홈페이지·SNS 주소면 homepageUrl 로 담고 지도 링크는 좌표로 만듭니다.
+  const placeUrl = isMapHostUrl(linkUrl) ? linkUrl : mapLinkFor(name, lat, lng)
   return {
     id: `naver-${normalizeText(name)}-${lat.toFixed(5)}-${lng.toFixed(5)}`,
     name,
@@ -374,6 +420,7 @@ function toNaverLocalResult(item: NaverLocalItem): KakaoPlaceResult | null {
     roadAddress,
     phone: String(item.telephone ?? '').trim(),
     placeUrl,
+    ...(homepageUrl ? { homepageUrl } : {}),
     lat,
     lng,
     category: String(item.category ?? '').trim(),
@@ -537,7 +584,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       .map(toNaverLocalResult)
       .filter((place): place is KakaoPlaceResult => place !== null)
     for (const place of naverPlaces) {
-      if (!places.some((existing) => isSamePlace(existing, place))) places.push(place)
+      const matched = places.find((existing) => isSamePlace(existing, place))
+      if (matched) {
+        // 카카오 결과에 비어 있던 홈페이지·전화번호를 네이버 결과로 보완합니다.
+        if (!matched.homepageUrl && place.homepageUrl && matched.placeUrl !== place.homepageUrl) {
+          matched.homepageUrl = place.homepageUrl
+        }
+        if (!matched.phone && place.phone) matched.phone = place.phone
+        continue
+      }
+      places.push(place)
     }
   } else if (useNaver) {
     naverErrorParts.push('지역 검색')
