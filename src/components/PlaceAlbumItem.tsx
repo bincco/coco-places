@@ -4,7 +4,14 @@ import type { Place } from '../types'
 import { formatDistance } from '../lib/geo'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
-import { PinIcon } from './Icons'
+import { CheckIcon, CloseIcon, PinIcon } from './Icons'
+
+function formatVisitedDate(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. 방문`
+}
 
 export interface PlaceAlbumItemProps {
   place: Place
@@ -91,7 +98,7 @@ export function PlaceAlbumItem({
             onRequestDelete?.(place)
           }}
         >
-          ✕
+          <CloseIcon size={11} strokeWidth={2.4} />
         </button>
       )}
 
@@ -155,7 +162,7 @@ export function PlaceAlbumItem({
             onToggleVisited(place.id)
           }}
         >
-          <span aria-hidden="true">✓</span>
+          {isVisited && <CheckIcon size={15} strokeWidth={2.6} />}
         </button>
       )}
 
@@ -163,6 +170,11 @@ export function PlaceAlbumItem({
         {distanceM !== null && Number.isFinite(distanceM) && (
           <span className="album-distance" data-testid="distance-badge" title="내 위치에서의 직선 거리">
             <PinIcon size={9} strokeWidth={2} /> {formatDistance(distanceM)}
+          </span>
+        )}
+        {isVisited && (
+          <span className="album-visited-date" data-testid="visited-date-badge">
+            {formatVisitedDate(place.visited_at) || '방문함'}
           </span>
         )}
         <span className="album-title">{place.title}</span>

@@ -1,4 +1,5 @@
 import type { Room, RoomTab } from '../types'
+import { HomeIcon, LinkIcon, PeopleIcon, PlusIcon } from './Icons'
 
 interface RoomBarProps {
   rooms: Room[]
@@ -13,8 +14,8 @@ interface RoomBarProps {
 }
 
 /**
- * 공유방 전환 바 — 🏠 내 장소 + 참여한 공유방 칩들 + ＋ 방 만들기 / 참여.
- * 비로그인이면 🏠 내 장소만 보이고 ＋ 공유방을 누르면 로그인 안내를 연다.
+ * 공유방 전환 바 — 내 장소 + 참여한 공유방 칩들 + 초대·멤버 + 방 만들기 / 참여.
+ * 공유방을 보고 있을 때만 보인다(내 장소일 때는 첫 화면 공간을 넓히려 숨긴다).
  */
 export function RoomBar({
   rooms,
@@ -42,7 +43,7 @@ export function RoomBar({
         data-testid="room-chip-home"
       >
         <span className="room-chip-emoji" aria-hidden="true">
-          🏠
+          <HomeIcon size={15} />
         </span>
         내 장소
       </button>
@@ -59,7 +60,7 @@ export function RoomBar({
           title={`${room.name} 공유방 보기`}
         >
           <span className="room-chip-emoji" aria-hidden="true">
-            {room.emoji || '👥'}
+            {room.emoji ? room.emoji : <PeopleIcon size={15} />}
           </span>
           {room.name}
         </button>
@@ -73,7 +74,7 @@ export function RoomBar({
           data-testid="room-invite-btn"
           title="초대 링크 · 멤버 보기"
         >
-          <span aria-hidden="true">🔗</span> 초대·멤버
+          <LinkIcon size={14} /> 초대·멤버
         </button>
       )}
 
@@ -84,7 +85,7 @@ export function RoomBar({
           onClick={() => onOpenRoomModal('create')}
           data-testid="room-add-btn"
         >
-          <span aria-hidden="true">＋</span> 방 만들기 / 참여
+          <PlusIcon size={14} strokeWidth={2.2} /> 방 만들기 / 참여
         </button>
       ) : (
         <button
@@ -93,7 +94,7 @@ export function RoomBar({
           onClick={onRequireLogin}
           data-testid="room-add-btn"
         >
-          <span aria-hidden="true">＋</span> 공유방
+          <PlusIcon size={14} strokeWidth={2.2} /> 공유방
         </button>
       )}
     </div>

@@ -5,7 +5,7 @@ import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
-import { PinIcon } from './Icons'
+import { CheckIcon, CloseIcon, PinIcon, UserIcon } from './Icons'
 
 interface PlaceCardProps {
   place: Place
@@ -96,7 +96,7 @@ export function PlaceCard({
             onRequestDelete?.(place)
           }}
         >
-          ✕
+          <CloseIcon size={14} strokeWidth={2.4} />
         </button>
       )}
 
@@ -138,6 +138,11 @@ export function PlaceCard({
         ) : (
           <CoverFallback category={place.category} title={place.title} className="card-img cover-fallback" />
         )}
+        {isVisited && (
+          <span className="media-visited-badge" data-testid="visited-date-badge">
+            {formatVisitedDate(place.visited_at) || '방문함'}
+          </span>
+        )}
         {!editing && (
           <button
             type="button"
@@ -152,7 +157,7 @@ export function PlaceCard({
               onToggleVisited(place.id)
             }}
           >
-            <span aria-hidden="true">✓</span>
+            {isVisited && <CheckIcon size={16} strokeWidth={2.6} />}
           </button>
         )}
       </div>
@@ -166,10 +171,9 @@ export function PlaceCard({
           )}
           {place.region && <RegionMapButton place={place} />}
           {place.category && <span className="tag tag-category">{place.category}</span>}
-          {isVisited && <span className="tag tag-visited">{formatVisitedDate(place.visited_at) || '방문함'}</span>}
           {place.room_id && place.author_name && (
             <span className="tag tag-author" data-testid="author-tag">
-              👤 {place.author_name}
+              <UserIcon size={11} /> {place.author_name}
             </span>
           )}
         </div>

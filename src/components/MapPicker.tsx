@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Place } from '../types'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { buildMapChoices, hasMapData } from '../lib/mapLinks'
-import { ChevronDownIcon, PinIcon } from './Icons'
+import { ArrowUpRightIcon, CloseIcon, PinIcon } from './Icons'
 
 interface MapPickerProps {
   place: Place
@@ -44,7 +44,7 @@ export function MapPicker({ place, onClose }: MapPickerProps) {
             </div>
           </div>
           <button type="button" className="icon-btn map-picker-close" onClick={onClose} aria-label="지도 선택 닫기">
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
 
@@ -123,7 +123,7 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
             <span className="list-pin" aria-hidden="true" />
             <span className="list-region-text">{regionLabel || '지역'}</span>
             <span className="list-region-caret" aria-hidden="true">
-              <ChevronDownIcon size={10} strokeWidth={2.2} />
+              <ArrowUpRightIcon size={10} strokeWidth={2.2} />
             </span>
           </>
         ) : (
@@ -131,7 +131,7 @@ export function RegionMapButton({ place, className, variant = 'tag' }: RegionMap
             <PinIcon size={12} strokeWidth={1.9} />
             {regionLabel || '지역'}
             <span className="region-map-caret" aria-hidden="true">
-              <ChevronDownIcon size={10} strokeWidth={2.2} />
+              <ArrowUpRightIcon size={10} strokeWidth={2.2} />
             </span>
           </>
         )}

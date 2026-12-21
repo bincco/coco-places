@@ -5,7 +5,7 @@ import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
-import { PinIcon } from './Icons'
+import { CheckIcon, CloseIcon, PinIcon } from './Icons'
 
 export interface PlaceListItemProps {
   place: Place
@@ -98,7 +98,7 @@ export function PlaceListItem({
             onRequestDelete?.(place)
           }}
         >
-          ✕
+          <CloseIcon size={12} strokeWidth={2.4} />
         </button>
       )}
 
@@ -187,7 +187,7 @@ export function PlaceListItem({
               onToggleVisited(place.id)
             }}
           >
-            <span aria-hidden="true">✓</span>
+            {isVisited && <CheckIcon size={13} strokeWidth={2.6} />}
           </button>
         )}
       </div>

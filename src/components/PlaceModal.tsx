@@ -20,6 +20,23 @@ import {
   parseExtractedJson,
 } from '../lib/vision'
 import { CoverFallback } from './CoverFallback'
+import {
+  CameraIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ClipboardIcon,
+  CloseIcon,
+  FolderIcon,
+  KeyIcon,
+  LinkIcon,
+  MapTabIcon,
+  PencilIcon,
+  PhoneIcon,
+  PlusIcon,
+  SearchIcon,
+  SparklesIcon,
+  TrashIcon,
+} from './Icons'
 
 export interface PlaceFormData {
   title: string
@@ -202,6 +219,8 @@ export function PlaceModal({
   const [confirmDelete, setConfirmDelete] = useState(false)
   // 하단 연결 상태 칩(지도 링크·SNS/홈페이지·전화번호) 중 펼쳐 둔 칸
   const [expandedConn, setExpandedConn] = useState<ConnKey | null>(null)
+  // 「더 적기」 - 한 줄 요약·내 메모·대표 이미지 접기/펼치기 (수정 또는 값이 있으면 펼쳐 둔다)
+  const [detailsOpen, setDetailsOpen] = useState(false)
 
   // 링크 확인
   const [linkBusy, setLinkBusy] = useState(false)
@@ -258,6 +277,7 @@ export function PlaceModal({
     setFormError('')
     setConfirmDelete(false)
     setExpandedConn(null)
+    setDetailsOpen(Boolean(place) || Boolean(next.summary.trim() || next.memo.trim() || next.image_url.trim()))
     setLinkMsg(null)
     setLinkBusy(false)
     setCaptureDataUrl('')
@@ -293,6 +313,12 @@ export function PlaceModal({
   useEffect(() => {
     setImagePreviewError(false)
   }, [draft.image_url])
+
+  // 자동 추출·링크 채우기·사진 선택 등으로 요약·메모·대표 이미지 중 하나라도 값이 생기면 「더 적기」를 펼친다
+  useEffect(() => {
+    if (!open) return
+    if (draft.summary.trim() || draft.memo.trim() || draft.image_url.trim()) setDetailsOpen(true)
+  }, [open, draft.summary, draft.memo, draft.image_url])
 
   // iOS Safari 뒷페이지 스크롤 완전 잠금 (참조 카운트 — 모달 전환 시 스크롤 위치 유지)
   useBodyScrollLock(open)
@@ -627,13 +653,13 @@ export function PlaceModal({
 
   const handleExtract = async () => {
     if (!captureDataUrl) {
-      setCaptureMsg({ kind: 'error', text: '먼저 📷 버튼으로 캡처 이미지를 선택하거나, 이 창에서 Ctrl+V 로 붙여넣어 주세요.' })
+      setCaptureMsg({ kind: 'error', text: '먼저 사진 버튼으로 캡처 이미지를 선택하거나, 이 창에서 Ctrl+V 로 붙여넣어 주세요.' })
       return
     }
     if (!hasAnyApiKey(keys)) {
       setCaptureMsg({
         kind: 'error',
-        text: 'API 키가 없어 자동 채우기를 할 수 없어요. 메인 화면 상단의 ⚙️ 설정 → AI 설정에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
+        text: 'API 키가 없어 자동 채우기를 할 수 없어요. 상단 사람 아이콘 → 내 정보 → AI 설정에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
       })
       return
     }
@@ -657,17 +683,17 @@ export function PlaceModal({
       const info = result.info
 
       const detailLines: string[] = []
-      if (phone) detailLines.push(`☎ 전화: ${phone}`)
-      if (address) detailLines.push(`🏠 주소: ${address}`)
-      if (info.title) detailLines.push(`🏷 사진에서 찾은 장소명: ${info.title}`)
-      if (info.category) detailLines.push(`🏷 사진에서 찾은 카테고리: ${info.category}`)
-      if (info.region) detailLines.push(`📍 사진에서 찾은 지역: ${info.region}`)
+      if (phone) detailLines.push(`전화: ${phone}`)
+      if (address) detailLines.push(`주소: ${address}`)
+      if (info.title) detailLines.push(`사진에서 찾은 장소명: ${info.title}`)
+      if (info.category) detailLines.push(`사진에서 찾은 카테고리: ${info.category}`)
+      if (info.region) detailLines.push(`사진에서 찾은 지역: ${info.region}`)
       setCaptureDetails(detailLines.join('\n'))
 
       if (filled.length === 0 && kept.length === 0) {
         setCaptureMsg({
           kind: 'warn',
-          text: `${providerLabel}${envNote} 가 이미지에서 장소 정보를 찾지 못했어요. 다른 캡처로 다시 시도하거나, 위 입력창에 장소 정보 JSON 을 붙여넣고 🔍 를 눌러 주세요.`,
+          text: `${providerLabel}${envNote} 가 이미지에서 장소 정보를 찾지 못했어요. 다른 캡처로 다시 시도하거나, 위 입력창에 장소 정보 JSON 을 붙여넣고 찾기를 눌러 주세요.`,
         })
       } else {
         const parts: string[] = []
@@ -678,7 +704,7 @@ export function PlaceModal({
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       if (err instanceof NoApiKeyError) {
-        setCaptureMsg({ kind: 'error', text: 'API 키가 설정되지 않았어요. 메인 화면 상단의 ⚙️ 설정 → AI 설정에서 키를 입력해 주세요.' })
+        setCaptureMsg({ kind: 'error', text: 'API 키가 설정되지 않았어요. 상단 사람 아이콘 → 내 정보 → AI 설정에서 키를 입력해 주세요.' })
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         setCaptureMsg({ kind: 'error', text: `자동 채우기 실패: ${msg}` })
@@ -700,7 +726,7 @@ export function PlaceModal({
       const next: Draft = { ...draftRef.current, map_url: url }
       draftRef.current = next
       setDraft(next)
-      setMsg({ kind: 'ok', text: '입력한 주소가 지도 링크라서 지도 링크 칸에 넣었어요. 📍 지역 버튼에서 카카오맵으로 열려요.' })
+      setMsg({ kind: 'ok', text: '입력한 주소가 지도 링크라서 지도 링크 칸에 넣었어요. 지역 버튼에서 카카오맵으로 열려요.' })
       return
     }
     setLinkBusy(true)
@@ -795,7 +821,7 @@ export function PlaceModal({
       draftRef.current = next
       setDraft(next)
 
-      const ytNote = ytBits.length > 0 ? `🎬 유튜브 설명란에서 가게 정보(${ytBits.join('·')})를 함께 찾았어요. ` : ''
+      const ytNote = ytBits.length > 0 ? `유튜브 설명란에서 가게 정보(${ytBits.join('·')})를 함께 찾았어요. ` : ''
       const summaryText =
         filled.length > 0
           ? `링크 정보를 확인해 빈 칸에 채웠어요: ${filled.join(', ')}${
@@ -818,13 +844,13 @@ export function PlaceModal({
       if (err instanceof MissingOgEndpointError) {
         setMsg({
           kind: 'warn',
-          text: `${linkFilled ? '입력한 링크를 SNS · 홈페이지 링크 칸에 넣었어요. ' : ''}OG 정보를 가져오는 서버(VITE_OG_FUNCTION_URL)가 설정되지 않아 링크에서 정보를 가져올 수 없어요. 장소명·요약·대표 이미지를 직접 입력하거나, 위 입력창의 📷 버튼(또는 붙여넣기)으로 스크린샷을 올려 ✨ 자동 채우기를 눌러 주세요.`,
+          text: `${linkFilled ? '입력한 링크를 SNS · 홈페이지 링크 칸에 넣었어요. ' : ''}OG 정보를 가져오는 서버(VITE_OG_FUNCTION_URL)가 설정되지 않아 링크에서 정보를 가져올 수 없어요. 장소명·요약·대표 이미지를 직접 입력하거나, 위 입력창의 사진 버튼(또는 붙여넣기)으로 스크린샷을 올려 자동 채우기를 눌러 주세요.`,
         })
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         setMsg({
           kind: 'warn',
-          text: `${linkFilled ? '입력한 링크를 SNS · 홈페이지 링크 칸에 넣었어요. ' : ''}링크 정보를 가져오지 못했어요 (${msg}). 직접 입력하거나, 위 입력창의 📷 버튼으로 캡처 이미지를 올려 ✨ 자동 채우기를 이용해 주세요.`,
+          text: `${linkFilled ? '입력한 링크를 SNS · 홈페이지 링크 칸에 넣었어요. ' : ''}링크 정보를 가져오지 못했어요 (${msg}). 직접 입력하거나, 위 입력창의 사진 버튼으로 캡처 이미지를 올려 자동 채우기를 이용해 주세요.`,
         })
       }
     } finally {
@@ -919,7 +945,7 @@ export function PlaceModal({
     const value = url ?? text
     setSmartText(value)
     if (url) {
-      onNotify?.('📋 붙여넣은 링크로 자동 채우기를 시작해요')
+      onNotify?.('붙여넣은 링크로 자동 채우기를 시작해요')
       if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current)
       pasteTimerRef.current = window.setTimeout(() => {
         pasteTimerRef.current = null
@@ -933,7 +959,7 @@ export function PlaceModal({
       }, 0)
       return
     }
-    onNotify?.('📋 입력칸에 붙여넣었어요 — 🔍를 누르면 장소를 찾아요')
+    onNotify?.('입력칸에 붙여넣었어요 — 찾기를 누르면 장소를 찾아요')
   }
 
   // 공유 단축어(?add_url=)로 모달이 열리면 입력칸에 링크를 넣고 자동 채우기를 한 번 실행한다
@@ -1030,6 +1056,7 @@ export function PlaceModal({
   const smartBusy = kakaoBusy || linkBusy
   // 카카오·네이버 사진 후보를 합쳐 최대 12장까지 보여 줍니다.
   const visibleKakaoImages = kakaoImages.filter((img) => !brokenImages[img.thumbnailUrl]).slice(0, 12)
+  const detailsCount = [draft.summary.trim(), draft.memo.trim(), draft.image_url.trim()].filter(Boolean).length
 
   return (
     <div
@@ -1048,11 +1075,12 @@ export function PlaceModal({
       >
         <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
-          <h2 className="modal-title" id="place-modal-title">
-            {place ? '✏️ 장소 수정 · 메모' : '＋ 장소 담기'}
+          <h2 className="modal-title modal-title--icon" id="place-modal-title">
+            {place ? <PencilIcon size={18} /> : <PlusIcon size={18} strokeWidth={2.2} />}
+            {place ? '장소 수정 · 메모' : '장소 담기'}
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
 
@@ -1068,7 +1096,9 @@ export function PlaceModal({
                   aria-label="사진·캡처 선택"
                   title="사진·캡처 선택"
                 >
-                  <span aria-hidden="true">📷</span>
+                  <span aria-hidden="true">
+                    <CameraIcon size={18} />
+                  </span>
                 </button>
                 <input
                   id="place-smart-input"
@@ -1078,7 +1108,7 @@ export function PlaceModal({
                   onChange={(e) => setSmartText(e.target.value)}
                   onKeyDown={handleSmartKeyDown}
                   onPaste={handleSmartPaste}
-                  placeholder="장소·주소·링크를 붙여넣거나 검색"
+                  placeholder="링크·장소명 붙여넣기"
                   aria-label="장소 검색·등록 입력"
                   enterKeyHint="search"
                   autoComplete="off"
@@ -1091,7 +1121,7 @@ export function PlaceModal({
                     onClick={() => setSmartText('')}
                     aria-label="입력 지우기"
                   >
-                    ✕
+                    <CloseIcon size={13} />
                   </button>
                 )}
                 <button
@@ -1103,7 +1133,9 @@ export function PlaceModal({
                   aria-label="붙여넣기 & 채우기"
                   title="붙여넣기 & 채우기"
                 >
-                  <span aria-hidden="true">📋</span>
+                  <span aria-hidden="true">
+                    <ClipboardIcon size={18} />
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1113,7 +1145,7 @@ export function PlaceModal({
                   aria-label={smartBusy ? '찾는 중' : '찾기'}
                   title="찾기 (Enter)"
                 >
-                  <span aria-hidden="true">{smartBusy ? '…' : '🔍'}</span>
+                  <span aria-hidden="true">{smartBusy ? '…' : <SearchIcon size={18} />}</span>
                 </button>
               </div>
               <input ref={captureInputRef} type="file" accept="image/*" onChange={handleCaptureInput} hidden />
@@ -1137,7 +1169,13 @@ export function PlaceModal({
                   onClick={() => void handleExtract()}
                   disabled={captureBusy}
                 >
-                  {captureBusy ? '채우는 중…' : '✨ 자동 채우기'}
+                  {captureBusy ? (
+                    '채우는 중…'
+                  ) : (
+                    <>
+                      <SparklesIcon size={15} /> 자동 채우기
+                    </>
+                  )}
                 </button>
               </div>
             )}
@@ -1146,7 +1184,7 @@ export function PlaceModal({
               <div className="info-banner warn">
                 <span>API 키가 아직 없어요. Gemini 무료 키만 넣으면 바로 쓸 수 있어요.</span>
                 <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenApiKeys}>
-                  🔑 AI 설정
+                  <KeyIcon size={13} /> AI 설정
                 </button>
               </div>
             )}
@@ -1179,8 +1217,8 @@ export function PlaceModal({
                       <span className="kakao-place-addr">{p.roadAddress || p.address || '주소 정보 없음'}</span>
                       <span className="kakao-place-meta">
                         {p.category || '카테고리 정보 없음'}
-                        {p.phone ? ` · ☎ ${p.phone}` : ''}
-                        {p.homepageUrl ? ' · 🔗 홈페이지' : ''}
+                        {p.phone ? ` · ${p.phone}` : ''}
+                        {p.homepageUrl ? ' · 홈페이지' : ''}
                       </span>
                     </button>
                   </li>
@@ -1249,106 +1287,135 @@ export function PlaceModal({
             </datalist>
           </div>
 
-          {/* ============ 4) 한 줄 요약 · 내 메모 ============ */}
-          <div className="field">
-            <label className="field-label" htmlFor="place-summary">
-              한 줄 요약
-            </label>
-            <textarea
-              id="place-summary"
-              className="place-textarea-slim"
-              rows={2}
-              value={draft.summary}
-              onChange={(e) => update('summary', e.target.value)}
-              placeholder="한두 문장으로 어떤 곳인지 적어 주세요"
-            />
-          </div>
+          {/* ============ 4) 더 적기 — 한 줄 요약 · 내 메모 · 대표 이미지 (접기/펼치기) ============ */}
+          <div className={`place-more${detailsOpen ? ' open' : ''}`}>
+            <button
+              type="button"
+              className="place-more-toggle"
+              aria-expanded={detailsOpen}
+              aria-controls="place-more-panel"
+              data-testid="place-more-toggle"
+              onClick={() => setDetailsOpen((v) => !v)}
+            >
+              <span className="place-more-label">더 적기</span>
+              <span className="place-more-hint">
+                {detailsCount > 0 ? `요약·메모·사진 ${detailsCount}개 적음` : '한 줄 요약 · 내 메모 · 대표 이미지'}
+              </span>
+              <ChevronDownIcon size={14} className="place-more-caret" />
+            </button>
 
-          <div className="field">
-            <label className="field-label" htmlFor="place-memo">
-              내 메모
-            </label>
-            <textarea
-              id="place-memo"
-              className="place-textarea-slim"
-              rows={2}
-              value={draft.memo}
-              onChange={(e) => update('memo', e.target.value)}
-              placeholder={'예: 주차 편함. 아이스 아메리카노 추천.'}
-            />
-          </div>
+            {detailsOpen && (
+              <div className="place-more-panel" id="place-more-panel">
+                <div className="field">
+                  <label className="field-label" htmlFor="place-summary">
+                    한 줄 요약
+                  </label>
+                  <textarea
+                    id="place-summary"
+                    className="place-textarea-slim"
+                    rows={2}
+                    value={draft.summary}
+                    onChange={(e) => update('summary', e.target.value)}
+                    placeholder="한두 문장으로 어떤 곳인지 적어 주세요"
+                  />
+                </div>
 
-          {/* ============ 5) 대표 이미지 (+ 썸네일 후보) ============ */}
-          <div className="field">
-            <label className="field-label" htmlFor="place-image">
-              대표 이미지
-            </label>
-            <div className="input-with-btn">
-              <input
-                id="place-image"
-                type="url"
-                value={draft.image_url.startsWith('data:') ? '' : draft.image_url}
-                onChange={(e) => update('image_url', e.target.value)}
-                placeholder="https://... 이미지 주소 (또는 아래에서 파일 선택)"
-              />
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => imageInputRef.current?.click()}
-                disabled={imageBusy}
-              >
-                {imageBusy ? '읽는 중…' : '📁 파일 선택'}
-              </button>
-              <input ref={imageInputRef} type="file" accept="image/*" onChange={(e) => void handleImageUpload(e)} hidden />
-            </div>
-            {draft.image_url.startsWith('data:') && (
-              <p className="field-hint">
-                업로드한 사진은 긴 변 720px·WebP로 자동 압축되어 data URL 로 저장돼요.{' '}
-                <button type="button" className="text-btn" onClick={() => update('image_url', '')}>
-                  이미지 지우기
-                </button>
-              </p>
-            )}
-            {imageCompressNote && (
-              <p className="field-hint image-compress-note" data-testid="image-compress-note">
-                🗜️ {imageCompressNote}
-              </p>
-            )}
-            <div className="image-preview">
-              {draft.image_url.trim() && !imagePreviewError ? (
-                <img
-                  src={draft.image_url.trim()} referrerPolicy="no-referrer"
-                  alt="대표 이미지 미리보기"
-                  onError={() => setImagePreviewError(true)}
-                />
-              ) : (
-                <CoverFallback category={draft.category} title={draft.title || '장소'} className="preview-fallback" />
-              )}
-            </div>
-            {visibleKakaoImages.length > 0 && (
-              <div className="kakao-image-grid" role="group" aria-label="사진 후보">
-                {visibleKakaoImages.map((img) => {
-                  const active = draft.image_url.trim() === img.imageUrl
-                  return (
+                <div className="field">
+                  <label className="field-label" htmlFor="place-memo">
+                    내 메모
+                  </label>
+                  <textarea
+                    id="place-memo"
+                    className="place-textarea-slim"
+                    rows={2}
+                    value={draft.memo}
+                    onChange={(e) => update('memo', e.target.value)}
+                    placeholder={'예: 주차 편함. 아이스 아메리카노 추천.'}
+                  />
+                </div>
+
+                {/* ============ 5) 대표 이미지 (+ 썸네일 후보) ============ */}
+                <div className="field">
+                  <label className="field-label" htmlFor="place-image">
+                    대표 이미지
+                  </label>
+                  <div className="input-with-btn">
+                    <input
+                      id="place-image"
+                      type="url"
+                      value={draft.image_url.startsWith('data:') ? '' : draft.image_url}
+                      onChange={(e) => update('image_url', e.target.value)}
+                      placeholder="https://... 이미지 주소 (또는 아래에서 파일 선택)"
+                    />
                     <button
-                      key={img.imageUrl}
                       type="button"
-                      className={`kakao-image-btn${active ? ' active' : ''}`}
-                      onClick={() => applyKakaoImage(img)}
-                      aria-pressed={active}
-                      aria-label={img.displaySitename ? `${img.displaySitename} 사진을 대표 이미지로` : '이 사진을 대표 이미지로'}
-                      title={img.displaySitename ? `${img.displaySitename} · 대표 이미지로 적용` : '대표 이미지로 적용'}
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => imageInputRef.current?.click()}
+                      disabled={imageBusy}
                     >
-                      <img
-                        src={img.thumbnailUrl} referrerPolicy="no-referrer"
-                        alt=""
-                        loading="lazy"
-                        onError={() => setBrokenImages((prev) => ({ ...prev, [img.thumbnailUrl]: true }))}
-                      />
-                      {img.displaySitename && <span className="kakao-image-src">{img.displaySitename}</span>}
+                      {imageBusy ? (
+                        '읽는 중…'
+                      ) : (
+                        <>
+                          <FolderIcon size={15} /> 파일 선택
+                        </>
+                      )}
                     </button>
-                  )
-                })}
+                    <input ref={imageInputRef} type="file" accept="image/*" onChange={(e) => void handleImageUpload(e)} hidden />
+                  </div>
+                  {draft.image_url.startsWith('data:') && (
+                    <p className="field-hint">
+                      업로드한 사진은 긴 변 720px·WebP로 자동 압축되어 data URL 로 저장돼요.{' '}
+                      <button type="button" className="text-btn" onClick={() => update('image_url', '')}>
+                        이미지 지우기
+                      </button>
+                    </p>
+                  )}
+                  {imageCompressNote && (
+                    <p className="field-hint image-compress-note" data-testid="image-compress-note">
+                      {imageCompressNote}
+                    </p>
+                  )}
+                  {draft.image_url.trim() && (
+                    <div className="image-preview" data-testid="image-preview">
+                      {!imagePreviewError ? (
+                        <img
+                          src={draft.image_url.trim()} referrerPolicy="no-referrer"
+                          alt="대표 이미지 미리보기"
+                          onError={() => setImagePreviewError(true)}
+                        />
+                      ) : (
+                        <CoverFallback category={draft.category} title={draft.title || '장소'} className="preview-fallback" />
+                      )}
+                    </div>
+                  )}
+                  {visibleKakaoImages.length > 0 && (
+                    <div className="kakao-image-grid" role="group" aria-label="사진 후보">
+                      {visibleKakaoImages.map((img) => {
+                        const active = draft.image_url.trim() === img.imageUrl
+                        return (
+                          <button
+                            key={img.imageUrl}
+                            type="button"
+                            className={`kakao-image-btn${active ? ' active' : ''}`}
+                            onClick={() => applyKakaoImage(img)}
+                            aria-pressed={active}
+                            aria-label={img.displaySitename ? `${img.displaySitename} 사진을 대표 이미지로` : '이 사진을 대표 이미지로'}
+                            title={img.displaySitename ? `${img.displaySitename} · 대표 이미지로 적용` : '대표 이미지로 적용'}
+                          >
+                            <img
+                              src={img.thumbnailUrl} referrerPolicy="no-referrer"
+                              alt=""
+                              loading="lazy"
+                              onError={() => setBrokenImages((prev) => ({ ...prev, [img.thumbnailUrl]: true }))}
+                            />
+                            {img.displaySitename && <span className="kakao-image-src">{img.displaySitename}</span>}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1363,10 +1430,14 @@ export function PlaceModal({
                 data-testid="conn-chip-map"
                 onClick={() => setExpandedConn((prev) => (prev === 'map' ? null : 'map'))}
               >
-                <span className="conn-chip-label">🗺️ 지도 링크</span>
+                <span className="conn-chip-label">
+                  <MapTabIcon size={14} /> 지도 링크
+                </span>
                 {draft.map_url.trim() && (
                   <span className="conn-chip-status">
-                    <span className="conn-chip-check" aria-hidden="true">✓</span>
+                    <span className="conn-chip-check" aria-hidden="true">
+                      <CheckIcon size={12} />
+                    </span>
                     <span className="conn-chip-value">{describeLinkHost(draft.map_url)}</span>
                   </span>
                 )}
@@ -1378,10 +1449,14 @@ export function PlaceModal({
                 data-testid="conn-chip-url"
                 onClick={() => setExpandedConn((prev) => (prev === 'url' ? null : 'url'))}
               >
-                <span className="conn-chip-label">🔗 SNS·홈페이지</span>
+                <span className="conn-chip-label">
+                  <LinkIcon size={14} /> SNS·홈페이지
+                </span>
                 {draft.url.trim() && (
                   <span className="conn-chip-status">
-                    <span className="conn-chip-check" aria-hidden="true">✓</span>
+                    <span className="conn-chip-check" aria-hidden="true">
+                      <CheckIcon size={12} />
+                    </span>
                     <span className="conn-chip-value">{describeLinkHost(draft.url)}</span>
                   </span>
                 )}
@@ -1393,10 +1468,14 @@ export function PlaceModal({
                 data-testid="conn-chip-phone"
                 onClick={() => setExpandedConn((prev) => (prev === 'phone' ? null : 'phone'))}
               >
-                <span className="conn-chip-label">📞 전화번호</span>
+                <span className="conn-chip-label">
+                  <PhoneIcon size={14} /> 전화번호
+                </span>
                 {draft.phone.trim() && (
                   <span className="conn-chip-status">
-                    <span className="conn-chip-check" aria-hidden="true">✓</span>
+                    <span className="conn-chip-check" aria-hidden="true">
+                      <CheckIcon size={12} />
+                    </span>
                     <span className="conn-chip-value">{draft.phone.trim()}</span>
                   </span>
                 )}
@@ -1405,8 +1484,8 @@ export function PlaceModal({
 
             {expandedConn === 'map' && (
               <div className="conn-panel">
-                <label className="field-label" htmlFor="place-map-url">
-                  🗺️ 지도 링크 <span className="field-hint-inline">(📍 지역 버튼에 연결)</span>
+                <label className="field-label conn-panel-label" htmlFor="place-map-url">
+                  <MapTabIcon size={14} /> 지도 링크 <span className="field-hint-inline">(지역 버튼에 연결)</span>
                 </label>
                 <div className="input-with-btn">
                   <input
@@ -1414,7 +1493,7 @@ export function PlaceModal({
                     type="url"
                     value={draft.map_url}
                     onChange={(e) => update('map_url', e.target.value)}
-                    placeholder="🔍 검색으로 찾으면 자동으로 채워져요"
+                    placeholder="검색으로 찾으면 자동으로 채워져요"
                   />
                   {draft.map_url.trim() && (
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => update('map_url', '')}>
@@ -1427,8 +1506,8 @@ export function PlaceModal({
 
             {expandedConn === 'url' && (
               <div className="conn-panel">
-                <label className="field-label" htmlFor="place-url">
-                  🔗 SNS · 홈페이지 링크
+                <label className="field-label conn-panel-label" htmlFor="place-url">
+                  <LinkIcon size={14} /> SNS · 홈페이지 링크
                 </label>
                 <div className="input-with-btn">
                   <input
@@ -1448,7 +1527,7 @@ export function PlaceModal({
                       onClick={() => update('url', '')}
                       aria-label="SNS · 홈페이지 링크 지우기"
                     >
-                      ✕
+                      <CloseIcon size={12} />
                     </button>
                   )}
                 </div>
@@ -1462,8 +1541,8 @@ export function PlaceModal({
 
             {expandedConn === 'phone' && (
               <div className="conn-panel">
-                <label className="field-label" htmlFor="place-phone">
-                  📞 전화번호
+                <label className="field-label conn-panel-label" htmlFor="place-phone">
+                  <PhoneIcon size={14} /> 전화번호
                 </label>
                 <div className="input-with-btn">
                   <input
@@ -1561,7 +1640,7 @@ export function PlaceModal({
                 </span>
               ) : (
                 <button type="button" className="btn btn-ghost btn-sm danger-text" onClick={() => setConfirmDelete(true)}>
-                  🗑 삭제
+                  <TrashIcon size={14} /> 삭제
                 </button>
               )}
             </>

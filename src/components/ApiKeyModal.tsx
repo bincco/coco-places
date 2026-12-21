@@ -3,6 +3,7 @@ import type { ApiKeys, Provider } from '../types'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
+import { CloseIcon, KeyIcon } from './Icons'
 
 interface ApiKeyModalProps {
   open: boolean
@@ -71,11 +72,12 @@ export function ApiKeyModal({ open, keys, onSave, onClose }: ApiKeyModalProps) {
       >
         <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
-          <h2 className="modal-title" id="api-key-title">
-            🔑 AI 설정
+          <h2 className="modal-title modal-title--icon" id="api-key-title">
+            <KeyIcon size={18} />
+            AI 설정
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
 

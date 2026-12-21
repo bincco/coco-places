@@ -4,6 +4,7 @@ import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 import type { LegalTab } from './LegalModal'
+import { CloseIcon } from './Icons'
 
 /** 로그인 함수들이 돌려주는 결과 — error 가 없으면 성공 */
 export interface LoginActionResult {
@@ -302,7 +303,7 @@ export function LoginModal({
       >
         <div className="sheet-handle" aria-hidden="true" />
         <button type="button" className="icon-btn login-close-btn" onClick={onClose} aria-label="닫기">
-          ✕
+          <CloseIcon size={15} />
         </button>
 
         <div className="modal-body login-body">

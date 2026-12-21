@@ -145,3 +145,288 @@ export function AlbumViewIcon({ size = 15, className = '', strokeWidth = 1.6, st
     </svg>
   )
 }
+
+/** 보기 전환 — 보드(모아보기) 탭 */
+export function BoardTabIcon({ size = 22, className = '', strokeWidth = 1.9, style }: IconProps) {
+  return (
+    <svg {...svgProps('tab-board', size, className, strokeWidth, style)}>
+      <rect x="3.6" y="3.6" width="7" height="7" rx="2" />
+      <rect x="13.4" y="3.6" width="7" height="7" rx="2" />
+      <rect x="3.6" y="13.4" width="7" height="7" rx="2" />
+      <rect x="13.4" y="13.4" width="7" height="7" rx="2" />
+    </svg>
+  )
+}
+
+/** 보기 전환 — 지도(포토맵) 탭 */
+export function MapTabIcon({ size = 22, className = '', strokeWidth = 1.9, style }: IconProps) {
+  return (
+    <svg {...svgProps('tab-map', size, className, strokeWidth, style)}>
+      <path d="M9 4.5 3.6 6.6v12.8L9 17.4l6 2.1 5.4-2.1V4.6L15 6.6l-6-2.1Z" />
+      <path d="M9 4.5v12.9" />
+      <path d="M15 6.6v12.9" />
+    </svg>
+  )
+}
+
+/** 사람 — 내 정보 버튼 · 작성자 · 멤버 */
+export function UserIcon({ size = 18, className = '', strokeWidth = 1.9, style }: IconProps) {
+  return (
+    <svg {...svgProps('user', size, className, strokeWidth, style)}>
+      <circle cx="12" cy="8" r="3.6" />
+      <path d="M4.8 20c.9-3.5 3.7-5.4 7.2-5.4s6.3 1.9 7.2 5.4" />
+    </svg>
+  )
+}
+
+/** 여러 명 — 공유방 탭 · 공유방 모달 */
+export function PeopleIcon({ size = 22, className = '', strokeWidth = 1.9, style }: IconProps) {
+  return (
+    <svg {...svgProps('people', size, className, strokeWidth, style)}>
+      <circle cx="9.2" cy="8.8" r="3.2" />
+      <path d="M3.4 19.4c.7-3 3.1-4.7 5.8-4.7 2.7 0 5.1 1.7 5.8 4.7" />
+      <path d="M15.4 5.8a3 3 0 0 1 0 6" />
+      <path d="M17.4 14.9c1.7.5 2.9 1.9 3.4 4" />
+    </svg>
+  )
+}
+
+/** 집 — 내 장소 */
+export function HomeIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('home', size, className, strokeWidth, style)}>
+      <path d="M4 10.6 12 4l8 6.6" />
+      <path d="M6 9.4v9.8h12V9.4" />
+      <path d="M10 19.2v-5h4v5" />
+    </svg>
+  )
+}
+
+/** 더하기 — 방 만들기 · 추가 */
+export function PlusIcon({ size = 16, className = '', strokeWidth = 2, style }: IconProps) {
+  return (
+    <svg {...svgProps('plus', size, className, strokeWidth, style)}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  )
+}
+
+/** 사슬 링크 — 초대 링크 · SNS·홈페이지 */
+export function LinkIcon({ size = 16, className = '', strokeWidth = 1.9, style }: IconProps) {
+  return (
+    <svg {...svgProps('link', size, className, strokeWidth, style)}>
+      <path d="M10.2 13.8a3.8 3.8 0 0 0 5.4 0l2.8-2.8a3.8 3.8 0 0 0-5.4-5.4l-1.3 1.3" />
+      <path d="M13.8 10.2a3.8 3.8 0 0 0-5.4 0l-2.8 2.8a3.8 3.8 0 0 0 5.4 5.4l1.3-1.3" />
+    </svg>
+  )
+}
+
+/** 새로고침 — 지금 다시 동기화 */
+export function RefreshIcon({ size = 16, className = '', strokeWidth = 1.9, style }: IconProps) {
+  return (
+    <svg {...svgProps('refresh', size, className, strokeWidth, style)}>
+      <path d="M19.4 12a7.4 7.4 0 1 1-2.2-5.3" />
+      <path d="M19.6 4.6v4h-4" />
+    </svg>
+  )
+}
+
+/** 열쇠 — AI 설정 · 비밀번호 */
+export function KeyIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('key', size, className, strokeWidth, style)}>
+      <circle cx="8.2" cy="15.8" r="3.6" />
+      <path d="m10.8 13.2 8.2-8.2" />
+      <path d="m16.4 7.6 2.4 2.4" />
+      <path d="m13.8 10.2 2 2" />
+    </svg>
+  )
+}
+
+/** 문서 — 개인정보처리방침 */
+export function FileIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('file', size, className, strokeWidth, style)}>
+      <path d="M6.5 3.8h7l4 4v12.4h-11V3.8Z" />
+      <path d="M13.5 3.8v4h4" />
+      <path d="M9 12h6" />
+      <path d="M9 15.4h6" />
+    </svg>
+  )
+}
+
+/** 약관 두루마리 — 이용약관 */
+export function ScrollIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('scroll', size, className, strokeWidth, style)}>
+      <path d="M7 4.5h10.5v13.8a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2Z" />
+      <path d="M7 4.5a2 2 0 0 0-2 2v1.6h3.6" />
+      <path d="M9 10h6" />
+      <path d="M9 13.4h6" />
+      <path d="M9 16.8h3.5" />
+    </svg>
+  )
+}
+
+/** 경고 — 회원 탈퇴 등 */
+export function AlertIcon({ size = 16, className = '', strokeWidth = 1.9, style }: IconProps) {
+  return (
+    <svg {...svgProps('alert', size, className, strokeWidth, style)}>
+      <path d="M12 4.2 20.4 19H3.6L12 4.2Z" />
+      <path d="M12 10v4.2" />
+      <path d="M12 16.7v.1" />
+    </svg>
+  )
+}
+
+/** 카메라 — 사진·캡처 선택 */
+export function CameraIcon({ size = 18, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('camera', size, className, strokeWidth, style)}>
+      <path d="M4.5 8.6h3l1.4-2.2h6.2l1.4 2.2h3v9.8h-15V8.6Z" />
+      <circle cx="12" cy="13.3" r="3.1" />
+    </svg>
+  )
+}
+
+/** 클립보드 — 붙여넣기 */
+export function ClipboardIcon({ size = 18, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('clipboard', size, className, strokeWidth, style)}>
+      <rect x="5.4" y="5" width="13.2" height="15.2" rx="2.2" />
+      <path d="M9 5V4.4a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 4.4V5" />
+      <path d="M9 10.4h6" />
+      <path d="M9 14h6" />
+      <path d="M9 17.2h3.6" />
+    </svg>
+  )
+}
+
+/** 반짝임 — AI 자동 채우기 */
+export function SparklesIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('sparkles', size, className, strokeWidth, style)}>
+      <path d="M11 4.2 12.7 9l4.8 1.7-4.8 1.7L11 17.2l-1.7-4.8L4.5 10.7 9.3 9 11 4.2Z" />
+      <path d="M18.2 14.6v3.8" />
+      <path d="M16.3 16.5h3.8" />
+    </svg>
+  )
+}
+
+/** 폴더 — 파일 선택 */
+export function FolderIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('folder', size, className, strokeWidth, style)}>
+      <path d="M3.8 6.6a1.6 1.6 0 0 1 1.6-1.6h4l1.8 2h7.4a1.6 1.6 0 0 1 1.6 1.6v9a1.6 1.6 0 0 1-1.6 1.6H5.4a1.6 1.6 0 0 1-1.6-1.6V6.6Z" />
+    </svg>
+  )
+}
+
+/** 전화기 — 전화번호 · 단축어 */
+export function PhoneIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('phone', size, className, strokeWidth, style)}>
+      <path d="M7.2 4.4h2.4l1.3 3.4-1.8 1.4a10.6 10.6 0 0 0 5.7 5.7l1.4-1.8 3.4 1.3v2.4a2 2 0 0 1-2.2 2C10.5 18 6 13.5 5.2 6.6a2 2 0 0 1 2-2.2Z" />
+    </svg>
+  )
+}
+
+/** 휴지통 — 삭제 */
+export function TrashIcon({ size = 15, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('trash', size, className, strokeWidth, style)}>
+      <path d="M4.6 7h14.8" />
+      <path d="M9.4 7V4.8h5.2V7" />
+      <path d="M6.6 7 7.5 19.4h9L17.4 7" />
+      <path d="M10.4 10.6v5.6" />
+      <path d="M13.6 10.6v5.6" />
+    </svg>
+  )
+}
+
+/** 연필 — 수정 */
+export function PencilIcon({ size = 15, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('pencil', size, className, strokeWidth, style)}>
+      <path d="M4.6 19.4 5.4 15l9.8-9.8 3.6 3.6-9.8 9.8-4.4.8Z" />
+      <path d="m13.6 6.8 3.6 3.6" />
+    </svg>
+  )
+}
+
+/** 오른쪽 위 화살표 — 지역 태그(지도에서 열기) */
+export function ArrowUpRightIcon({ size = 11, className = '', strokeWidth = 2.1, style }: IconProps) {
+  return (
+    <svg {...svgProps('arrow-up-right', size, className, strokeWidth, style)}>
+      <path d="M7 17 17 7" />
+      <path d="M8.5 7H17v8.5" />
+    </svg>
+  )
+}
+
+/** 오른쪽 꺾쇠 — 방 목록 등 */
+export function ChevronRightIcon({ size = 14, className = '', strokeWidth = 2, style }: IconProps) {
+  return (
+    <svg {...svgProps('chevron-right', size, className, strokeWidth, style)}>
+      <path d="m9 6 6 6-6 6" />
+    </svg>
+  )
+}
+
+/** 화면 모드 — 기기 설정(반반 원) */
+export function ThemeSystemIcon({ size = 14, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('theme-system', size, className, strokeWidth, style)}>
+      <circle cx="12" cy="12" r="7.6" />
+      <path d="M12 4.4v15.2" />
+      <path d="M12 4.4a7.6 7.6 0 0 1 0 15.2Z" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+/** 화면 모드 — 라이트(해) */
+export function SunIcon({ size = 14, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('sun', size, className, strokeWidth, style)}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.8v2.1" />
+      <path d="M12 19.1v2.1" />
+      <path d="m5.5 5.5 1.5 1.5" />
+      <path d="m17 17 1.5 1.5" />
+      <path d="M2.8 12h2.1" />
+      <path d="M19.1 12h2.1" />
+      <path d="m5.5 18.5 1.5-1.5" />
+      <path d="m17 7 1.5-1.5" />
+    </svg>
+  )
+}
+
+/** 화면 모드 — 다크(달) */
+export function MoonIcon({ size = 14, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('moon', size, className, strokeWidth, style)}>
+      <path d="M19.4 14.2A7.8 7.8 0 0 1 9.8 4.6a7.8 7.8 0 1 0 9.6 9.6Z" />
+    </svg>
+  )
+}
+
+/** 왕관 — 방장 배지 */
+export function CrownIcon({ size = 14, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('crown', size, className, strokeWidth, style)}>
+      <path d="M4.2 17.6h15.6" />
+      <path d="M4.6 15.2 3.4 7.4l4.8 3.6L12 5l3.8 6 4.8-3.6-1.2 7.8H4.6Z" />
+    </svg>
+  )
+}
+
+/** 빈 목록 — 모아보기 빈 화면 */
+export function InboxIcon({ size = 26, className = '', strokeWidth = 1.7, style }: IconProps) {
+  return (
+    <svg {...svgProps('inbox', size, className, strokeWidth, style)}>
+      <path d="M4.2 13.4 6.6 5.6h10.8l2.4 7.8v5.2H4.2v-5.2Z" />
+      <path d="M4.4 13.4h4.4l1.4 2.4h3.6l1.4-2.4h4.4" />
+    </svg>
+  )
+}

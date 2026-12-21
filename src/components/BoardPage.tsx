@@ -10,6 +10,7 @@ import {
   haversineMeters,
 } from '../lib/geo'
 import type { LatLng } from '../lib/geo'
+import { PLACE_SEARCH_PLACEHOLDER, matchesPlaceSearch } from '../lib/search'
 import { PlaceCard } from './PlaceCard'
 import { PlaceListItem } from './PlaceListItem'
 import { PlaceAlbumItem } from './PlaceAlbumItem'
@@ -20,6 +21,7 @@ import {
   ChevronDownIcon,
   CloseIcon,
   FilterIcon,
+  InboxIcon,
   ListViewIcon,
   PinIcon,
   ResetIcon,
@@ -265,15 +267,11 @@ export function BoardPage({
   // 표시 순서는 places 배열 순서 그대로 — 원탭 ✓ 토글 때 카드가 즉시 점프하지 않도록 매 렌더마다 강제 재정렬하지 않는다.
   // 가볼 곳 위 / 다녀온 곳 아래 정리는 초기 로드·탭/필터/보기 전환·모달 저장 시에만 한다.
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
     return places.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false
       if (regionFilter !== 'all' && regionLabel(p.region) !== regionFilter) return false
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false
-      if (q) {
-        const haystack = [p.title, p.summary, p.memo, p.region, p.category].join(' ').toLowerCase()
-        if (!haystack.includes(q)) return false
-      }
+      if (search.trim() && !matchesPlaceSearch(p, search)) return false
       return true
     })
   }, [places, statusFilter, regionFilter, categoryFilter, search])
@@ -733,124 +731,125 @@ export function BoardPage({
       <div className="board-hero">
         <div className="board-hero-row">
           <h2 className="board-hero-title">오늘은 어디 가볼까요?</h2>
-          <button
-            type="button"
-            className={`board-tool-btn search-toggle hero-search-toggle${searchOpen ? ' open' : ''}${
-              search.trim() ? ' has-active' : ''
-            }`}
-            aria-label={searchOpen ? '검색 접기' : '장소 검색 열기'}
-            aria-expanded={searchOpen}
-            aria-controls="board-search-panel"
-            data-testid="search-toggle"
-            onClick={() => setSearchOpen((v) => !v)}
-          >
-            <SearchIcon size={19} />
-          </button>
+          <div className="board-hero-tools" role="group" aria-label="검색 · 필터 · 보기 방식">
+            <button
+              type="button"
+              className={`board-tool-btn search-toggle hero-search-toggle${searchOpen ? ' open' : ''}${
+                search.trim() ? ' has-active' : ''
+              }`}
+              aria-label={searchOpen ? '검색 접기' : '장소 검색 열기'}
+              aria-expanded={searchOpen}
+              aria-controls="board-search-panel"
+              data-testid="search-toggle"
+              onClick={() => setSearchOpen((v) => !v)}
+            >
+              <SearchIcon size={18} />
+            </button>
+
+            <button
+              type="button"
+              className={`board-tool-btn tool-filter${filterOpen ? ' open' : ''}${activeFilterCount > 0 ? ' has-active' : ''}`}
+              aria-label={
+                filterOpen ? '필터 접기' : `필터 열기${activeFilterCount > 0 ? ` (활성 필터 ${activeFilterCount}개)` : ''}`
+              }
+              aria-expanded={filterOpen}
+              aria-controls="board-filter-panel"
+              data-testid="filter-toggle"
+              onClick={() => setFilterOpen((v) => !v)}
+            >
+              <FilterIcon size={17} />
+              {activeFilterCount > 0 && (
+                <span
+                  className="filter-badge board-tool-badge"
+                  data-testid="filter-active-count"
+                  aria-label={`활성 필터 ${activeFilterCount}개`}
+                >
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            <div className="view-menu-wrap" ref={viewMenuRef}>
+              <button
+                type="button"
+                ref={viewMenuBtnRef}
+                className={`board-tool-btn view-menu-btn${viewMenuOpen ? ' open' : ''}`}
+                data-view={viewMode}
+                data-testid="view-menu-toggle"
+                aria-label={`보기 방식: ${viewModeLabel(viewMode)} 보기 — 보기 메뉴 열기`}
+                aria-haspopup="menu"
+                aria-expanded={viewMenuOpen}
+                aria-controls="view-menu"
+                title={`${viewModeLabel(viewMode)} 보기`}
+                onClick={() => setViewMenuOpen((v) => !v)}
+              >
+                <span className="view-menu-current" aria-hidden="true">
+                  <ViewModeIcon mode={viewMode} />
+                </span>
+                <ChevronDownIcon size={12} className="view-menu-caret" />
+              </button>
+              {viewMenuOpen && (
+                <div
+                  id="view-menu"
+                  className="view-menu"
+                  role="menu"
+                  aria-label="보기 방식 선택"
+                  data-testid="view-menu"
+                >
+                  {VIEW_OPTIONS.map(([value, label]) => {
+                    const active = viewMode === value
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        data-view={value}
+                        data-testid={`view-option-${value}`}
+                        className={`view-menu-item${active ? ' active' : ''}`}
+                        onClick={() => handleViewModeChange(value)}
+                      >
+                        <span className="view-menu-item-icon" aria-hidden="true">
+                          <ViewModeIcon mode={value} />
+                        </span>
+                        <span className="view-menu-item-label">{label} 보기</span>
+                        <span className="view-menu-item-check" aria-hidden="true">
+                          {active && <CheckIcon size={15} />}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
         <p className="board-hero-sub" data-testid="board-hero-sub">
           {heroSub}
         </p>
       </div>
 
-      <div className="board-summary">
-        <div className="board-summary-info">
-          {(!isFullView || nearbyOn) && (
-            <span className="board-summary-count">
-              {displayed.length}곳<span className="board-summary-suffix"> 표시</span>
-            </span>
-          )}
-          {!isFullView && (
-            <span className="board-summary-total">
-              {" "}· <span className="board-summary-total-word">전체 </span>
-              {places.length}곳
-            </span>
-          )}
+      {(hasAnyActive || nearbyOn) && (
+        <div className="board-active-line" data-testid="board-active-line">
+          <span className="board-active-count">
+            {displayed.length}곳<span className="board-active-suffix"> 표시</span>
+          </span>
+          {!isFullView && <span className="board-active-total">전체 {places.length}곳</span>}
           {nearbyOn && (
-            <span className="nearby-active-note board-summary-nearby" data-testid="nearby-active-note">
+            <span className="nearby-active-note board-active-nearby" data-testid="nearby-active-note">
               <PinIcon size={12} /> 가까운 순
             </span>
           )}
-        </div>
-
-        <div className="board-tools" role="group" aria-label="필터 · 보기 방식">
           <button
             type="button"
-            className={`board-tool-btn tool-filter${filterOpen ? ' open' : ''}${activeFilterCount > 0 ? ' has-active' : ''}`}
-            aria-label={
-              filterOpen ? '필터 접기' : `필터 열기${activeFilterCount > 0 ? ` (활성 필터 ${activeFilterCount}개)` : ''}`
-            }
-            aria-expanded={filterOpen}
-            aria-controls="board-filter-panel"
-            data-testid="filter-toggle"
-            onClick={() => setFilterOpen((v) => !v)}
+            className="filter-reset-chip board-active-reset"
+            data-testid="active-reset"
+            onClick={resetFilters}
           >
-            <FilterIcon size={18} />
-            {activeFilterCount > 0 && (
-              <span
-                className="filter-badge board-tool-badge"
-                data-testid="filter-active-count"
-                aria-label={`활성 필터 ${activeFilterCount}개`}
-              >
-                {activeFilterCount}
-              </span>
-            )}
+            <ResetIcon size={11} /> 초기화
           </button>
-
-          <div className="view-menu-wrap" ref={viewMenuRef}>
-            <button
-              type="button"
-              ref={viewMenuBtnRef}
-              className={`board-tool-btn view-menu-btn${viewMenuOpen ? ' open' : ''}`}
-              data-view={viewMode}
-              data-testid="view-menu-toggle"
-              aria-label={`보기 방식: ${viewModeLabel(viewMode)} 보기 — 보기 메뉴 열기`}
-              aria-haspopup="menu"
-              aria-expanded={viewMenuOpen}
-              aria-controls="view-menu"
-              title={`${viewModeLabel(viewMode)} 보기`}
-              onClick={() => setViewMenuOpen((v) => !v)}
-            >
-              <span className="view-menu-current" aria-hidden="true">
-                <ViewModeIcon mode={viewMode} />
-              </span>
-              <ChevronDownIcon size={12} className="view-menu-caret" />
-            </button>
-            {viewMenuOpen && (
-              <div
-                id="view-menu"
-                className="view-menu"
-                role="menu"
-                aria-label="보기 방식 선택"
-                data-testid="view-menu"
-              >
-                {VIEW_OPTIONS.map(([value, label]) => {
-                  const active = viewMode === value
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={active}
-                      data-view={value}
-                      data-testid={`view-option-${value}`}
-                      className={`view-menu-item${active ? ' active' : ''}`}
-                      onClick={() => handleViewModeChange(value)}
-                    >
-                      <span className="view-menu-item-icon" aria-hidden="true">
-                        <ViewModeIcon mode={value} />
-                      </span>
-                      <span className="view-menu-item-label">{label} 보기</span>
-                      <span className="view-menu-item-check" aria-hidden="true">
-                        {active && <CheckIcon size={15} />}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
         </div>
-      </div>
+      )}
 
       <div
         id="board-search-panel"
@@ -875,7 +874,7 @@ export function BoardPage({
                   setSearchOpen(false)
                 }
               }}
-              placeholder="장소명·메모 검색"
+              placeholder={PLACE_SEARCH_PLACEHOLDER}
               aria-label="장소 검색"
               data-testid="board-search-input"
               enterKeyHint="search"
@@ -1005,14 +1004,14 @@ export function BoardPage({
           <div className="edit-bar-text">
             <span className="edit-bar-title">
               {canReorder
-                ? '✋ 장소를 끌어 순서를 바꾸거나 ✕로 삭제하세요'
+                ? '장소를 끌어 순서를 바꾸거나 × 버튼으로 삭제하세요'
                 : nearbyOn
                   ? '가까운 순 정렬 중에는 순서 변경이 꺼져 있어요'
-                  : '✕를 눌러 삭제할 수 있어요'}
+                  : '× 버튼을 눌러 삭제할 수 있어요'}
             </span>
             {nearbyOn ? (
               <span className="edit-bar-sub">
-                ✕ 삭제는 그대로 가능해요 · 순서를 바꾸려면
+                × 삭제는 그대로 가능해요 · 순서를 바꾸려면
                 <button type="button" className="edit-bar-link" onClick={handleNearbyToggle}>
                   가까운 순 끄기
                 </button>
@@ -1063,7 +1062,7 @@ export function BoardPage({
       ) : (
         <div className="empty-card">
           <div className="empty-emoji" aria-hidden="true">
-            📭
+            <InboxIcon size={30} />
           </div>
           <h3 className="empty-title">
             {places.length === 0

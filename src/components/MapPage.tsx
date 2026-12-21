@@ -7,7 +7,8 @@ import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
 import { MapPicker, RegionMapButton } from './MapPicker'
-import { PinIcon, SearchIcon } from './Icons'
+import { CloseIcon, FilterIcon, PencilIcon, PinIcon, ResetIcon, SearchIcon } from './Icons'
+import { PLACE_SEARCH_PLACEHOLDER, matchesPlaceSearch } from '../lib/search'
 
 interface MapPageProps {
   places: Place[]
@@ -15,8 +16,11 @@ interface MapPageProps {
   onEdit: (place: Place) => void
   /** 핀 미리보기 카드가 열림/닫힘을 App 에 알려 — 카드와 겹치지 않게 플로팅 + 버튼을 숨긴다 */
   onPreviewOpenChange?: (open: boolean) => void
-  /** 포토맵 상단 공유방 전환 바 (App 이 RoomBar 를 넘겨준다) */
+  /** 포토맵 상단 공유방 전환 바 (공유방을 보고 있을 때만 App 이 RoomBar 를 넘겨준다) */
   roomBar?: ReactNode
+  /** 내 주변의 「위치 찍기」에서 넘어온 장소 id — 지도가 열리면 바로 위치 찍기 모드로 시작한다 */
+  initialPlacingId?: string | null
+  onInitialPlacingConsumed?: () => void
 }
 
 type PinnedPlace = Place & { lat: number; lng: number }
@@ -110,7 +114,10 @@ function safeDataUrlForAttr(url: string): string {
 function buildCompactPinHtml(place: Place, active: boolean): string {
   const fullTitle = place.title || '장소'
   const stateClass = place.status === 'wish' ? 'wish' : 'visited'
-  const glyph = place.status === 'wish' ? '♡' : '✓'
+  const glyph =
+    place.status === 'wish'
+      ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-9.5A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.5C19 15.6 12 20 12 20Z"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.6 4.6L19 7.5"/></svg>'
   return `<div class="cp-compact-pin ${stateClass}${active ? ' active' : ''}" title="${escapeHtml(fullTitle)}">
     <span class="cp-compact-pin-head" aria-hidden="true">${glyph}</span>
   </div>`
@@ -147,12 +154,6 @@ function regionLabel(region: string): string {
   return (inferRegionFromAddress(region) || region).trim()
 }
 
-function matchesSearch(place: Place, query: string): boolean {
-  if (!query) return true
-  const haystack = [place.title, place.summary, place.memo, place.region, place.category].join(' ').toLowerCase()
-  return haystack.includes(query)
-}
-
 function PreviewCover({ place }: { place: Place }) {
   const [err, setErr] = useState(false)
   const src = place.image_url.trim()
@@ -165,7 +166,15 @@ function PreviewCover({ place }: { place: Place }) {
   return <img className="map-detail-cover" src={src} alt={place.title} referrerPolicy="no-referrer" onError={() => setErr(true)} />
 }
 
-export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, roomBar }: MapPageProps) {
+export function MapPage({
+  places,
+  onUpdatePlace,
+  onEdit,
+  onPreviewOpenChange,
+  roomBar,
+  initialPlacingId = null,
+  onInitialPlacingConsumed,
+}: MapPageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markersLayerRef = useRef<L.LayerGroup | null>(null)
@@ -175,6 +184,8 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
   const [mapStatus, setMapStatus] = useState<MapStatusFilter>('all')
   const [mapRegion, setMapRegion] = useState('all')
   const [search, setSearch] = useState('')
+  // 필터(상태·지역) 접기/펼치기 — 모아보기와 같은 톤의 필터 버튼 하나로 접아 둔다
+  const [filterOpen, setFilterOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [placingId, setPlacingId] = useState<string | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -200,12 +211,15 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
 
   /** 지역·검색어만 적용한 목록 — 상태 칩 개수는 이 기준으로 센다 */
   const scopedPlaces = useMemo(
-    () =>
-      places.filter(
-        (p) => (mapRegion === 'all' || regionLabel(p.region) === mapRegion) && matchesSearch(p, query),
-      ),
+    () => places.filter((p) => (mapRegion === 'all' || regionLabel(p.region) === mapRegion) && matchesPlaceSearch(p, query)),
     [places, mapRegion, query],
   )
+
+  const activeFilterCount = (mapStatus !== 'all' ? 1 : 0) + (mapRegion !== 'all' ? 1 : 0)
+  const resetMapFilters = () => {
+    setMapStatus('all')
+    setMapRegion('all')
+  }
 
   const statusCounts = useMemo(
     () => ({
@@ -484,6 +498,22 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
     setDrawerOpen(false)
   }
 
+  // 내 주변의 「위치 찍기」로 들어오면 그 장소를 바로 위치 찍기 모드로 시작한다
+  useEffect(() => {
+    if (!initialPlacingId) return
+    const target = places.find((p) => p.id === initialPlacingId)
+    if (!target) return
+    setPlacingId(initialPlacingId)
+    setSelectedId(null)
+    setDrawerOpen(false)
+    if (target.lat !== null && target.lng !== null) {
+      const map = mapRef.current
+      if (map) map.setView([target.lat, target.lng], Math.max(map.getZoom(), 14), { animate: false })
+    }
+    onInitialPlacingConsumed?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPlacingId, places])
+
   const statusChips: [MapStatusFilter, string][] = [
     ['all', '전체'],
     ['wish', '가볼 곳'],
@@ -501,68 +531,118 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
             <div className="map-search-row">
               <div className="map-search">
                 <span className="search-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="6.5" />
-                    <path d="m16 16 4.5 4.5" />
-                  </svg>
+                  <SearchIcon size={18} />
                 </span>
                 <input
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={mapRegion === 'all' ? '장소명·지역으로 찾기' : `${mapRegion}에서 장소 찾기`}
+                  placeholder={PLACE_SEARCH_PLACEHOLDER}
                   aria-label="지도 장소 검색"
+                  data-testid="map-search-input"
                 />
               </div>
-            </div>
-
-            <div className="map-status-chips" role="group" aria-label="지도에 표시할 방문 상태">
-              {statusChips.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`map-status-chip map-status-chip--${value}${mapStatus === value ? ' active' : ''}`}
-                  aria-pressed={mapStatus === value}
-                  onClick={() => setMapStatus(value)}
-                >
-                  {value !== 'all' && <span className="map-status-dot" aria-hidden="true" />}
-                  {label}
-                  <span className="map-status-count">{statusCounts[value]}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="map-overlay-row">
-              <div className="map-region-chips" role="group" aria-label="지역 필터">
-                <button
-                  type="button"
-                  className={`chip-btn${mapRegion === 'all' ? ' active' : ''}`}
-                  aria-pressed={mapRegion === 'all'}
-                  onClick={() => setMapRegion('all')}
-                >
-                  <PinIcon size={13} /> 전체
-                </button>
-                {regions.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    className={`chip-btn${mapRegion === r ? ' active' : ''}`}
-                    aria-pressed={mapRegion === r}
-                    onClick={() => setMapRegion(r)}
+              <button
+                type="button"
+                className={`board-tool-btn map-filter-btn${filterOpen ? ' open' : ''}${activeFilterCount > 0 ? ' has-active' : ''}`}
+                aria-label={
+                  filterOpen
+                    ? '필터 접기'
+                    : `지도 필터 열기${activeFilterCount > 0 ? ` (활성 필터 ${activeFilterCount}개)` : ''}`
+                }
+                aria-expanded={filterOpen}
+                aria-controls="map-filter-panel"
+                data-testid="map-filter-toggle"
+                onClick={() => setFilterOpen((v) => !v)}
+              >
+                <FilterIcon size={17} />
+                {activeFilterCount > 0 && (
+                  <span
+                    className="filter-badge board-tool-badge"
+                    data-testid="map-filter-active-count"
+                    aria-label={`활성 필터 ${activeFilterCount}개`}
                   >
-                    <PinIcon size={13} /> {r}
-                  </button>
-                ))}
-              </div>
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            </div>
 
+            <div
+              id="map-filter-panel"
+              className={`filter-collapse map-filter-collapse${filterOpen ? ' open' : ''}`}
+              aria-hidden={!filterOpen}
+            >
+              <div className="filter-collapse-inner">
+                <div className="filter-panel map-filter-panel">
+                  <div className="status-tabs-row">
+                    <div className="status-tabs" role="tablist" aria-label="지도에 표시할 방문 상태">
+                      {statusChips.map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          role="tab"
+                          aria-selected={mapStatus === value}
+                          className={`status-tab status-tab--${value}${mapStatus === value ? ' active' : ''}`}
+                          data-testid={`map-status-${value}`}
+                          onClick={() => setMapStatus(value)}
+                        >
+                          {label}
+                          <span className="status-tab-count">{statusCounts[value]}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="filter-row">
+                    <div className="filter-chips-track" role="group" aria-label="지역 필터">
+                      <button
+                        type="button"
+                        className={`category-chip map-region-chip${mapRegion === 'all' ? ' active' : ''}`}
+                        aria-pressed={mapRegion === 'all'}
+                        data-testid="map-region-all"
+                        onClick={() => setMapRegion('all')}
+                      >
+                        <PinIcon size={13} /> 전체
+                      </button>
+                      {regions.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          className={`category-chip map-region-chip${mapRegion === r ? ' active' : ''}`}
+                          aria-pressed={mapRegion === r}
+                          data-testid={`map-region-${r}`}
+                          onClick={() => setMapRegion(r)}
+                        >
+                          <PinIcon size={13} /> {r}
+                        </button>
+                      ))}
+                    </div>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        className="filter-reset-chip"
+                        data-testid="map-filter-reset"
+                        onClick={resetMapFilters}
+                      >
+                        <ResetIcon size={11} /> 초기화
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="map-overlay-row map-overlay-row--compact">
               <button
                 type="button"
                 className={`chip-btn unplaced-btn${drawerOpen ? ' active' : ''}`}
                 aria-expanded={drawerOpen}
                 aria-controls="unplaced-drawer"
+                data-testid="map-unplaced-toggle"
                 onClick={() => setDrawerOpen((v) => !v)}
               >
-                📌 위치 미지정 {unplacedPlaces.length}
+                <PinIcon size={13} /> 위치 미지정 {unplacedPlaces.length}
                 <span className="chip-caret" aria-hidden="true">
                   {drawerOpen ? '▾' : '▸'}
                 </span>
@@ -599,11 +679,11 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
               <div className="drawer-head">
                 <h3 className="drawer-title">위치 미지정 {unplacedPlaces.length}</h3>
                 <button type="button" className="icon-btn" onClick={() => setDrawerOpen(false)} aria-label="서랍 닫기">
-                  ✕
+                  <CloseIcon size={15} />
                 </button>
               </div>
               {unplacedPlaces.length === 0 ? (
-                <p className="drawer-empty">이 지역의 모든 장소가 지도에 배치됐어요 🎉</p>
+                <p className="drawer-empty">이 지역의 모든 장소가 지도에 배치됐어요.</p>
               ) : (
                 <>
                   <p className="drawer-desc">장소를 고르고 지도를 클릭하면 그 자리에 폴라로이드 핀이 꽂혀요.</p>
@@ -628,8 +708,8 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
                           <button type="button" className="btn btn-key btn-xs" onClick={() => startPlacing(p.id)}>
                             <PinIcon size={12} /> 위치 찍기
                           </button>
-                          <button type="button" className="btn btn-ghost btn-xs" onClick={() => onEdit(p)}>
-                            ✏️
+                          <button type="button" className="btn btn-ghost btn-xs" onClick={() => onEdit(p)} aria-label={`${p.title} 수정`}>
+                            <PencilIcon size={13} />
                           </button>
                         </div>
                       </li>
@@ -649,7 +729,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
               onClick={() => setSelectedId(null)}
               aria-label="미리보기 닫기"
             >
-              ✕
+              <CloseIcon size={15} />
             </button>
 
             <div className="map-detail-top">
@@ -714,7 +794,7 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange, ro
                 <PinIcon size={11} /> 위치 다시 찍기
               </button>
               <button type="button" className="btn btn-ghost btn-xs" onClick={() => onEdit(selectedPlace)}>
-                ✏️ 수정/메모
+                <PencilIcon size={13} /> 수정/메모
               </button>
             </div>
           </div>

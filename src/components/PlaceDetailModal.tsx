@@ -6,7 +6,7 @@ import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
-import { PinIcon } from './Icons'
+import { CheckIcon, CloseIcon, PencilIcon, PhoneIcon, PinIcon, UserIcon } from './Icons'
 
 interface PlaceDetailModalProps {
   /** 상세 보기로 보여 줄 장소. null 이면 닫힘 */
@@ -114,10 +114,10 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
               onClick={() => onEdit(place)}
               aria-label={`${title} 수정 · 메모`}
             >
-              ✏️ 수정
+              <PencilIcon size={14} /> 수정
             </button>
             <button type="button" className="icon-btn detail-close-btn" onClick={onClose} aria-label="상세 보기 닫기">
-              ✕
+              <CloseIcon size={15} />
             </button>
           </div>
         </div>
@@ -144,7 +144,7 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
               title={isVisited ? '다녀온 곳 해제' : '다녀온 곳으로 표시'}
               onClick={() => onToggleVisited(place.id)}
             >
-              <span aria-hidden="true">✓</span>
+              {isVisited && <CheckIcon size={18} strokeWidth={2.6} />}
             </button>
           </div>
 
@@ -154,7 +154,7 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
             {isVisited && <span className="tag tag-visited">{visitedLabel}</span>}
             {place.room_id && place.author_name && (
               <span className="tag tag-author" data-testid="author-tag">
-                👤 {place.author_name} 님이 담음
+                <UserIcon size={11} /> {place.author_name} 님이 담음
               </span>
             )}
           </div>
@@ -164,7 +164,9 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
 
           {memo && (
             <div className="detail-memo">
-              <span className="detail-memo-label">📝 내 메모</span>
+              <span className="detail-memo-label">
+                <PencilIcon size={13} /> 내 메모
+              </span>
               <p className="detail-memo-text">{memo}</p>
             </div>
           )}
@@ -173,7 +175,7 @@ export function PlaceDetailModal({ place, onClose, onEdit, onToggleVisited }: Pl
         <div className="modal-footer detail-footer">
           {hasPhone && (
             <a className="btn detail-phone-btn" href={phoneHref} data-testid="detail-phone-link">
-              📞 {phoneLabel}
+              <PhoneIcon size={15} /> {phoneLabel}
             </a>
           )}
           {hasLink ? (

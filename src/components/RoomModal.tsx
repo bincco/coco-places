@@ -13,6 +13,7 @@ import {
 } from '../lib/roomSync'
 import { ROOM_EMOJI_PRESETS, ROOM_NAME_SUGGESTIONS } from '../types'
 import type { Room, RoomMember, RoomTab } from '../types'
+import { CheckIcon, CloseIcon, CrownIcon, PeopleIcon, UserIcon } from './Icons'
 
 interface RoomModalProps {
   open: boolean
@@ -262,11 +263,12 @@ export function RoomModal({
       >
         <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
-          <h2 className="modal-title" id="room-modal-title">
-            👥 공유방
+          <h2 className="modal-title modal-title--icon" id="room-modal-title">
+            <PeopleIcon size={19} />
+            공유방
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기" disabled={busy !== null}>
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
 
@@ -463,14 +465,22 @@ export function RoomModal({
               <div className="room-info-card">
                 <div className="room-info-head">
                   <span className="room-info-emoji" aria-hidden="true">
-                    {infoRoom.emoji || '👥'}
+                    {infoRoom.emoji || <PeopleIcon size={22} />}
                   </span>
                   <div className="room-info-title-wrap">
                     <h3 className="room-info-name" data-testid="room-info-name">
                       {infoRoom.name}
                     </h3>
                     <span className={`room-badge${isOwner ? ' room-badge--owner' : ''}`}>
-                      {isOwner ? '👑 내가 방장' : '👤 멤버'}
+                      {isOwner ? (
+                        <>
+                          <CrownIcon size={12} /> 내가 방장
+                        </>
+                      ) : (
+                        <>
+                          <UserIcon size={12} /> 멤버
+                        </>
+                      )}
                     </span>
                   </div>
                 </div>
@@ -487,7 +497,13 @@ export function RoomModal({
                       onClick={() => void copyText(inviteCode, 'code')}
                       data-testid="room-copy-code"
                     >
-                      {copied === 'code' ? '✓ 복사됨' : '코드 복사'}
+                      {copied === 'code' ? (
+                        <>
+                          <CheckIcon size={12} /> 복사됨
+                        </>
+                      ) : (
+                        '코드 복사'
+                      )}
                     </button>
                   </div>
                   <span className="room-section-label">초대 링크</span>
@@ -508,7 +524,13 @@ export function RoomModal({
                       onClick={() => void copyText(inviteLink, 'link')}
                       data-testid="room-copy-link"
                     >
-                      {copied === 'link' ? '✓ 복사됨' : '링크 복사'}
+                      {copied === 'link' ? (
+                        <>
+                          <CheckIcon size={12} /> 복사됨
+                        </>
+                      ) : (
+                        '링크 복사'
+                      )}
                     </button>
                   </div>
                   <p className="room-invite-hint">초대 링크를 누르면 로그인 후 바로 이 방에 참여돼요.</p>

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
+import { AlertIcon, CloseIcon } from './Icons'
 
 interface DeleteAccountModalProps {
   open: boolean
@@ -76,11 +77,12 @@ export function DeleteAccountModal({ open, onClose, onConfirm }: DeleteAccountMo
       >
         <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
-          <h2 className="modal-title danger-text" id="delete-account-title">
-            ⚠️ 회원 탈퇴
+          <h2 className="modal-title modal-title--icon danger-text" id="delete-account-title">
+            <AlertIcon size={18} />
+            회원 탈퇴
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기" disabled={busy}>
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
 

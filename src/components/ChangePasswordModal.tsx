@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
+import { CloseIcon, KeyIcon } from './Icons'
 
 /** 'change' = 로그인한 계정 메뉴에서 비밀번호 변경 · 'recovery' = 비밀번호 찾기 메일 링크로 돌아와 새 비밀번호 설정 */
 export type PasswordModalMode = 'change' | 'recovery'
@@ -103,11 +104,12 @@ export function ChangePasswordModal({ open, mode, onClose, onSubmit, onSuccess }
       >
         <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
-          <h2 className="modal-title" id="change-password-title">
-            {isRecovery ? '🔑 새 비밀번호 설정' : '🔑 비밀번호 변경'}
+          <h2 className="modal-title modal-title--icon" id="change-password-title">
+            <KeyIcon size={18} />
+            {isRecovery ? '새 비밀번호 설정' : '비밀번호 변경'}
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기" disabled={busy}>
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
 

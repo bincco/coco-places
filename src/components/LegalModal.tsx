@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
+import { CloseIcon, FileIcon, ScrollIcon } from './Icons'
 
 export type LegalTab = 'privacy' | 'terms'
 
@@ -59,11 +60,12 @@ export function LegalModal({ open, initialTab = 'privacy', onClose }: LegalModal
       >
         <div className="sheet-handle" aria-hidden="true" />
         <div className="modal-header">
-          <h2 className="modal-title" id="legal-title">
-            {isPrivacy ? '📄 개인정보처리방침' : '📜 이용약관'}
+          <h2 className="modal-title modal-title--icon" id="legal-title">
+            {isPrivacy ? <FileIcon size={18} /> : <ScrollIcon size={18} />}
+            {isPrivacy ? '개인정보처리방침' : '이용약관'}
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="닫기">
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
 
@@ -165,7 +167,7 @@ function PrivacyPolicy() {
       <h3 className="legal-h">4. 외부 서비스를 이용하는 자동 채우기 기능</h3>
       <ul className="legal-list">
         <li>
-          <strong>카카오·네이버 검색(「🗺️ 카카오로 맵주소·사진 찾기」 등):</strong> 이용자가 입력하거나 자동
+          <strong>카카오·네이버 검색(「카카오로 맵주소·사진 찾기」 등):</strong> 이용자가 입력하거나 자동
           채우기로 만든 검색어(장소명, 주소 등)가 서버 함수를 거쳐 카카오·네이버의 검색 API로 전송되어 장소·주소·사진
           정보를 조회합니다.
         </li>

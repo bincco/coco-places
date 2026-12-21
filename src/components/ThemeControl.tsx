@@ -1,5 +1,6 @@
 import { THEME_OPTIONS } from '../lib/theme'
 import type { ThemeMode } from '../lib/theme'
+import { MoonIcon, SunIcon, ThemeSystemIcon } from './Icons'
 
 interface ThemeSegmentedProps {
   mode: ThemeMode
@@ -9,9 +10,15 @@ interface ThemeSegmentedProps {
   className?: string
 }
 
+function ThemeModeIcon({ mode, size = 14 }: { mode: ThemeMode; size?: number }) {
+  if (mode === 'light') return <SunIcon size={size} />
+  if (mode === 'dark') return <MoonIcon size={size} />
+  return <ThemeSystemIcon size={size} />
+}
+
 /**
  * 화면 모드 3단 세그먼트 — 기기 설정 · 라이트 · 다크
- * 계정 메뉴(TopBar 팝오버)와 내 정보 시트(MyInfoSheet)에서 함께 쓴다.
+ * 내 정보 시트(MyInfoSheet)에서 쓴다.
  */
 export function ThemeSegmented({ mode, onChange, name = 'theme-mode', className }: ThemeSegmentedProps) {
   return (
@@ -34,7 +41,7 @@ export function ThemeSegmented({ mode, onChange, name = 'theme-mode', className 
             onClick={() => onChange(opt.value)}
           >
             <span className="theme-seg-icon" aria-hidden="true">
-              {opt.icon}
+              <ThemeModeIcon mode={opt.value} size={14} />
             </span>
             <span className="theme-seg-label">{opt.label}</span>
           </button>
@@ -61,7 +68,9 @@ export function ThemeQuickToggle({ resolved, onToggle }: ThemeQuickToggleProps) 
       title={nextLabel}
       data-testid="theme-quick-toggle"
     >
-      <span aria-hidden="true">{resolved === 'dark' ? '☀️' : '🌙'}</span>
+      <span aria-hidden="true" className="theme-quick-icon">
+        {resolved === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
+      </span>
     </button>
   )
 }

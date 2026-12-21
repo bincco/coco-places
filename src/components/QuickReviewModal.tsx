@@ -3,6 +3,7 @@ import type { Place } from '../types'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
+import { CloseIcon, PencilIcon } from './Icons'
 
 interface QuickReviewModalProps {
   /** 한줄평을 남길 장소. null 이면 닫힘 */
@@ -85,12 +86,12 @@ export function QuickReviewModal({ place, onClose, onSave }: QuickReviewModalPro
         <div className="modal-header quick-review-header">
           <h2 className="modal-title quick-review-title" id="quick-review-title">
             <span className="quick-review-emoji" aria-hidden="true">
-              ✏️
+              <PencilIcon size={18} />
             </span>
             <span className="quick-review-title-text">「{title}」 어땠나요?</span>
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="한줄평 닫기">
-            ✕
+            <CloseIcon size={15} />
           </button>
         </div>
 
@@ -111,7 +112,7 @@ export function QuickReviewModal({ place, onClose, onSave }: QuickReviewModalPro
             rows={3}
             aria-label="한줄평 입력"
           />
-          <p className="quick-review-hint">저장하면 이 장소의 📝 내 메모에 남아요</p>
+          <p className="quick-review-hint">저장하면 이 장소의 내 메모에 남아요</p>
         </div>
 
         <div className="modal-footer quick-review-footer">
