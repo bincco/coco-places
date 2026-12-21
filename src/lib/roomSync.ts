@@ -303,12 +303,17 @@ export function diffRoomPlaces(prev: Place[], next: Place[]): RoomPlaceDiff {
  * 공유방 장소 실시간 구독 — 다른 멤버가 추가·수정·삭제하면 콜백을 부른다.
  * Supabase Realtime(postgres_changes)은 RLS 를 그대로 적용해 그 방 멤버에게만 전달된다.
  */
+let roomChannelSeq = 0
+
 export function subscribeRoomPlaces(roomId: string, onChange: () => void): () => void {
   const client = supabase
   if (!client) return () => {}
   try {
+    // 같은 방을 빠르게 나갔다 다시 들어올 때 이전 채널 정리가 끝나기 전에 같은 이름으로
+    // 구독하면 409 Conflict 가 나므로, 구독마다 고유한 토픽을 쓴다.
+    const topic = `room-places:${roomId}:${++roomChannelSeq}`
     const channel = client
-      .channel(`room-places:${roomId}`)
+      .channel(topic)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'places', filter: `room_id=eq.${roomId}` },
