@@ -198,6 +198,8 @@ export default function App() {
   const roomSyncPendingRef = useRef(0)
 
   const activeRoom = activeRoomId ? rooms.find((room) => room.id === activeRoomId) ?? null : null
+  const activeRoomRef = useRef<Room | null>(null)
+  activeRoomRef.current = activeRoom
   // 지금 모아보기·포토맵에 보여 주는 목록 (공유방이면 방 장소만, 아니면 내 장소만)
   const activePlaces = activeRoomId ? roomPlaces : places
 
@@ -616,20 +618,28 @@ export default function App() {
     const roomId = activeRoomId
     const userId = authUser.id
     const authorName =
-      activeRoom?.my_display_name?.trim() || authUser.email?.split('@')[0] || '나'
+      activeRoomRef.current?.my_display_name?.trim() || authUser.email?.split('@')[0] || '나'
     const snapshot = roomPlaces
+    // 큐에 넣기 전에 기준 목록을 먼저 옮겨 둔다 — 같은 변경이 다른 이유로(방 목록 갱신 등)
+    // 효과가 다시 돌아도 중복 insert/update 되지 않게. 실패하면 되돌려 다음 변경에 다시 올린다.
+    lastRoomSyncedRef.current = snapshot
     roomSyncPendingRef.current += 1
-    enqueueSync(async () => {
-      try {
-        await deleteRemoteRoomPlaces(roomId, diff.deletes)
-        await updateRemoteRoomPlaces(roomId, diff.updates)
-        await insertRemoteRoomPlaces(roomId, userId, authorName, diff.inserts)
-        lastRoomSyncedRef.current = snapshot
-      } finally {
-        roomSyncPendingRef.current -= 1
-      }
-    }, '공유방 동기화에 실패했어요 — 잠시 후 다시 시도해 주세요')
-  }, [roomPlaces, activeRoomId, authUser, activeRoom, enqueueSync])
+    enqueueSync(
+      async () => {
+        try {
+          await deleteRemoteRoomPlaces(roomId, diff.deletes)
+          await updateRemoteRoomPlaces(roomId, diff.updates)
+          await insertRemoteRoomPlaces(roomId, userId, authorName, diff.inserts)
+        } catch (err) {
+          if (lastRoomSyncedRef.current === snapshot) lastRoomSyncedRef.current = prev
+          throw err
+        } finally {
+          roomSyncPendingRef.current -= 1
+        }
+      },
+      '공유방 동기화에 실패했어요 — 잠시 후 다시 시도해 주세요',
+    )
+  }, [roomPlaces, activeRoomId, authUser, enqueueSync])
 
   const handleLogout = useCallback(async () => {
     const { error } = await signOut()
