@@ -17,6 +17,8 @@ export interface Place {
   url: string
   /** 지도 링크 (카카오맵 placeUrl 등). 📍 지역 지도 선택 팝업에서 사용. 구버전 데이터에는 없을 수 있음 */
   map_url?: string
+  /** 전화번호 (예: 054-933-7555). 상세 창에서 tel: 로 바로 걸기. 구버전 데이터에는 없을 수 있음 */
+  phone?: string
   image_url: string
   lat: number | null
   lng: number | null
