@@ -11,8 +11,10 @@
  *      - 먼저 service_role admin 클라이언트로 삭제를 시도하고(schema.sql 의 service_role GRANT 가 있는 경우),
  *        테이블 권한이 없어 실패하면 이용자 본인의 access_token + RLS(places_delete_own) 로 다시 삭제한다.
  *        어느 쪽이든 로그인한 본인(user_id = auth.uid())의 행만 지울 수 있다.
+ *   2-1) public.rooms · public.room_members 공유방 정리 — 내가 방장인 방은 삭제(방 장소·멤버도 cascade),
+ *        내가 멤버로 참여한 방에서는 내 멤버 행을 지운다. 실패해도 아래 계정 삭제의 on delete cascade 가 이어서 정리한다.
  *   3) supabaseAdmin.auth.admin.deleteUser(user.id) 로 인증 계정을 완전히 삭제한다.
- *      (auth.users 삭제 시 public.places 의 남은 행도 ON DELETE CASCADE 로 함께 지워진다)
+ *      (auth.users 삭제 시 public.places · rooms · room_members 의 남은 행도 ON DELETE CASCADE 로 함께 지워진다)
  *
  * 필요한 환경변수 (Vercel → Project Settings → Environment Variables, 서버 전용 · VITE_ 접두사 금지):
  *   VITE_SUPABASE_URL (또는 SUPABASE_URL)
@@ -142,6 +144,57 @@ async function deleteUserPlaces(
   }
 }
 
+/**
+ * 회원 탈퇴 전 공유방 정리 — 내가 방장인 방 삭제 + 내가 참여 중인 방의 멤버 행 삭제.
+ * 1) service_role admin 클라이언트로 시도 → 2) 실패하면 이용자 토큰 + RLS 로 재시도.
+ * 실패해도 치명적이지 않다: 계정 삭제(auth.users)의 ON DELETE CASCADE 가 rooms · room_members · places 를 함께 지운다.
+ */
+async function deleteUserRooms(
+  admin: SupabaseClient,
+  config: ServerConfig,
+  accessToken: string,
+  userId: string,
+): Promise<void> {
+  let adminOk = true
+  try {
+    const { error: roomsError } = await admin.from('rooms').delete().eq('owner_id', userId)
+    if (roomsError) {
+      adminOk = false
+      console.warn('[delete-account] admin rooms 삭제 불가 — 이용자 토큰(RLS)으로 재시도:', roomsError.message)
+    }
+    const { error: membersError } = await admin.from('room_members').delete().eq('user_id', userId)
+    if (membersError) {
+      adminOk = false
+      console.warn('[delete-account] admin room_members 삭제 불가 — 이용자 토큰(RLS)으로 재시도:', membersError.message)
+    }
+  } catch (err) {
+    adminOk = false
+    console.warn('[delete-account] admin 공유방 정리 오류 — 이용자 토큰(RLS)으로 재시도:', err)
+  }
+  if (adminOk) return
+
+  const paths = [
+    `rooms?owner_id=eq.${encodeURIComponent(userId)}`,
+    `room_members?user_id=eq.${encodeURIComponent(userId)}`,
+  ]
+  for (const path of paths) {
+    try {
+      const res = await fetch(`${config.supabaseUrl}/rest/v1/${path}`, {
+        method: 'DELETE',
+        headers: {
+          apikey: config.apiKey,
+          Authorization: `Bearer ${accessToken}`,
+        },
+      })
+      if (!res.ok) {
+        console.warn('[delete-account] 공유방 정리 실패(계정 삭제 cascade 로 계속):', path, res.status)
+      }
+    } catch (err) {
+      console.warn('[delete-account] 공유방 정리 요청 오류(계정 삭제 cascade 로 계속):', path, err)
+    }
+  }
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   const method = (req.method ?? 'GET').toUpperCase()
 
@@ -197,8 +250,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return
   }
 
-  // ---------- 2) 클라우드 장소 삭제 → 3) 계정 삭제 ----------
+  // ---------- 2) 공유방 정리 → 클라우드 장소 삭제 → 3) 계정 삭제 ----------
   try {
+    await deleteUserRooms(admin, config, accessToken, userId)
+
     const places = await deleteUserPlaces(admin, config, accessToken, userId)
     if (places.error) {
       sendJson(res, 500, { error: 'PLACES_DELETE_FAILED', message: places.error })
