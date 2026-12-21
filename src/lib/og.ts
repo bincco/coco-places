@@ -8,7 +8,12 @@ export class MissingOgEndpointError extends Error {
 }
 
 export function getOgEndpoint(): string {
-  return (import.meta.env.VITE_OG_FUNCTION_URL ?? '').trim()
+  return (import.meta.env.VITE_OG_FUNCTION_URL ?? '').trim() || '/api/og'
+}
+
+/** VITE_OG_FUNCTION_URL 환경변수를 따로 지정했는지 (비어 있으면 내장 /api/og 사용) */
+export function hasCustomOgEndpoint(): boolean {
+  return Boolean((import.meta.env.VITE_OG_FUNCTION_URL ?? '').trim())
 }
 
 interface RawOgResponse {
@@ -31,7 +36,8 @@ function pickString(...values: unknown[]): string | undefined {
 }
 
 /**
- * VITE_OG_FUNCTION_URL 로 지정한 서버리스 함수를 호출해 OG 메타데이터를 가져옵니다.
+ * 링크의 OG 메타데이터를 가져옵니다.
+ * VITE_OG_FUNCTION_URL 환경변수(또는 기본값 /api/og) 서버리스 함수를 호출합니다.
  * 함수는 `?url=<인코딩된 URL>` 을 받아 `{ title, description, image }` JSON 을 반환하면 됩니다.
  */
 export async function fetchLinkMeta(url: string): Promise<LinkMeta> {

@@ -1,4 +1,5 @@
 import type { ApiKeys, ExtractedInfo } from '../types'
+import { canvasToCompressedDataUrl } from './imageCompress'
 
 export class NoApiKeyError extends Error {
   constructor() {
@@ -99,7 +100,8 @@ export function cropImageByBox(dataUrl: string, box: [number, number, number, nu
       const sw = Math.max(1, Math.round(((x2-x1)/1000)*img.naturalWidth)), sh = Math.max(1, Math.round(((y2-y1)/1000)*img.naturalHeight));
       const c = document.createElement('canvas'); c.width = sw; c.height = sh;
       c.getContext('2d')!.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-      res(c.toDataURL('image/jpeg', 0.85));
+      // 대표 사진 크롭 결과도 WebP 품질 0.72(미지원 시 JPEG)로 가볍게 저장
+      res(canvasToCompressedDataUrl(c, 0.72));
     }; img.onerror = () => rej(new Error('크롭 실패')); img.src = dataUrl;
   });
 }
