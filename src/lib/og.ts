@@ -24,8 +24,11 @@ interface RawOgResponse {
   og_title?: unknown
   og_description?: unknown
   og_image?: unknown
-  og?: { title?: unknown; description?: unknown; image?: unknown }
-  data?: { title?: unknown; description?: unknown; image?: unknown }
+  mapUrl?: unknown
+  address?: unknown
+  placeHint?: unknown
+  og?: { title?: unknown; description?: unknown; image?: unknown; mapUrl?: unknown; address?: unknown; placeHint?: unknown }
+  data?: { title?: unknown; description?: unknown; image?: unknown; mapUrl?: unknown; address?: unknown; placeHint?: unknown }
 }
 
 function pickString(...values: unknown[]): string | undefined {
@@ -68,8 +71,11 @@ export async function fetchLinkMeta(url: string): Promise<LinkMeta> {
     title: pickString(data.title, data.og_title, nested.title),
     description: pickString(data.description, data.og_description, nested.description),
     image: pickString(data.image, data.imageUrl, data.og_image, nested.image),
+    mapUrl: pickString(data.mapUrl, nested.mapUrl),
+    address: pickString(data.address, nested.address),
+    placeHint: pickString(data.placeHint, nested.placeHint),
   }
-  if (!meta.title && !meta.description && !meta.image) {
+  if (!meta.title && !meta.description && !meta.image && !meta.mapUrl && !meta.address && !meta.placeHint) {
     throw new Error('응답에서 제목·설명·이미지를 찾지 못했어요.')
   }
   if (meta.image && !/^https?:\/\//i.test(meta.image) && !meta.image.startsWith('data:')) {
