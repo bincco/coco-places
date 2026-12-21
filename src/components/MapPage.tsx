@@ -290,18 +290,24 @@ export function MapPage({ places, onUpdatePlace, onEdit, onPreviewOpenChange }: 
       }
 
       const layer = L.tileLayer(source.url, source.options)
+      const layerIndex = sourceIndex
+      // 지난 레이어가 남긴 늦은 이벤트가 새 레이어의 판단에 끼어들지 않게 현재 레이어만 반응한다
       layer.on('tileload', () => {
+        if (layerIndex !== tileSourceIndex) return
         consecutiveTileErrors = 0
         removePreviousLayer()
       })
-      layer.on('load', removePreviousLayer)
+      layer.on('load', () => {
+        if (layerIndex === tileSourceIndex) removePreviousLayer()
+      })
       layer.on('tileerror', () => {
+        if (layerIndex !== tileSourceIndex) return
         consecutiveTileErrors += 1
         if (consecutiveTileErrors < TILE_ERROR_FALLBACK_THRESHOLD) return
-        if (tileSourceIndex >= TILE_SOURCES.length - 1) return
+        if (layerIndex >= TILE_SOURCES.length - 1) return
         if (switchingTileSource) return
         switchingTileSource = true
-        const nextIndex = tileSourceIndex + 1
+        const nextIndex = layerIndex + 1
         console.warn(
           `[코코플레이스] 지도 타일 오류 ${consecutiveTileErrors}건 연속 — ${source.name} → ${TILE_SOURCES[nextIndex].name} 로 전환합니다`,
         )
