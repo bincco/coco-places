@@ -25,6 +25,10 @@ export interface RemotePlaceRow {
   created_at: string
   updated_at: string
   visited_at: string | null
+  /** 공유방 장소일 때 방 id (개인 장소는 null) */
+  room_id?: string | null
+  /** 공유방에서 누가 담았는지 표시용 이름 */
+  author_name?: string | null
 }
 
 export interface PlaceRowEntry {
@@ -55,7 +59,7 @@ export function placeToRow(userId: string, place: Place, sortOrder: number): Rem
   const createdAt = place.created_at || new Date().toISOString()
   return {
     id: place.id,
-    user_id: userId,
+    user_id: place.user_id ?? userId,
     title: place.title,
     summary: place.summary ?? '',
     category: place.category?.trim() || '기타',
@@ -72,11 +76,15 @@ export function placeToRow(userId: string, place: Place, sortOrder: number): Rem
     created_at: createdAt,
     updated_at: place.updated_at ?? createdAt,
     visited_at: place.status === 'visited' ? (place.visited_at ?? null) : null,
+    room_id: place.room_id ?? null,
+    author_name: place.author_name ?? null,
   }
 }
 
 /** Supabase 행 → 로컬 Place. 제목이 비어 있으면 버린다 */
-export function rowToPlace(raw: Partial<RemotePlaceRow> & { image_url?: string }): Place | null {
+export function rowToPlace(
+  raw: Partial<RemotePlaceRow> & { image_url?: string; user_id?: string | null; room_id?: string | null; author_name?: string | null },
+): Place | null {
   if (!raw || typeof raw !== 'object') return null
   const title = String(raw.title ?? '').trim()
   if (!title) return null
@@ -98,6 +106,9 @@ export function rowToPlace(raw: Partial<RemotePlaceRow> & { image_url?: string }
     pin_rotation: Math.max(-5, Math.min(5, toFiniteNumber(raw.pin_rotation) ?? 0)),
     created_at: String(raw.created_at ?? new Date().toISOString()),
     updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : undefined,
+    room_id: typeof raw.room_id === 'string' && raw.room_id ? raw.room_id : null,
+    author_name: typeof raw.author_name === 'string' && raw.author_name ? raw.author_name : null,
+    user_id: typeof raw.user_id === 'string' && raw.user_id ? raw.user_id : null,
   }
 }
 
@@ -227,31 +238,36 @@ export async function deleteAccountWithServer(accessToken: string): Promise<{ er
   }
 }
 
-/** 원격 public.places 에서 이 사용자의 장소를 sort_order 오름차순으로 가져온다 */
+/** 원격 public.places 에서 이 사용자의 '개인 장소'(room_id is null)만 sort_order 오름차순으로 가져온다 */
 export async function fetchRemotePlaces(userId: string): Promise<Place[]> {
   if (!supabase) return []
   const { data, error } = await supabase
     .from('places')
     .select('*')
     .eq('user_id', userId)
+    .is('room_id', null)
     .order('sort_order', { ascending: true })
   if (error) throw new Error(error.message)
   const rows = (data ?? []) as Array<Partial<RemotePlaceRow>>
   return rows.map((row) => rowToPlace(row)).filter((p): p is Place => p !== null)
 }
 
-/** 변경된 장소들을 원격에 upsert 한다 (기본 키 user_id, id) */
+/** 변경된 장소들을 원격에 upsert 한다 (기본 키 user_id, id) — 개인 장소 전용(room_id null) */
 export async function upsertRemotePlaces(userId: string, entries: PlaceRowEntry[]): Promise<void> {
   if (!supabase || entries.length === 0) return
-  const rows = entries.map(({ place, sortOrder }) => placeToRow(userId, place, sortOrder))
+  const rows = entries.map(({ place, sortOrder }) => ({
+    ...placeToRow(userId, place, sortOrder),
+    room_id: null,
+    author_name: null,
+  }))
   const { error } = await supabase.from('places').upsert(rows, { onConflict: 'user_id,id' })
   if (error) throw new Error(error.message)
 }
 
-/** 삭제된 장소 id 들을 원격에서 지운다 */
+/** 삭제된 장소 id 들을 원격에서 지운다 — 개인 장소(room_id null)만 */
 export async function deleteRemotePlaces(userId: string, ids: string[]): Promise<void> {
   if (!supabase || ids.length === 0) return
-  const { error } = await supabase.from('places').delete().eq('user_id', userId).in('id', ids)
+  const { error } = await supabase.from('places').delete().eq('user_id', userId).is('room_id', null).in('id', ids)
   if (error) throw new Error(error.message)
 }
 
@@ -269,6 +285,7 @@ export async function syncPlacesOnLogin(userId: string, localPlaces: Place[]): P
   const remoteIds = new Set(remote.map((p) => p.id))
 
   const localOnly = localPlaces.filter((place) => {
+    if (place.room_id) return false
     if (remoteIds.has(place.id)) return false
     // 원격에 이미 데이터가 있으면 starter- 샘플은 중복 추가하지 않는다
     if (!remoteIsEmpty && place.id.startsWith('starter-')) return false
@@ -308,6 +325,9 @@ function placeSignature(place: Place, index: number): string {
     place.pin_rotation,
     place.created_at,
     place.updated_at ?? '',
+    place.room_id ?? '',
+    place.author_name ?? '',
+    place.user_id ?? '',
     index,
   ])
 }

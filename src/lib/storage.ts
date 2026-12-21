@@ -4,6 +4,27 @@ import type { ApiKeys, Place, ViewMode } from '../types'
 export const PLACES_KEY = 'coco_place_v1'
 export const API_KEYS_KEY = 'coco_place_api_keys_v1'
 export const VIEW_MODE_KEY = 'coco_place_view_v1'
+export const PENDING_JOIN_KEY = 'coco_place_pending_join_v1'
+
+/** 초대 링크(?join=CODE)로 들어왔는데 아직 로그인 전일 때 코드를 기억해 둔다 */
+export function loadPendingJoinCode(): string | null {
+  const raw = safeGet(PENDING_JOIN_KEY)
+  if (!raw) return null
+  const code = raw.trim().toUpperCase()
+  return code ? code : null
+}
+
+export function savePendingJoinCode(code: string): void {
+  safeSet(PENDING_JOIN_KEY, code.trim().toUpperCase())
+}
+
+export function clearPendingJoinCode(): void {
+  try {
+    window.localStorage.removeItem(PENDING_JOIN_KEY)
+  } catch {
+    // 무시
+  }
+}
 
 function safeGet(key: string): string | null {
   try {
@@ -45,6 +66,9 @@ function normalizePlace(raw: Partial<Place>): Place | null {
     pin_rotation: Math.max(-5, Math.min(5, rot)),
     created_at: String(raw.created_at ?? new Date().toISOString()),
     updated_at: raw.updated_at,
+    room_id: typeof raw.room_id === 'string' ? raw.room_id : null,
+    author_name: typeof raw.author_name === 'string' ? raw.author_name : null,
+    user_id: typeof raw.user_id === 'string' ? raw.user_id : null,
   }
 }
 
