@@ -33,6 +33,8 @@ import {
   savePlaces,
 } from './lib/storage'
 import { useThemeMode } from './lib/theme'
+import { downloadBackupFile, mergeBackupPlaces, parseBackupText } from './lib/backup'
+import type { BackupImportResult } from './lib/backup'
 import { hasAnyApiKey } from './lib/vision'
 import { groupPlacesByStatus } from './lib/placeOrder'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
@@ -981,6 +983,36 @@ export default function App() {
     [showToast],
   )
 
+  /** 내 정보 → 데이터 백업·복원: 내 장소(로컬 저장)를 JSON 파일로 내려받는다 */
+  const handleExportPlaces = useCallback(() => {
+    const { count } = downloadBackupFile(placesRef.current)
+    showToast(count > 0 ? `장소 ${count}곳을 JSON 파일로 내보냈어요` : '내보낼 장소가 없어 빈 백업 파일을 만들었어요')
+  }, [showToast])
+
+  /** 내 정보 → 데이터 백업·복원: JSON 파일을 읽어 기존 장소와 합친다(중복 id 는 건너뜀, 로그인 상태면 자동 동기화) */
+  const handleImportPlaces = useCallback(async (file: File): Promise<BackupImportResult> => {
+    try {
+      const text = await file.text()
+      const parsed = parseBackupText(text)
+      if (!parsed.ok) return { ok: false, message: parsed.error }
+      const merged = mergeBackupPlaces(placesRef.current, parsed.entries)
+      if (merged.added > 0) {
+        setPlaces(groupPlacesByStatus(merged.places))
+      }
+      const parts = [
+        merged.added > 0 ? `장소 ${merged.added}곳을 가져왔어요` : '새로 추가할 장소가 없어요',
+      ]
+      if (merged.skipped > 0) parts.push(`이미 있는 ${merged.skipped}곳은 건너뜀`)
+      if (parsed.invalid > 0) parts.push(`읽지 못한 항목 ${parsed.invalid}개`)
+      const message = parts.join(' · ')
+      showToast(message)
+      return { ok: true, message, added: merged.added, skipped: merged.skipped, invalid: parsed.invalid }
+    } catch (err) {
+      console.warn('[코코플레이스] 백업 파일 가져오기 실패:', err)
+      return { ok: false, message: '파일을 읽지 못했어요. 다시 시도해 주세요.' }
+    }
+  }, [showToast])
+
   // 플로팅 + 버튼은 편집 모드이거나 모달(장소 등록·수정, 상세 보기, 한줄평 팝업, AI 설정, 로그인, 약관, 비밀번호, 탈퇴 확인, 공유방) · 포토맵 미리보기 카드가 열려 있으면 숨긴다
   const showFab =
     !boardEditing &&
@@ -1040,6 +1072,9 @@ export default function App() {
         onOpenLegal={setLegalTab}
         onOpenApiKeys={() => setApiKeyOpen(true)}
         apiKeyReady={hasAnyApiKey(keys)}
+        placeCount={places.length}
+        onExportData={handleExportPlaces}
+        onImportData={handleImportPlaces}
         suspended={legalTab !== null || passwordModal.open || deleteAccountOpen || apiKeyOpen}
       />
 

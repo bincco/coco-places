@@ -34,6 +34,13 @@
   --shadow: 0 10px 30px rgb(45 36 30 / 0.14);
   --shadow-soft: 0 2px 10px rgb(45 36 30 / 0.07);
   --login-card: #FFFFFF;
+
+  /* 선택된 탭 · 칩 강조 규칙 (라이트: 짙은 코코아 잉크 / 다크: 코랄 — 모든 탭·칩이 같은 토큰을 쓴다) */
+  --ui-active-bg: #2A211B;
+  --ui-active-border: #2A211B;
+  --ui-active-fg: #FFFFFF;
+  --ui-active-accent: #FF8E6B;
+  --ui-active-shadow: 0 3px 10px rgb(42 33 27 / 0.22);
 }
 
 
@@ -69,6 +76,13 @@
   --shadow: 0 12px 32px rgb(0 0 0 / 0.52);
   --shadow-soft: 0 2px 10px rgb(0 0 0 / 0.36);
   --login-card: #2F2620;
+
+  /* 선택된 탭 · 칩 강조 규칙 (다크: 코랄) — 라이트와 같은 토큰 이름을 쓴다 */
+  --ui-active-bg: var(--accent);
+  --ui-active-border: var(--accent);
+  --ui-active-fg: #FFFFFF;
+  --ui-active-accent: #FFFFFF;
+  --ui-active-shadow: 0 3px 12px rgb(0 0 0 / 0.35);
 }
 
 
@@ -2171,15 +2185,7 @@ html[data-theme="dark"] .map-top-layer > .map-zoom-hint {
   display: block;
 }
 
-/* 상세 창 대표 이미지 오른쪽 위 원형 ✓ 체크 (카드·리스트·앨범의 .photo-check 와 같은 모양) */
-.photo-check--detail {
-  top: 10px;
-  right: 10px;
-  width: 34px;
-  height: 34px;
-  font-size: 17px;
-}
-
+/* 상세 창 대표 이미지 오른쪽 위 도장 (카드·리스트·앨범의 .visit-stamp 와 같은 모양) — 크기는 아래 .visit-stamp--detail 에서 */
 .detail-tags {
   gap: 5px;
 }
@@ -3550,7 +3556,8 @@ html[data-theme="dark"] .view-switch-btn.active {
   gap: 0;
   background: var(--card);
   border-radius: 20px;
-  padding: 2px 12px;
+  /* 썸네일 바깥 여백 12px — 좌우 패딩과 행 위아래 여백을 같은 값으로 맞춘다 */
+  padding: 4px 12px;
   box-shadow: var(--shadow-soft);
 }
 
@@ -3560,24 +3567,26 @@ html[data-theme="dark"] .view-switch-btn.active {
   }
 }
 
+/* 행은 카드 상자의 테두리를 물려받지 않는다 — 네모 테두리 없이 가로 구분선만 */
 .place-card.place-card--list {
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 10px;
-  padding: 6px 0;
+  padding: 10px 0;
   background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
   border-radius: 0;
   box-shadow: none;
   overflow: hidden;
-  border-bottom: 1px solid var(--line);
   transition: background 150ms ease-out;
 }
 
 @media (min-width: 640px) {
   .place-card.place-card--list {
     gap: 14px;
-    padding: 8px 0;
+    padding: 12px 0;
   }
 }
 
@@ -3952,98 +3961,221 @@ html[data-theme="dark"] .place-card--album .card-remove-btn {
       0 0 0 1.5px rgb(27 29 34 / 0.92);
   }
 
-/* ---------------- 사진 오른쪽 위 원형 ✓ 다녀온 곳 체크 (카드 · 리스트 · 앨범 공통) ----------------
-   다녀온 곳 = 초록 채움 + 흰 체크, 가볼 곳 = 반투명 어두운 원 + 흰 테두리 + 흐린 체크 */
-.photo-check {
+/* ---------------- 💮 도장쾅! 방문 스탬프 VISIT / VISITED (카드 · 리스트 · 앨범 · 상세 공통) ----------------
+   안 가본 곳 = 점선 원 + 흐린 VISIT / 다녀온 곳 = 살짝 기울어진(-10deg) 잉크 이중 테두리 원 + ✓ VISITED */
+.visit-stamp {
+  --stamp-tilt: -10deg;
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 10px;
+  right: 10px;
   z-index: 3;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1.5px solid rgb(255 255 255 / 0.9);
-  background: rgb(17 18 20 / 0.55);
-  color: rgb(255 255 255 / 0.52);
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  padding: 0;
+  border-radius: 50%;
+  font-family: inherit;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
   -webkit-tap-highlight-color: transparent;
   transition:
-    transform 120ms ease-out,
+    transform 140ms ease-out,
     background 150ms ease-out,
-    color 150ms ease-out;
+    color 150ms ease-out,
+    border-color 150ms ease-out,
+    opacity 150ms ease-out;
 }
 
-.photo-check:active {
-  transform: scale(0.9);
+.visit-stamp-face {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
 }
 
-.photo-check.is-visited {
-  background: var(--green);
-  color: #ffffff;
+.visit-stamp-face svg {
+  display: block;
 }
 
-/* 카드 보기: 대표 이미지 오른쪽 위 */
-.photo-check--card {
-  top: 8px;
-  right: 8px;
-  width: 30px;
-  height: 30px;
-  font-size: 15px;
+.visit-stamp-text {
+  display: block;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-@media (min-width: 640px) {
-  .photo-check--card {
-    top: 10px;
-    right: 10px;
-    width: 32px;
-    height: 32px;
-    font-size: 16px;
+/* 안 가본 곳 — 점선 원 안에 흐린 VISIT */
+.visit-stamp.is-wish {
+  border: 1.5px dashed rgb(123 110 100 / 0.85);
+  background: rgb(255 255 255 / 0.86);
+  color: #8d7f74;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.18);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.visit-stamp.is-wish::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 1px dashed rgb(123 110 100 / 0.3);
+  pointer-events: none;
+}
+
+/* 다녀온 곳 — 살짝 기울어진 잉크 도장, 이중 테두리 + 초록 잉크 */
+.visit-stamp.is-visited {
+  transform: rotate(var(--stamp-tilt));
+  border: 2px solid var(--green);
+  background: rgb(233 245 238 / 0.95);
+  color: #2b7455;
+  box-shadow:
+    0 2px 8px rgb(47 125 91 / 0.3),
+    inset 0 0 0 2px rgb(233 245 238 / 0.92),
+    inset 0 0 0 3.5px color-mix(in srgb, var(--green) 60%, transparent);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.visit-stamp.is-wish:active {
+  transform: scale(0.94);
+}
+
+.visit-stamp.is-visited:active {
+  transform: rotate(var(--stamp-tilt)) scale(0.94);
+}
+
+/* 도장쾅! — 클릭해 다녀온 곳이 되는 순간 크게 들었다가 쾅 내려앉는 탄성 애니메이션 (약 280ms) */
+@keyframes stamp-thump {
+  0% {
+    transform: rotate(calc(var(--stamp-tilt) + 6deg)) scale(1.6);
+    opacity: 0.25;
+  }
+  55% {
+    transform: rotate(var(--stamp-tilt)) scale(0.86);
+    opacity: 1;
+  }
+  76% {
+    transform: rotate(var(--stamp-tilt)) scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(var(--stamp-tilt)) scale(1);
+    opacity: 1;
   }
 }
 
-/* 리스트 보기: 68~76px 정사각 썸네일 안에 24px 컴팩트 */
-.photo-check--list {
+.visit-stamp.is-visited.is-thumping {
+  animation: stamp-thump 280ms cubic-bezier(0.22, 0.9, 0.32, 1) both;
+}
+
+/* 보기별 크기 — 터치 영역은 ::after 로 44px 이상 확보 */
+.visit-stamp--card {
+  top: 10px;
+  right: 10px;
+  width: 52px;
+  height: 52px;
+  font-size: 7.5px;
+}
+
+.visit-stamp--list {
   top: 4px;
   right: 4px;
-  width: 24px;
-  height: 24px;
-  border-width: 1.25px;
-  font-size: 12px;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.28);
+  width: 40px;
+  height: 40px;
+  font-size: 6.5px;
+  letter-spacing: 0.01em;
 }
 
-/* 앨범 보기: 정사각 타일 오른쪽 위 */
-.photo-check--album {
+.visit-stamp--list.is-visited {
+  border-width: 1.5px;
+  box-shadow:
+    0 1px 4px rgb(47 125 91 / 0.28),
+    inset 0 0 0 1.5px rgb(233 245 238 / 0.9),
+    inset 0 0 0 2.5px color-mix(in srgb, var(--green) 55%, transparent);
+}
+
+.visit-stamp--album {
   top: 6px;
   right: 6px;
-  width: 28px;
-  height: 28px;
-  font-size: 14px;
+  width: 42px;
+  height: 42px;
+  font-size: 7px;
+}
+
+.visit-stamp--album.is-visited {
+  border-width: 1.5px;
+}
+
+.visit-stamp--detail {
+  top: 12px;
+  right: 12px;
+  width: 64px;
+  height: 64px;
+  font-size: 9.5px;
 }
 
 @media (min-width: 640px) {
-  .photo-check--album {
+  .visit-stamp--card {
+    top: 12px;
+    right: 12px;
+    width: 56px;
+    height: 56px;
+    font-size: 8px;
+  }
+
+  .visit-stamp--list {
+    width: 44px;
+    height: 44px;
+    font-size: 7px;
+  }
+
+  .visit-stamp--album {
     top: 8px;
     right: 8px;
-    width: 30px;
-    height: 30px;
-    font-size: 15px;
+    width: 46px;
+    height: 46px;
+    font-size: 7.5px;
   }
 }
 
-html[data-theme="dark"] .photo-check {
-    border-color: rgb(255 255 255 / 0.82);
-    background: rgb(10 11 13 / 0.62);
-  }
+/* 터치 영역 44px 이상 (보이는 도장 크기는 그대로) */
+.visit-stamp::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+
+html[data-theme="dark"] .visit-stamp.is-wish {
+  border-color: rgb(245 239 230 / 0.55);
+  background: rgb(22 18 15 / 0.68);
+  color: #c9bbae;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.45);
+}
+
+html[data-theme="dark"] .visit-stamp.is-wish::before {
+  border-color: rgb(245 239 230 / 0.2);
+}
+
+html[data-theme="dark"] .visit-stamp.is-visited {
+  border-color: var(--green);
+  background: rgb(21 38 30 / 0.9);
+  color: #a9ebcb;
+  box-shadow:
+    0 2px 10px rgb(0 0 0 / 0.45),
+    inset 0 0 0 2px rgb(21 38 30 / 0.85),
+    inset 0 0 0 3.5px color-mix(in srgb, var(--green) 55%, transparent);
+}
 
 /* ---------------- 한줄평 입력 팝업 (✓ 체크 토스트의 `✏️ 한줄평`) ---------------- */
 .quick-review-backdrop {
@@ -4270,8 +4402,8 @@ html[data-theme="dark"] .photo-check {
 }
 
 .nav-tab.active {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--ui-active-bg);
+  color: var(--ui-active-fg);
   box-shadow: none;
 }
 
@@ -4720,27 +4852,25 @@ html[data-theme='dark'] .theme-seg-btn.active {
 }
 
 .status-tab.active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-ink);
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
 }
 
 .status-tab.active .status-tab-count {
   background: var(--ink-soft);
-  color: var(--on-ink);
+  color: var(--ui-active-fg);
 }
 
-.status-tab--wish.active .status-tab-dot {
-  background: #F58C6C;
+.status-tab--wish.active .status-tab-dot,
+.status-tab--visited.active .status-tab-dot {
+  background: var(--ui-active-accent);
 }
 
 .status-tab--wish.active .status-tab-count {
   background: rgb(238 106 67 / 0.3);
   color: #FFD9CC;
-}
-
-.status-tab--visited.active .status-tab-dot {
-  background: #7ED3AA;
 }
 
 .status-tab--visited.active .status-tab-count {
@@ -4818,14 +4948,9 @@ html[data-theme='dark'] .theme-seg-btn.active {
 }
 
 .view-switch-btn.active {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--ui-active-bg);
+  color: var(--ui-active-fg);
   box-shadow: none;
-}
-
-html[data-theme='dark'] .view-switch-btn.active {
-  background: var(--accent);
-  color: #ffffff;
 }
 
 /* ---------------- 장소 카드 · 태그 · 링크 버튼 ---------------- */
@@ -5195,9 +5320,10 @@ html[data-theme='dark'] .btn.link-btn-instagram {
 }
 
 .map-status-chip.active {
-  background: var(--ink);
-  color: var(--on-ink);
-  border-color: var(--ink);
+  background: var(--ui-active-bg);
+  color: var(--ui-active-fg);
+  border-color: var(--ui-active-border);
+  box-shadow: var(--ui-active-shadow);
 }
 
 .map-status-dot {
@@ -5231,12 +5357,9 @@ html[data-theme='dark'] .btn.link-btn-instagram {
   color: var(--on-ink);
 }
 
-.map-status-chip--wish.active .map-status-dot {
-  background: #F58C6C;
-}
-
+.map-status-chip--wish.active .map-status-dot,
 .map-status-chip--visited.active .map-status-dot {
-  background: #7ED3AA;
+  background: var(--ui-active-accent);
 }
 
 .map-overlay-row {
@@ -6078,17 +6201,6 @@ html[data-theme='dark'] .place-card:hover {
   border-color: var(--line);
 }
 
-html[data-theme='dark'] .photo-check {
-  border-color: rgb(255 255 255 / 0.7);
-  background: rgb(10 11 13 / 0.55);
-}
-
-html[data-theme='dark'] .photo-check.is-visited {
-  background: var(--green);
-  border-color: transparent;
-  color: #ffffff;
-}
-
 html[data-theme='dark'] .edit-done-btn {
   background: #ffffff;
   color: #b23d1c;
@@ -6170,15 +6282,10 @@ html[data-theme='dark'] .place-card--album .card-remove-btn {
 }
 
 .nearby-chip.active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-ink);
-}
-
-html[data-theme='dark'] .nearby-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
 }
 
 .nearby-chip:disabled {
@@ -6427,15 +6534,10 @@ html[data-theme='dark'] .tag.tag-distance {
 }
 
 .room-chip.active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-ink);
-}
-
-html[data-theme='dark'] .room-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
 }
 
 .room-chip-emoji {
@@ -6510,15 +6612,9 @@ html[data-theme='dark'] .room-chip.active {
 }
 
 .room-tab.active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-ink);
-}
-
-html[data-theme='dark'] .room-tab.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
 }
 
 .room-tab:disabled {
@@ -7684,8 +7780,8 @@ html[data-theme='dark'] .detail-phone-btn {
 }
 
 .view-switch-btn.active {
-  background: #2A211B;
-  color: #FFF7F0;
+  background: var(--ui-active-bg);
+  color: var(--ui-active-fg);
   box-shadow: none;
 }
 
@@ -7813,15 +7909,15 @@ html[data-theme='dark'] .detail-phone-btn {
 }
 
 .status-tab.active {
-  background: #2A211B;
-  border-color: #2A211B;
-  color: #FFFFFF;
-  box-shadow: 0 3px 10px rgb(42 33 27 / 0.22);
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
 }
 
 .status-tab.active .status-tab-count {
   background: rgb(255 255 255 / 0.18);
-  color: #FFFFFF;
+  color: var(--ui-active-fg);
 }
 
 .status-tab--wish.active .status-tab-count {
@@ -7914,12 +8010,14 @@ html[data-theme='dark'] .detail-phone-btn {
 }
 
 .region-select-chip.is-active {
-  background: #2A211B;
-  color: #FFF7F0;
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
 }
 
 .region-select-chip.is-active .chip-pin {
-  color: #FF8E6B;
+  color: var(--ui-active-accent);
 }
 
 .region-select-chip.is-active .chip-caret-icon {
@@ -7968,13 +8066,14 @@ html[data-theme='dark'] .detail-phone-btn {
 
 .nearby-chip.active,
 .category-chip.active {
-  background: #2A211B;
-  border-color: #2A211B;
-  color: #FFF7F0;
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
 }
 
 .nearby-chip.active .chip-pin {
-  color: #FF8E6B;
+  color: var(--ui-active-accent);
 }
 
 .nearby-chip:disabled {
@@ -8034,11 +8133,6 @@ html[data-theme='dark'] .view-switch-btn {
   color: var(--quiet);
 }
 
-html[data-theme='dark'] .view-switch-btn.active {
-  background: var(--accent);
-  color: #FFFFFF;
-}
-
 html[data-theme='dark'] .status-tab {
   background: #2D251F;
   border-color: var(--line);
@@ -8061,18 +8155,7 @@ html[data-theme='dark'] .status-tab--visited .status-tab-count {
   color: #7FD3AC;
 }
 
-html[data-theme='dark'] .status-tab.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #FFFFFF;
-  box-shadow: 0 3px 12px rgb(0 0 0 / 0.35);
-}
-
-html[data-theme='dark'] .status-tab.active .status-tab-count {
-  background: rgb(255 255 255 / 0.22);
-  color: #FFFFFF;
-}
-
+/* 다크 모드의 활성 탭·칩 색은 --ui-active-* 토큰(:root[data-theme='dark'])이 한곳에서 정한다 */
 html[data-theme='dark'] .status-tab--wish.active .status-tab-count {
   background: #FBECE6;
   color: #C8451F;
@@ -8096,13 +8179,8 @@ html[data-theme='dark'] .region-select-chip:hover {
   background: rgb(238 106 67 / 0.24);
 }
 
-html[data-theme='dark'] .region-select-chip.is-active {
-  background: var(--accent);
-  color: #FFFFFF;
-}
-
 html[data-theme='dark'] .region-select-chip.is-active .chip-pin {
-  color: #FFFFFF;
+  color: var(--ui-active-accent);
 }
 
 html[data-theme='dark'] .nearby-chip,
@@ -8116,15 +8194,8 @@ html[data-theme='dark'] .category-chip:hover {
   background: #3A3028;
 }
 
-html[data-theme='dark'] .nearby-chip.active,
-html[data-theme='dark'] .category-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #FFFFFF;
-}
-
 html[data-theme='dark'] .nearby-chip.active .chip-pin {
-  color: #FFFFFF;
+  color: var(--ui-active-accent);
 }
 
 html[data-theme='dark'] .filter-reset-chip {
@@ -8696,10 +8767,10 @@ html[data-theme='dark'] .status-nearby-chip.active .chip-pin {
 }
 
 .nearby-filter-chip.active {
-  background: #2a211b;
-  border-color: #2a211b;
-  color: #ffffff;
-  box-shadow: 0 3px 10px rgb(42 33 27 / 0.22);
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
 }
 
 .nearby-filter-count {
@@ -8900,11 +8971,6 @@ html[data-theme='dark'] .nearby-filter-chip {
   color: var(--text);
 }
 
-html[data-theme='dark'] .nearby-filter-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
-}
 
 html[data-theme='dark'] .nearby-filter-count {
   background: #3a3028;
@@ -9337,43 +9403,20 @@ html[data-theme='dark'] .rooms-current--room {
   }
 }
 
-/* -------- 안 가본 곳: 빈 동그라미 / 다녀온 곳: 초록 체크 -------- */
-.photo-check.is-wish,
-.photo-check:not(.is-visited) {
-  background: rgb(255 255 255 / 0.82);
-  border-color: rgb(255 255 255 / 0.95);
-  color: transparent;
-  box-shadow: 0 1px 6px rgb(0 0 0 / 0.24);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+/* -------- 리스트 · 카드 링크 버튼 터치 영역 44px (보이는 알약 크기는 그대로) -------- */
+.link-btn {
+  position: relative;
 }
 
-html[data-theme='dark'] .photo-check.is-wish,
-html[data-theme='dark'] .photo-check:not(.is-visited) {
-  border-color: rgb(255 255 255 / 0.95);
-  background: rgb(255 255 255 / 0.8);
-  color: transparent;
-}
-
-.photo-check.is-visited {
-  border-color: transparent;
-  color: #ffffff;
-}
-
-.photo-check svg {
-  display: block;
-}
-
-/* ✓ 버튼 터치 영역 44px (보이는 원은 그대로) */
-.photo-check::after {
+.link-btn::after {
   content: '';
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 44px;
-  height: 44px;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
   transform: translate(-50%, -50%);
-  border-radius: 50%;
+  border-radius: 999px;
 }
 
 /* 지역 태그 터치 영역 44px (칩 크기는 그대로) */
@@ -9668,9 +9711,9 @@ html[data-theme='dark'] .map-filter-panel .category-chip {
 }
 
 html[data-theme='dark'] .map-filter-panel .category-chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #ffffff;
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
 }
 
 @media (max-width: 420px) {
@@ -9686,4 +9729,93 @@ html[data-theme='dark'] .map-filter-panel .category-chip.active {
   .map-search input {
     height: 46px;
   }
+}
+
+/* ============================================================
+   💮 2026-12-21 — 선택된 탭·칩 터치 영역 44px · 데이터 백업·복원 상세
+   ============================================================ */
+
+/* 선택된 탭·칩 터치 영역 44px — 알약 보이는 폭은 그대로 두고 높이만 최소 44px */
+.status-tab,
+.nearby-filter-chip,
+.region-select-chip,
+.nearby-chip,
+.category-chip,
+.map-status-chip,
+.room-chip,
+.room-tab {
+  min-height: 44px;
+}
+
+/* 내 정보 → 데이터 백업·복원 상세 (아이폰 단축어 상세와 같은 카드 + 버튼 2개) */
+.myinfo-backup-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.myinfo-backup-view .myinfo-shortcut-card {
+  margin-bottom: 2px;
+}
+
+.myinfo-backup-import-btn,
+:root[data-theme='dark'] .myinfo-backup-import-btn {
+  background: var(--fill);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+
+.myinfo-backup-import-btn:hover,
+:root[data-theme='dark'] .myinfo-backup-import-btn:hover {
+  background: var(--line);
+  color: var(--text);
+}
+
+.myinfo-backup-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.myinfo-backup-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--green-bg);
+  color: var(--green);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.myinfo-backup-status.is-error {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+/* 다크 모드에서도 선택된 탭·칩은 같은 --ui-active-* 토큰으로 칠한다
+   (다크 전용 칩 배경 규칙 html[data-theme='dark'] .chip 이 우선하지 않도록 같은 특이도로 덮는다) */
+html[data-theme='dark'] .status-tab.active,
+html[data-theme='dark'] .nearby-filter-chip.active,
+html[data-theme='dark'] .nearby-chip.active,
+html[data-theme='dark'] .category-chip.active,
+html[data-theme='dark'] .region-select-chip.is-active,
+html[data-theme='dark'] .view-switch-btn.active,
+html[data-theme='dark'] .map-status-chip.active,
+html[data-theme='dark'] .room-chip.active,
+html[data-theme='dark'] .room-tab.active,
+html[data-theme='dark'] .nav-tab.active,
+html[data-theme='dark'] .map-filter-panel .category-chip.active {
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
 }
