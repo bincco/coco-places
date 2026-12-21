@@ -197,7 +197,8 @@ export async function insertRemoteRoomPlaces(
     room_id: roomId,
     author_name: authorName ?? place.author_name ?? null,
   }))
-  const { error } = await supabase.from('places').insert(rows)
+  // 같은 id 가 이미 있으면(재시도·연속 변경) unique 충돌(409) 대신 같은 내용으로 덮어쓴다
+  const { error } = await supabase.from('places').upsert(rows, { onConflict: 'user_id,id' })
   if (error) throw new Error(error.message)
 }
 
