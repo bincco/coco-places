@@ -7339,3 +7339,40 @@ html[data-theme='dark'] .detail-phone-btn {
 .detail-footer {
   gap: 8px;
 }
+
+/* -------- 장소 담기 — 주소 / 지역 · 카테고리 2열 병렬 & 요약·메모 슬림화 -------- */
+.field-row.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.field-pair > .field {
+  min-width: 0;
+}
+
+.field-pair .field-label {
+  white-space: nowrap;
+  line-height: 1.25;
+  min-height: 16px;
+}
+
+.field-pair input[type='text'] {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0 10px;
+  font-size: 13.5px;
+}
+
+/* 한 줄 요약 · 내 메모: 기본 2줄 슬림 높이, 내용이 길어지면 안에서 스크롤 */
+.field textarea.place-textarea-slim {
+  min-height: 0;
+  height: auto;
+  padding: 7px 12px;
+  line-height: 1.42;
+  overflow-y: auto;
+}
