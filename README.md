@@ -13,6 +13,7 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
     - `앨범`: 인스타 피드/갤러리 스타일 정사각 타일 — 모바일 3열, 데스크톱 4~5열. 사진 아래 그라데이션 위에 장소명 1줄, 왼쪽 위에 상태 점 + 지역 배지를 작게 표시합니다. 타일을 누르면 상세 보기 모달이 열립니다. 오른쪽 위 모서리의 원형 체크 버튼을 누르면 바로 다녀온 곳을 토글합니다.
   - **탭 동작 통일(카드·리스트·앨범 공통)**: 어느 보기에서든 장소를 누르면 입력 폼이 없는 읽기 전용 **상세 보기 모달**이 열리고, `✏️ 수정`은 그 안에서만 누릅니다(편집 모드 중에는 열리지 않음). `✓` 체크·`📍 지역`·링크 버튼은 각자 따로 동작합니다.
   - **정렬 규칙(세 보기 공통)**: 새로고침·앱 첫 로드·탭/필터/보기 전환·모달 저장 시 `가볼 곳`은 위, `다녀온 곳`은 아래로 정리됩니다(각 그룹 안의 사용자 지정 순서는 그대로). 반면 사진 위 원형 `✓` 토글은 카드가 그 자리에서 상태만 바뀌고 **위치를 유지**하므로, 실수로 눌러도 카드가 도망가지 않고 한 번 더 눌러 바로 해제할 수 있습니다. 이 순서는 `localStorage`에도 그대로 저장됩니다.
+  - **📍 가까운 순 토글 + 거리 배지(카드·리스트·앨범 공통)**: 필터 줄의 `📍 가까운 순` 칩을 누르면 브라우저 현재 위치(`navigator.geolocation`)를 한 번 받아 Haversine 직선 거리로 정렬합니다. 기본 OFF(내 순서) → ON 이면 `가볼 곳 위 / 다녀온 곳 아래` 그룹 안에서 가까운 순(좌표 없는 장소는 그룹 맨 뒤)으로 보여 주고, 좌표가 있는 곳에는 `📍 350m` · `📍 1.4km` 거리 배지가 붙습니다. 위치 권한 거부·실패 시 한국어 토스트 안내 후 토글은 자동으로 꺼집니다. 가까운 순이 켜져 있는 동안에는 순서 드래그가 꺼지고(꾹 누르면 “가까운 순 정렬 중에는 순서 변경이 꺼져 있어요” 안내, ✕ 삭제는 가능), 필터 줄은 모바일에서도 칩이 잘리지 않게 줄바꿈됩니다.
   - 모바일 2열 → 데스크톱 3~4열 반응형 카드 그리드
   - 4:3 대표 이미지(로드 실패 시 카테고리별 인라인 SVG 자동 대체)
   - **사진 오른쪽 위 원형 `✓` 체크 버튼(세 보기 공통)**: 누르면 바로 `다녀온 곳`을 토글합니다(`visited_at`에 방문 시각 기록, `aria-pressed`·`aria-label`·`title` 제공). 토글 순간에는 목록 순서를 바꾸지 않아 카드가 제자리에서 색·상태만 바뀝니다. 다녀온 곳이면 초록 채움 + 흰 체크, 가볼 곳이면 반투명 어두운 원 + 흰 테두리 + 흐린 체크. 편집 모드에서는 숨겨집니다.
@@ -51,6 +52,8 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
   - **통합 검색·등록 바(모달 맨 위)**: 입력칸 하나에 장소명·도로명/지번 주소(예: `성주순환로1길 8-3`), 링크(`https://…`), 장소 정보 JSON을 입력·붙여넣고 오른쪽 아이콘 버튼으로 실행합니다.
     - **🔍 찾기 아이콘**(또는 Enter): 입력 내용을 자동 판별해 ① JSON(`{…}`)이면 빈 칸 채우기, ② `http://`·`https://` 링크면 링크 정보 불러오기(인스타·블로그·일반 웹 링크는 `SNS · 홈페이지 링크` 칸에, 지도 도메인 링크는 `지도 링크` 칸에 반영), ③ 그 외 장소명·주소면 통합 검색(`/api/kakao-place`)을 실행합니다. 입력칸이 비어 있으면 아래 `장소명`·`지역` 값으로 검색합니다.
     - **📷 카메라 아이콘**: 사진·캡처 파일을 고르면 바 아래에 썸네일과 `✨ 자동 채우기` 버튼이 나타납니다. 입력칸(또는 모달)에서 이미지를 `Ctrl+V`로 붙여넣어도 같은 캡처 미리보기로 받습니다.
+    - **📋 붙여넣기 & 채우기 + URL 붙여넣기 자동 채우기**: 입력칸 옆 `📋 붙여넣기 & 채우기` 버튼은 `navigator.clipboard.readText()`로 클립보드의 텍스트/URL을 입력칸에 넣고, URL이면 자동으로 링크 정보를 채웁니다(권한 거부 시 “직접 길게 눌러 붙여넣기 해 주세요” 토스트). 입력칸에 `http(s)://` URL을 직접 붙여넣기(`onPaste`)해도 잠깐 뒤 자동으로 링크 정보를 채웁니다.
+    - **📲 아이폰 공유 단축어(`?add_url=`)**: `https://coco-places.vercel.app/?add_url=<인코딩된 링크>` 로 앱에 들어오면 `+ 장소 담기` 모달이 자동으로 열리고 입력칸에 링크가 들어가며 자동 채우기까지 실행됩니다. 처리 직후 `history.replaceState`로 주소창에서 `add_url` 파라미터만 지워 새로고침 시 중복 실행을 막습니다(`?url=` 별칭도 지원). `내 정보` 시트에 단축어 안내와 URL 형식 복사 버튼이 있습니다.
     - 검색 결과(장소 후보 목록, 사진 후보 최대 12장)와 캡처 미리보기·추출 결과 메시지는 바 바로 아래에만 조건부로 표시됩니다.
   - **통합 검색 결과**: 장소 후보를 클릭하면 **지도 링크(`map_url`)**, **좌표(`lat`/`lng`)**, **지역(비어 있으면 주소에서 추론)**, **메모(주소·전화, 비어 있거나 없는 항목만)**를 채웁니다. `SNS · 홈페이지 링크`(`url`) 칸은 덮어쓰지 않고 그대로 유지합니다. (후보가 1곳이면 바로 채워요)
     - 주소 형식의 검색어이거나 키워드 결과가 없으면 주소 검색 결과(좌표·도로명/지번 주소)도 함께 보여 줍니다. 주소 검색 결과에는 지도 링크가 없어 `https://map.kakao.com/link/map/…` 링크를 자동으로 만듭니다.
@@ -61,6 +64,7 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
     Gemini Vision(`gemini-3.5-flash-lite`) 또는 OpenAI(`gpt-4o-mini`)가 `{ title, phone, address, region, category, summary, photo_box }`를 뽑아 **빈 칸만** 채웁니다.
     `phone`·`address`는 메모가 비어 있을 때만 `전화: … / 주소: …` 형태로 메모에 들어가고, `photo_box`가 있으면 캡처에서 대표 사진 영역을 자동으로 잘라 대표 이미지로 넣습니다.
   - **JSON 붙여넣기**: 다른 AI가 뽑아 준 장소 정보 JSON을 통합 바 입력칸에 붙여넣고 `🔍`를 누르면 빈 칸을 채웁니다(별도 JSON 입력칸 없음).
+  - **🗜️ 사진 자동 초경량 압축**: 대표 이미지 `📁 파일 선택` 이나 `📷` 캡처 첨부(`input[type=file]`) 시 브라우저 Canvas 로 긴 변 최대 **720px**(작은 사진은 확대하지 않음), **WebP(미지원 시 JPEG) 품질 0.72** 로 다시 인코딩해 약 30~90KB 이하 data URL 로 저장합니다(원본이 작은 JPEG/WebP는 그대로 유지). 90KB 를 넘으면 품질·해상도를 단계적으로 낮추고, 크롭(`photo_box`) 결과도 같은 압축을 거칩니다 — Supabase 500MB 무료 DB 용량을 아낍니다.
   - 그 아래 기본 입력 폼: `SNS · 홈페이지 링크`(`url`)+`링크 확인`, `지도 링크`(`map_url`, 📍 지역 버튼에 연결), 장소명, 요약, 대표 이미지 URL/파일 업로드(미리보기), 지역, 카테고리, 방문 상태, 방문일, 메모(좌표 `lat`/`lng`와 핀 기울기 `pin_rotation`은 🔍 검색 결과·새 장소 기본값으로 자동 저장되고 화면 입력칸은 없음)
 - **데이터**: `localStorage`(`coco_place_v1`)에 CRUD 저장. 첫 실행 시 샘플 장소 6곳(가볼 곳 3곳을 먼저, 다녀온 곳 3곳을 뒤에 — 그중 4곳은 좌표·기울기 포함)이 들어 있어 `/map`을 열자마자 폴라로이드 핀이 보입니다. 첫 실행에만 자동으로 들어가며, 화면의 `샘플 복원` 버튼은 없습니다. `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`를 넣으면 로그인한 계정의 Supabase `public.places`와 자동 동기화합니다(아래 ☁️ 클라우드 동기화 참고).
 
@@ -190,11 +194,12 @@ npm run build    # 타입 체크 + 프로덕션 빌드
 
 ## 🔗 `링크 확인` (OG 메타데이터) 동작
 
-- `.env`의 `VITE_OG_FUNCTION_URL`에 **OG 메타데이터를 반환하는 서버리스 함수 주소**를 지정하면 `링크 확인`이 그 함수를 호출합니다.
-  - 호출 형식: `GET {VITE_OG_FUNCTION_URL}?url={인코딩된 링크}`
-  - 기대 응답(JSON): `{ "title": "...", "description": "...", "image": "..." }` (중첩 `og`/`data` 객체도 허용)
+- 기본으로 내장 Vercel 서버리스 함수 **`/api/og?url={인코딩된 링크}`** 가 링크 페이지의 OG 메타데이터(제목·설명·대표 이미지)를 대신 읽어 `{ "title": "...", "description": "...", "image": "..." }` JSON 으로 돌려줍니다(6초 타임아웃·최대 512KB·내부망 주소 차단, YouTube 는 oEmbed 보조).
   - 채워지는 빈 칸: 장소명 ← title, 요약 ← description, 대표 이미지 ← image
-- `VITE_OG_FUNCTION_URL`이 없거나 호출이 실패하면, `링크 확인`은 **수동 입력 안내 배너**를 보여 주고 앱은 그대로 정상 동작합니다. (직접 입력·사진 자동 채우기는 영향 없음)
+  - `[📋 붙여넣기 & 채우기]`·URL 붙여넣기·`?add_url=` 공유 단축어·`[링크 확인]` 버튼이 모두 이 함수를 사용합니다.
+- `.env`의 `VITE_OG_FUNCTION_URL`에 **다른 OG 메타데이터 서버리스 함수 주소**를 지정하면 `/api/og` 대신 그 함수를 호출합니다.
+  - 호출 형식: `GET {VITE_OG_FUNCTION_URL}?url={인코딩된 링크}` (중첩 `og`/`data` 객체도 허용)
+- 함수가 없거나 호출이 실패하면, `링크 확인`은 **수동 입력 안내 배너**를 보여 주고 앱은 그대로 정상 동작합니다. (직접 입력·사진 자동 채우기는 영향 없음)
 
 ## 📁 프로젝트 구조
 
@@ -209,7 +214,8 @@ coco-place/
 ├─ api/
 │  ├─ kakao-place.ts         # Vercel 서버리스 함수: 카카오 키워드·주소·이미지 + (선택) 네이버 지역·이미지 검색
 │  ├─ delete-account.ts      # Vercel 서버리스 함수: 회원 탈퇴(토큰 검증 → public.places 내 행 삭제 → 계정 삭제)
-│  └─ naver-auth.ts          # Vercel 서버리스 함수: 네이버 로그인 브리지(OAuth → Supabase magiclink 토큰)
+│  ├─ naver-auth.ts          # Vercel 서버리스 함수: 네이버 로그인 브리지(OAuth → Supabase magiclink 토큰)
+│  └─ og.ts                  # Vercel 서버리스 함수: 링크 OG 메타데이터(제목·설명·대표 이미지) 추출
 ├─ supabase/
 │  └─ schema.sql             # public.places 테이블 + RLS 정책 (SQL Editor 에 붙여넣고 실행)
 ├─ public/covers/            # 샘플 카드용 SVG 커버 6종
@@ -228,7 +234,9 @@ coco-place/
    │  ├─ vision.ts           # Gemini 3.5 Flash-Lite / GPT-4o mini 캡처 추출 + photo_box 크롭
    │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안
    │  ├─ mapLinks.ts         # 지도 링크·SNS 링크 구분, 지도 4종 링크 생성, 도메인별 버튼 문구
-   │  ├─ og.ts               # VITE_OG_FUNCTION_URL 링크 메타데이터
+   │  ├─ og.ts               # 링크 OG 메타데이터 (기본 /api/og, VITE_OG_FUNCTION_URL 로 교체 가능)
+   │  ├─ geo.ts              # Haversine 거리 계산·거리 배지 문구·Geolocation Promise 유틸
+   │  ├─ imageCompress.ts    # 사진 Canvas 초경량 압축(720px·WebP/JPEG 0.72, 90KB 초과 시 적응 조정)
    │  ├─ scrollLock.ts       # iOS Safari 뒷페이지 스크롤 잠금(참조 카운트 body fixed · touchmove 가드)
    │  ├─ useSwipeToDismiss.ts # 모달 시트 아래로 쓸어내려 닫기 제스처 훅
    │  ├─ useVisualViewportFit.ts # iOS 가상 키보드가 올라와도 모달이 가려지지 않게 visualViewport 영역에 맞추는 훅
@@ -255,7 +263,7 @@ coco-place/
 ## 🧪 기술 메모
 
 - **의존성**: `react@18`, `react-dom@18`, `leaflet@1.9`, `@supabase/supabase-js@2.120`, `@types/leaflet`, `vite@6`, `typescript`, `@vitejs/plugin-react`
-- **서버리스 함수**: `api/kakao-place.ts`·`api/delete-account.ts`·`api/naver-auth.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
+- **서버리스 함수**: `api/kakao-place.ts`·`api/delete-account.ts`·`api/naver-auth.ts`·`api/og.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
 - `react-leaflet`은 React 18/19 peer dependency 충돌이 잦아 사용하지 않았고, `MapPage.tsx`의 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. (StrictMode에서도 깨지지 않게 cleanup에서 `map.remove()` 처리)
 - 지도 타일은 OpenStreetMap 공개 타일(`https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png`)을 사용합니다. 대량 트래픽에는 OSM 타일 사용 정책을 확인하세요.
 - 모든 데이터는 브라우저 `localStorage`에 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`) `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 설정돼 있고 로그인하면 같은 목록이 Supabase `public.places`에도 동기화됩니다(로그아웃해도 `localStorage` 캐시는 남음). Supabase 세션 토큰은 supabase-js 가 브라우저 `localStorage`의 `sb-<ref>-auth-token` 키에 보관합니다.
