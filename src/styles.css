@@ -5777,27 +5777,48 @@ html[data-theme='dark'] .info-banner .btn-ghost {
 }
 
 .modal-body.myinfo-body {
-  gap: 14px;
+  gap: 12px;
   padding-bottom: calc(22px + env(safe-area-inset-bottom));
 }
 
+/* 헤더: [뒤로] 제목 ……………………… 닫기 */
+.myinfo-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.myinfo-back-btn,
+.myinfo-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.myinfo-back-btn svg,
+.myinfo-close-btn svg {
+  display: block;
+}
+
+/* 상단 계정 한 줄 요약 — 이니셜 배지 + 이름·이메일 + ● 클라우드 연결됨 */
 .myinfo-account {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 18px;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
   background: var(--fill);
   min-width: 0;
 }
 
 .myinfo-avatar {
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -5815,7 +5836,7 @@ html[data-theme='dark'] .info-banner .btn-ghost {
 .myinfo-account-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -5824,6 +5845,9 @@ html[data-theme='dark'] .info-banner .btn-ghost {
   font-size: 14px;
   font-weight: 800;
   line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .myinfo-account-email {
@@ -5838,37 +5862,44 @@ html[data-theme='dark'] .info-banner .btn-ghost {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
-  font-weight: 700;
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--green-bg);
   color: var(--green);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .myinfo-sync-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
 }
 
 .myinfo-sync.is-syncing {
+  background: var(--amber-bg);
   color: var(--amber);
 }
 
 .myinfo-sync.is-error {
+  background: var(--red-bg);
   color: var(--red);
 }
 
-.myinfo-login-btn {
-  flex-shrink: 0;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 999px;
+.myinfo-account-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
+/* 화면 모드 */
 .myinfo-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .myinfo-section-head {
@@ -5877,6 +5908,7 @@ html[data-theme='dark'] .info-banner .btn-ghost {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  padding: 0 2px;
 }
 
 .myinfo-section-title {
@@ -5895,37 +5927,123 @@ html[data-theme='dark'] .info-banner .btn-ghost {
   font-size: 13px;
 }
 
+/* 통일된 한 줄 리스트 행 — 아이콘 + 제목 + 배지/꺾쇠 */
 .myinfo-menu {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
 }
 
 .myinfo-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  min-height: 46px;
-  padding: 0 12px;
-  border: none;
+  min-height: 50px;
+  padding: 0 12px 0 14px;
+  border: 1px solid transparent;
   border-radius: 14px;
-  background: transparent;
+  background: var(--fill);
   color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.3;
   text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
 }
 
 .myinfo-item:hover {
-  background: var(--fill);
+  background: color-mix(in srgb, var(--accent) 9%, var(--fill));
+}
+
+.myinfo-item:active {
+  transform: scale(0.99);
+}
+
+.myinfo-item:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
+
+.myinfo-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.myinfo-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  flex-shrink: 0;
+  color: var(--quiet);
+}
+
+.myinfo-item-icon svg {
+  display: block;
+}
+
+.myinfo-item-icon--accent {
+  color: var(--accent);
+}
+
+.myinfo-item-chevron {
+  margin-left: auto;
+  color: var(--faint);
+  flex-shrink: 0;
+}
+
+.myinfo-badge {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--quiet);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.myinfo-badge.is-ready {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.myinfo-login-row .myinfo-item-label {
+  font-weight: 700;
+}
+
+.myinfo-login-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: #C8431E;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+html[data-theme='dark'] .myinfo-login-cta {
+  background: var(--key);
+  color: #21120B;
 }
 
 .myinfo-item--withdraw {
-  margin-top: 4px;
   color: var(--red);
   background: var(--red-bg);
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .myinfo-item--withdraw:hover {
@@ -5933,10 +6051,12 @@ html[data-theme='dark'] .info-banner .btn-ghost {
   box-shadow: inset 0 0 0 1px var(--red);
 }
 
-.myinfo-sep {
-  height: 1px;
-  background: var(--line);
-  margin: 6px 4px;
+.myinfo-item--withdraw .myinfo-item-icon {
+  color: var(--red);
+}
+
+.myinfo-menu--session {
+  margin-top: 2px;
 }
 
 /* ---------------- 다크 모드 보정 ---------------- */
@@ -6160,18 +6280,45 @@ html[data-theme='dark'] .tag.tag-distance {
   font-weight: 700;
 }
 
-/* ---------------- 📲 내 정보 — 아이폰 단축어 안내 ---------------- */
-.myinfo-shortcut {
-  padding: 14px;
+/* ---------------- 📲 내 정보 — 아이폰 단축어 상세 안내 ---------------- */
+.myinfo-shortcut-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.myinfo-shortcut-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
   border-radius: 16px;
   background: var(--fill);
-  gap: 8px;
+}
+
+.myinfo-shortcut-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.myinfo-shortcut-heading {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--text);
+  word-break: keep-all;
 }
 
 .myinfo-shortcut-desc {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 13px;
+  line-height: 1.6;
   color: var(--quiet);
   word-break: keep-all;
 }
@@ -6206,6 +6353,10 @@ html[data-theme='dark'] .tag.tag-distance {
 .myinfo-shortcut-add:focus-visible {
   outline: 2px solid var(--key);
   outline-offset: 3px;
+}
+
+.myinfo-shortcut-add svg {
+  flex-shrink: 0;
 }
 
 :root[data-theme='dark'] .myinfo-shortcut-add {
@@ -8434,121 +8585,6 @@ html[data-theme='dark'] .status-nearby-chip.active .chip-pin {
   background: var(--red);
 }
 
-.myinfo-close-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.myinfo-close-btn svg {
-  display: block;
-}
-
-.myinfo-avatar--guest {
-  background: var(--fill);
-  color: var(--quiet);
-}
-
-.myinfo-find-btn {
-  align-self: flex-start;
-  margin-top: 3px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 800;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.myinfo-account-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.myinfo-mini-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-  transition:
-    background 120ms ease-out,
-    border-color 120ms ease-out,
-    transform 80ms ease-out;
-}
-
-.myinfo-mini-btn svg {
-  display: block;
-  color: var(--quiet);
-}
-
-.myinfo-mini-btn:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: var(--accent-soft);
-}
-
-.myinfo-mini-btn:active {
-  transform: scale(0.96);
-}
-
-.myinfo-shortcut-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.myinfo-shortcut-title svg {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.myinfo-shortcut-add svg {
-  flex-shrink: 0;
-}
-
-.myinfo-ai-btn-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.myinfo-ai-btn-label svg {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.myinfo-item-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  flex-shrink: 0;
-  color: var(--quiet);
-}
-
-.myinfo-item-chevron {
-  margin-left: auto;
-  color: var(--faint);
-  flex-shrink: 0;
-}
-
-.myinfo-item--withdraw .myinfo-item-icon {
-  color: var(--red);
-}
-
 .theme-quick-icon,
 .theme-seg-icon {
   display: inline-flex;
@@ -8562,27 +8598,6 @@ html[data-theme='dark'] .status-nearby-chip.active .chip-pin {
     width: 36px;
     height: 36px;
   }
-}
-
-html[data-theme='dark'] .myinfo-find-btn {
-  color: var(--accent);
-}
-
-html[data-theme='dark'] .myinfo-mini-btn {
-  background: var(--card);
-  border-color: var(--line);
-  color: var(--text);
-}
-
-.myinfo-account--guest .myinfo-account-name {
-  font-size: 13.5px;
-}
-
-.myinfo-account--guest .myinfo-account-email {
-  font-size: 11.5px;
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
 }
 
 /* ============================================================
