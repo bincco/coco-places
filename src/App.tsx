@@ -5,8 +5,9 @@ import { BoardPage } from './components/BoardPage'
 import type { StatusFilter } from './components/BoardPage'
 import { BottomTabBar } from './components/BottomTabBar'
 import { MyInfoSheet } from './components/MyInfoSheet'
-import { SettingsModal } from './components/SettingsModal'
 import { MapPage } from './components/MapPage'
+import { NearbyPage } from './components/NearbyPage'
+import { RoomsPage } from './components/RoomsPage'
 import { RoomBar } from './components/RoomBar'
 import { RoomModal } from './components/RoomModal'
 import { PlaceModal } from './components/PlaceModal'
@@ -206,16 +207,16 @@ export default function App() {
 
   // 방문 상태 필터 — 모바일 하단 탭바의 「가볼 곳」과 모아보기 상단 탭이 같은 값을 본다
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  // 모바일 하단 탭바의 「내 정보」 시트
+  // 상단 사람 아이콘의 「내 정보」 시트 — 계정·화면 모드·단축어·AI 설정·약관
   const [myInfoOpen, setMyInfoOpen] = useState(false)
-  // 상단 우측 ⚙️ 설정 창 — 화면 모드·단축어·AI 설정·약관
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [keys, setKeys] = useState<ApiKeys>(() => loadApiKeys())
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
   // 아이폰 공유 단축어(?add_url=)로 넘어온 링크 — 장소 담기 모달이 열리면 입력칸에 넣고 자동 채우기를 실행한다
   const [pendingSmartQuery, setPendingSmartQuery] = useState<string | null>(null)
   // 상세 보기 모달(읽기 전용)에 보여 줄 장소 id — 목록이 바뀌면(✓ 토글 등) 항상 최신 상태로 다시 그린다
   const [detailId, setDetailId] = useState<string | null>(null)
+  // 내 주변의 「위치 찍기」 → 포토맵에서 이 장소를 위치 찍기 모드로 시작한다
+  const [pendingPlacingId, setPendingPlacingId] = useState<string | null>(null)
   const detailPlace = detailId ? activePlaces.find((p) => p.id === detailId) ?? null : null
   const [apiKeyOpen, setApiKeyOpen] = useState(false)
   // 로그인 모달(이메일·비밀번호 로그인 / 새 계정 만들기 / 비밀번호 찾기)
@@ -291,7 +292,7 @@ export default function App() {
     setPendingSmartQuery(incoming)
     setModal({ open: true, place: null })
     if (pathname !== '/') navigate('/')
-    showToast('📲 공유한 링크로 장소를 채우고 있어요')
+    showToast('공유한 링크로 장소를 채우고 있어요')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -470,7 +471,7 @@ export default function App() {
     (created: Room) => {
       void refreshRooms()
       handleSelectRoom(created.id)
-      showToast(`「${created.emoji || '👥'} ${created.name}」 방을 만들었어요 — 초대 링크로 친구를 불러 보세요`, {
+      showToast(`「${created.emoji ? `${created.emoji} ` : ''}${created.name}」 방을 만들었어요 — 초대 링크로 친구를 불러 보세요`, {
         duration: 4000,
       })
     },
@@ -481,7 +482,7 @@ export default function App() {
     (joined: Room) => {
       void refreshRooms()
       handleSelectRoom(joined.id)
-      showToast(`「${joined.emoji || '👥'} ${joined.name}」 공유방에 참여했어요`)
+      showToast(`「${joined.emoji ? `${joined.emoji} ` : ''}${joined.name}」 공유방에 참여했어요`)
     },
     [refreshRooms, handleSelectRoom, showToast],
   )
@@ -538,7 +539,7 @@ export default function App() {
         setPendingJoinCode(null)
         await refreshRooms()
         handleSelectRoom(joined.id)
-        showToast(`「${joined.emoji || '👥'} ${joined.name}」 공유방에 참여했어요`)
+        showToast(`「${joined.emoji ? `${joined.emoji} ` : ''}${joined.name}」 공유방에 참여했어요`)
       } catch (err) {
         clearPendingJoinCode()
         setPendingJoinCode(null)
@@ -718,7 +719,7 @@ export default function App() {
 
   // 알 수 없는 경로는 모아보기로 정리
   useEffect(() => {
-    if (pathname !== '/' && pathname !== '/map') {
+    if (pathname !== '/' && pathname !== '/map' && pathname !== '/nearby' && pathname !== '/rooms') {
       navigate('/')
     }
   }, [pathname, navigate])
@@ -789,9 +790,9 @@ export default function App() {
         showToast(`「${target.title}」 다녀온 곳 해제`)
       } else {
         // 다녀온 곳 체크(wish → visited)에만 `✏️ 한줄평` 버튼을 함께 4.5초 동안 띄운다
-        showToast('✓ 다녀온 곳으로 체크했어요', {
+        showToast('다녀온 곳으로 체크했어요', {
           duration: 4500,
-          actionLabel: '✏️ 한줄평',
+          actionLabel: '한줄평',
           onAction: () => handleOpenQuickReview(id),
         })
       }
@@ -931,16 +932,31 @@ export default function App() {
     setStatusFilter('all')
   }, [pathname, handleNavigate, normalizeOrder])
 
-  /** 모바일 하단 탭바 「가볼 곳」 — 모아보기로 가서 가볼 곳만 보기 (다시 누르면 전체) */
-  const handleWishTabToggle = useCallback(() => {
-    if (pathname !== '/') {
+  /** 내 주변 「위치 찍기」 — 포토맵으로 가서 그 장소를 위치 찍기 모드로 연다 */
+  const handlePickOnMap = useCallback(
+    (place: Place) => {
+      setDetailId(null)
+      setQuickReviewId(null)
+      setPendingPlacingId(place.id)
+      handleNavigate('/map')
+    },
+    [handleNavigate],
+  )
+
+  /** 공유방 목록에서 방을 고르면 그 방으로 전환해 모아보기로 이동 */
+  const handleOpenRoomFromList = useCallback(
+    (roomId: string) => {
+      handleSelectRoom(roomId)
       handleNavigate('/')
-      setStatusFilter('wish')
-      return
-    }
-    normalizeOrder()
-    setStatusFilter((prev) => (prev === 'wish' ? 'all' : 'wish'))
-  }, [pathname, handleNavigate, normalizeOrder])
+    },
+    [handleSelectRoom, handleNavigate],
+  )
+
+  /** 「내 장소로 돌아가기」 — 개인 장소로 전환해 모아보기로 이동 */
+  const handleGoPersonalPlaces = useCallback(() => {
+    handleSelectRoom(null)
+    handleNavigate('/')
+  }, [handleSelectRoom, handleNavigate])
 
   /** 헤더의 해/달 아이콘 빠른 전환 — 지금 보이는 테마의 반대로 바로 바꾼다 */
   const handleToggleTheme = useCallback(() => {
@@ -978,7 +994,6 @@ export default function App() {
     !deleteAccountOpen &&
     !roomModal.open &&
     !myInfoOpen &&
-    !settingsOpen &&
     !mapPreviewOpen
 
   /** 모아보기·포토맵 상단 공유방 전환 바 */
@@ -1006,23 +1021,7 @@ export default function App() {
         resolvedTheme={resolvedTheme}
         onToggleTheme={handleToggleTheme}
         onAdd={handleAdd}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onLogin={() => setLoginOpen(true)}
-        onLogout={handleLogout}
-        onSyncNow={handleSyncNow}
-        onChangePassword={() => setPasswordModal({ open: true, mode: 'change' })}
-        onDeleteAccount={() => setDeleteAccountOpen(true)}
-      />
-
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        themeMode={themeMode}
-        onThemeChange={setThemeMode}
-        onOpenApiKeys={() => setApiKeyOpen(true)}
-        apiKeyReady={hasAnyApiKey(keys)}
-        onOpenLegal={setLegalTab}
-        suspended={apiKeyOpen}
+        onOpenMyInfo={() => setMyInfoOpen(true)}
       />
 
       <MyInfoSheet
@@ -1034,12 +1033,15 @@ export default function App() {
         themeMode={themeMode}
         onThemeChange={setThemeMode}
         onLogin={() => setLoginOpen(true)}
+        onFindPassword={() => setLoginOpen(true)}
         onLogout={handleLogout}
         onSyncNow={handleSyncNow}
         onChangePassword={() => setPasswordModal({ open: true, mode: 'change' })}
         onDeleteAccount={() => setDeleteAccountOpen(true)}
         onOpenLegal={setLegalTab}
-        suspended={legalTab !== null || passwordModal.open || deleteAccountOpen}
+        onOpenApiKeys={() => setApiKeyOpen(true)}
+        apiKeyReady={hasAnyApiKey(keys)}
+        suspended={legalTab !== null || passwordModal.open || deleteAccountOpen || apiKeyOpen}
       />
 
       <LoginModal
@@ -1051,7 +1053,7 @@ export default function App() {
         onOpenLegal={setLegalTab}
         suspended={legalTab !== null}
         inviteNotice={
-          pendingJoinCode ? `🔗 초대 코드 ${pendingJoinCode} — 로그인하면 바로 공유방에 참여돼요` : null
+          pendingJoinCode ? `초대 코드 ${pendingJoinCode} — 로그인하면 바로 공유방에 참여돼요` : null
         }
       />
 
@@ -1091,7 +1093,31 @@ export default function App() {
             onUpdatePlace={handleUpdatePlace}
             onEdit={handleEdit}
             onPreviewOpenChange={setMapPreviewOpen}
-            roomBar={renderRoomBar('map')}
+            initialPlacingId={pendingPlacingId}
+            onInitialPlacingConsumed={() => setPendingPlacingId(null)}
+            roomBar={activeRoomId ? renderRoomBar('map') : null}
+          />
+        ) : pathname === '/nearby' ? (
+          <NearbyPage
+            places={activePlaces}
+            onOpenDetail={handleOpenDetail}
+            onPickOnMap={handlePickOnMap}
+            onAdd={handleAdd}
+            roomBar={activeRoomId ? renderRoomBar('board') : null}
+            roomContext={activeRoom ? { name: activeRoom.name, emoji: activeRoom.emoji } : null}
+          />
+        ) : pathname === '/rooms' ? (
+          <RoomsPage
+            rooms={rooms}
+            activeRoomId={activeRoomId}
+            activeRoom={activeRoom}
+            isLoggedIn={Boolean(authUser)}
+            isSupabaseConfigured={isSupabaseConfigured}
+            onSelectRoom={handleOpenRoomFromList}
+            onGoHome={handleGoPersonalPlaces}
+            onCreateRoom={() => openRoomModal('create')}
+            onJoinRoom={() => openRoomModal('join')}
+            onLogin={() => setLoginOpen(true)}
           />
         ) : (
           <BoardPage
@@ -1106,7 +1132,7 @@ export default function App() {
             statusFilter={statusFilter}
             onStatusFilterChange={setStatusFilter}
             onNotify={showToast}
-            roomBar={renderRoomBar('board')}
+            roomBar={activeRoomId ? renderRoomBar('board') : null}
             roomContext={activeRoom ? { name: activeRoom.name, emoji: activeRoom.emoji } : null}
           />
         )}
@@ -1165,14 +1191,10 @@ export default function App() {
 
       <BottomTabBar
         pathname={pathname}
-        wishActive={statusFilter === 'wish'}
-        myInfoOpen={myInfoOpen}
         editing={boardEditing}
-        onNavigate={handleNavigate}
         onBoardHome={handleBoardHome}
-        onWishToggle={handleWishTabToggle}
+        onNavigate={handleNavigate}
         onAdd={handleAdd}
-        onOpenMyInfo={() => setMyInfoOpen(true)}
       />
 
       {toast && (
