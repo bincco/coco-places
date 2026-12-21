@@ -6748,3 +6748,345 @@ html[data-theme='dark'] .room-badge--me {
     font-size: 26px;
   }
 }
+
+/* ============================================================
+   🔍🎛️ 초미니멀 상단 — `N곳` + [🔍][🎛️][⊞ ☰ ▦] 한 줄 · 검색 펼침 · ⚙️ 설정 창 — 2026-12-21
+   ============================================================ */
+.board-summary {
+  margin: 8px 4px 8px;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.board-summary-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+
+.board-summary-count {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.board-summary-total,
+.board-summary-nearby {
+  font-weight: 600;
+  color: var(--quiet);
+}
+
+.board-summary-nearby {
+  color: var(--key);
+}
+
+.board-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.board-tool-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 150ms ease-out,
+    background 150ms ease-out,
+    transform 80ms ease-out;
+}
+
+.board-tool-btn:hover {
+  border-color: var(--accent);
+}
+
+.board-tool-btn:active {
+  transform: scale(0.94);
+}
+
+.board-tool-btn.open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+.board-tool-btn.has-active {
+  border-color: var(--accent);
+}
+
+/* 검색어가 입력돼 있으면 접혀 있어도 🔍 버튼 오른쪽 위 코랄 점으로 검색 중임을 표시 */
+.search-toggle.has-active::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+.board-tool-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--ground);
+  pointer-events: none;
+}
+
+/* 🔍 검색 입력칸 접기/펼치기 — 🎛️ 필터 패널과 같은 부드러운 높이 전환을 쓴다 */
+.search-collapse.open {
+  margin-top: 8px;
+}
+
+.board-search-wrap {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+}
+
+.board-search-wrap input {
+  height: 46px;
+  padding: 0 46px 0 44px;
+  border-radius: 999px;
+  font-size: 15px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* type=search 기본 ✕ 는 숨기고 커스텀 ✕ 버튼만 보여 준다 */
+.board-search-wrap input::-webkit-search-cancel-button,
+.board-search-wrap input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.board-search-wrap .search-icon {
+  left: 15px;
+  opacity: 1;
+  color: var(--quiet);
+  display: inline-flex;
+  align-items: center;
+}
+
+.search-clear-btn {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.search-clear-btn:hover {
+  background: var(--line);
+  color: var(--text);
+}
+
+.search-clear-btn:active {
+  transform: translateY(-50%) scale(0.94);
+}
+
+/* ---------------- ⚙️ 헤더 설정 버튼 · 설정 창 ---------------- */
+.settings-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-soft);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease-out,
+    background 150ms ease-out,
+    border-color 150ms ease-out;
+}
+
+.settings-btn:hover {
+  background: var(--fill);
+  border-color: var(--accent);
+}
+
+.settings-btn:active {
+  transform: scale(0.94);
+}
+
+.modal-sheet.settings-sheet {
+  max-width: 440px;
+}
+
+.settings-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--quiet);
+  word-break: keep-all;
+}
+
+.settings-ai-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 12px 8px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  box-shadow: var(--shadow-soft);
+  transition:
+    border-color 150ms ease-out,
+    background 150ms ease-out,
+    transform 80ms ease-out;
+}
+
+.settings-ai-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.settings-ai-btn:active {
+  transform: scale(0.99);
+}
+
+.settings-ai-btn-label {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.settings-ai-state {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--quiet);
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.settings-ai-state.is-ready {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.settings-legal-menu {
+  margin-top: -2px;
+}
+
+/* 모바일 헤더: [⚙️ 설정] + [로그인/계정]만 남긴다 — 화면 모드·단축어·약관은 ⚙️ 설정 안에 있다 */
+@media (max-width: 640px) {
+  .topbar-actions .theme-quick-btn {
+    display: none;
+  }
+
+  .settings-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+}
+
+/* 390px·360px 모바일에서도 `N곳 + [🔍][🎛️][⊞ ☰ ▦]` 가 한 줄로 유지되게 텍스트·버튼을 컴팩트하게 */
+@media (max-width: 420px) {
+  .board-summary {
+    margin: 8px 2px 8px;
+    gap: 4px;
+  }
+
+  .board-summary-suffix,
+  .board-summary-total-word {
+    display: none;
+  }
+
+  .board-summary-count {
+    font-size: 13.5px;
+  }
+
+  .board-summary-total,
+  .board-summary-nearby {
+    font-size: 12.5px;
+  }
+
+  .board-tools {
+    gap: 5px;
+  }
+
+  .board-tool-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+
+  .view-switch-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* 로그인 상태 계정 버튼: 좁은 화면에서는 아바타 + ● 상태 점만 표시 (상태는 aria-label·title 에 유지) */
+  .topbar-actions .account-btn--user {
+    padding: 0 9px 0 5px;
+    gap: 4px;
+  }
+
+  .topbar-actions .account-status {
+    display: none;
+  }
+}

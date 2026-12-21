@@ -5,6 +5,7 @@ import { BoardPage } from './components/BoardPage'
 import type { StatusFilter } from './components/BoardPage'
 import { BottomTabBar } from './components/BottomTabBar'
 import { MyInfoSheet } from './components/MyInfoSheet'
+import { SettingsModal } from './components/SettingsModal'
 import { MapPage } from './components/MapPage'
 import { RoomBar } from './components/RoomBar'
 import { RoomModal } from './components/RoomModal'
@@ -207,6 +208,8 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   // 모바일 하단 탭바의 「내 정보」 시트
   const [myInfoOpen, setMyInfoOpen] = useState(false)
+  // 상단 우측 ⚙️ 설정 창 — 화면 모드·단축어·AI 설정·약관
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [keys, setKeys] = useState<ApiKeys>(() => loadApiKeys())
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
   // 아이폰 공유 단축어(?add_url=)로 넘어온 링크 — 장소 담기 모달이 열리면 입력칸에 넣고 자동 채우기를 실행한다
@@ -975,6 +978,7 @@ export default function App() {
     !deleteAccountOpen &&
     !roomModal.open &&
     !myInfoOpen &&
+    !settingsOpen &&
     !mapPreviewOpen
 
   /** 모아보기·포토맵 상단 공유방 전환 바 */
@@ -999,17 +1003,26 @@ export default function App() {
         isSupabaseConfigured={isSupabaseConfigured}
         user={authUser}
         syncStatus={syncStatus}
-        themeMode={themeMode}
         resolvedTheme={resolvedTheme}
-        onThemeChange={setThemeMode}
         onToggleTheme={handleToggleTheme}
         onAdd={handleAdd}
+        onOpenSettings={() => setSettingsOpen(true)}
         onLogin={() => setLoginOpen(true)}
         onLogout={handleLogout}
         onSyncNow={handleSyncNow}
         onChangePassword={() => setPasswordModal({ open: true, mode: 'change' })}
         onDeleteAccount={() => setDeleteAccountOpen(true)}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        themeMode={themeMode}
+        onThemeChange={setThemeMode}
+        onOpenApiKeys={() => setApiKeyOpen(true)}
+        apiKeyReady={hasAnyApiKey(keys)}
         onOpenLegal={setLegalTab}
+        suspended={apiKeyOpen}
       />
 
       <MyInfoSheet
