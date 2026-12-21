@@ -87,6 +87,15 @@ export function CloseIcon({ size = 12, className = '', strokeWidth = 2.1, style 
   )
 }
 
+/** 얇은 라인 체크(✓) — 보기 방식 세로 메뉴 현재 선택 표시 */
+export function CheckIcon({ size = 14, className = '', strokeWidth = 2.2, style }: IconProps) {
+  return (
+    <svg {...svgProps('check', size, className, strokeWidth, style)}>
+      <path d="m5 12.5 4.6 4.6L19 7.5" />
+    </svg>
+  )
+}
+
 /** 얇은 라인 되돌리기(초기화) — 필터 초기화 칩 */
 export function ResetIcon({ size = 12, className = '', strokeWidth = 2, style }: IconProps) {
   return (

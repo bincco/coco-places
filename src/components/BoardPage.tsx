@@ -16,6 +16,7 @@ import { PlaceAlbumItem } from './PlaceAlbumItem'
 import {
   AlbumViewIcon,
   CardViewIcon,
+  CheckIcon,
   ChevronDownIcon,
   CloseIcon,
   FilterIcon,
@@ -66,12 +67,17 @@ const FLIP_DURATION_MS = 220
 /** 1열(리스트)에서 드래그 행의 가로 흔들림 허용 범위(px) */
 const MOBILE_DRAG_X_LIMIT = 18
 
-/** 모아보기 보기 전환 스위치 — [값, 라벨] (아이콘은 얇은 라인 SVG 로 그린다) */
+/** 모아보기 보기 방식 메뉴 — [값, 라벨] (아이콘은 얇은 라인 SVG 로 그린다) */
 const VIEW_OPTIONS: [ViewMode, string][] = [
   ['card', '카드'],
   ['list', '리스트'],
   ['album', '앨범'],
 ]
+
+/** 보기 방식 라벨 — 버튼 aria-label·title 에 쓴다 */
+function viewModeLabel(mode: ViewMode): string {
+  return VIEW_OPTIONS.find(([value]) => value === mode)?.[1] ?? '카드'
+}
 
 function ViewModeIcon({ mode }: { mode: ViewMode }) {
   if (mode === 'list') return <ListViewIcon />
@@ -179,6 +185,10 @@ export function BoardPage({
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   // 마지막으로 고른 보기 방식(카드·리스트·앨범) — localStorage(coco_place_view_v1)에 저장해 새로고침 후에도 유지
   const [viewMode, setViewMode] = useState<ViewMode>(() => loadViewMode())
+  // 보기 방식 세로 메뉴(팝오버) — 보기 아이콘 버튼을 누르면 열리고, 항목 선택·바깥 클릭·Escape 로 닫힌다
+  const [viewMenuOpen, setViewMenuOpen] = useState(false)
+  const viewMenuRef = useRef<HTMLDivElement | null>(null)
+  const viewMenuBtnRef = useRef<HTMLButtonElement | null>(null)
   // 📍 가까운 순 — 기본 OFF(내 순서). 켜면 현재 위치 기준 Haversine 거리순 + 거리 배지
   const [nearbyOn, setNearbyOn] = useState(false)
   const [nearbyPos, setNearbyPos] = useState<LatLng | null>(null)
@@ -214,6 +224,26 @@ export function BoardPage({
   useLayoutEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
   }, [searchOpen])
+
+  // 보기 방식 세로 메뉴: 바깥 클릭(pointerdown)·Escape 로 닫는다. Escape 시 포커스를 보기 버튼으로 돌려놓는다
+  useEffect(() => {
+    if (!viewMenuOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      const root = viewMenuRef.current
+      if (root && e.target instanceof Node && !root.contains(e.target)) setViewMenuOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setViewMenuOpen(false)
+      viewMenuBtnRef.current?.focus()
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [viewMenuOpen])
 
   const placesRef = useRef(places)
   placesRef.current = places
@@ -656,6 +686,7 @@ export function BoardPage({
 
   /** 보기 전환 — 편집·드래그 중이었다면 안전하게 끝내고 전환한다 */
   const handleViewModeChange = (mode: ViewMode) => {
+    setViewMenuOpen(false)
     if (mode === viewMode) return
     exitEditMode()
     // 보기 방식(카드·리스트·앨범)을 바꿀 때도 가볼 곳 위 / 다녀온 곳 아래로 한 번 정리
@@ -700,7 +731,22 @@ export function BoardPage({
       {roomBar}
 
       <div className="board-hero">
-        <h2 className="board-hero-title">오늘은 어디 가볼까요?</h2>
+        <div className="board-hero-row">
+          <h2 className="board-hero-title">오늘은 어디 가볼까요?</h2>
+          <button
+            type="button"
+            className={`board-tool-btn search-toggle hero-search-toggle${searchOpen ? ' open' : ''}${
+              search.trim() ? ' has-active' : ''
+            }`}
+            aria-label={searchOpen ? '검색 접기' : '장소 검색 열기'}
+            aria-expanded={searchOpen}
+            aria-controls="board-search-panel"
+            data-testid="search-toggle"
+            onClick={() => setSearchOpen((v) => !v)}
+          >
+            <SearchIcon size={19} />
+          </button>
+        </div>
         <p className="board-hero-sub" data-testid="board-hero-sub">
           {heroSub}
         </p>
@@ -726,19 +772,7 @@ export function BoardPage({
           )}
         </div>
 
-        <div className="board-tools" role="group" aria-label="검색 · 필터 · 보기 방식">
-          <button
-            type="button"
-            className={`board-tool-btn search-toggle${searchOpen ? ' open' : ''}${search.trim() ? ' has-active' : ''}`}
-            aria-label={searchOpen ? '검색 접기' : '장소 검색 열기'}
-            aria-expanded={searchOpen}
-            aria-controls="board-search-panel"
-            data-testid="search-toggle"
-            onClick={() => setSearchOpen((v) => !v)}
-          >
-            <SearchIcon size={18} />
-          </button>
-
+        <div className="board-tools" role="group" aria-label="필터 · 보기 방식">
           <button
             type="button"
             className={`board-tool-btn tool-filter${filterOpen ? ' open' : ''}${activeFilterCount > 0 ? ' has-active' : ''}`}
@@ -762,24 +796,58 @@ export function BoardPage({
             )}
           </button>
 
-          <div className="view-switch" role="tablist" aria-label="보기 방식">
-            {VIEW_OPTIONS.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={viewMode === value}
-                data-view={value}
-                className={`view-switch-btn${viewMode === value ? ' active' : ''}`}
-                aria-label={`${label} 보기`}
-                title={`${label} 보기`}
-                onClick={() => handleViewModeChange(value)}
+          <div className="view-menu-wrap" ref={viewMenuRef}>
+            <button
+              type="button"
+              ref={viewMenuBtnRef}
+              className={`board-tool-btn view-menu-btn${viewMenuOpen ? ' open' : ''}`}
+              data-view={viewMode}
+              data-testid="view-menu-toggle"
+              aria-label={`보기 방식: ${viewModeLabel(viewMode)} 보기 — 보기 메뉴 열기`}
+              aria-haspopup="menu"
+              aria-expanded={viewMenuOpen}
+              aria-controls="view-menu"
+              title={`${viewModeLabel(viewMode)} 보기`}
+              onClick={() => setViewMenuOpen((v) => !v)}
+            >
+              <span className="view-menu-current" aria-hidden="true">
+                <ViewModeIcon mode={viewMode} />
+              </span>
+              <ChevronDownIcon size={12} className="view-menu-caret" />
+            </button>
+            {viewMenuOpen && (
+              <div
+                id="view-menu"
+                className="view-menu"
+                role="menu"
+                aria-label="보기 방식 선택"
+                data-testid="view-menu"
               >
-                <span className="view-switch-icon" aria-hidden="true">
-                  <ViewModeIcon mode={value} />
-                </span>
-              </button>
-            ))}
+                {VIEW_OPTIONS.map(([value, label]) => {
+                  const active = viewMode === value
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      data-view={value}
+                      data-testid={`view-option-${value}`}
+                      className={`view-menu-item${active ? ' active' : ''}`}
+                      onClick={() => handleViewModeChange(value)}
+                    >
+                      <span className="view-menu-item-icon" aria-hidden="true">
+                        <ViewModeIcon mode={value} />
+                      </span>
+                      <span className="view-menu-item-label">{label} 보기</span>
+                      <span className="view-menu-item-check" aria-hidden="true">
+                        {active && <CheckIcon size={15} />}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -837,30 +905,45 @@ export function BoardPage({
       >
         <div className="filter-collapse-inner">
           <div className="filter-panel">
-            <div className="status-tabs" role="tablist" aria-label="방문 상태 필터">
-              {(
-                [
-                  ['all', '전체', counts.all],
-                  ['wish', '가볼 곳', counts.wish],
-                  ['visited', '다녀온 곳', counts.visited],
-                ] as [StatusFilter, string, number][]
-              ).map(([value, label, n]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={statusFilter === value}
-                  className={`status-tab status-tab--${value}${statusFilter === value ? ' active' : ''}`}
-                  onClick={() => handleStatusFilterChange(value)}
-                >
-                  {label}
-                  <span className="status-tab-count">{n}</span>
-                </button>
-              ))}
+            <div className="status-tabs-row">
+              <div className="status-tabs" role="tablist" aria-label="방문 상태 필터">
+                {(
+                  [
+                    ['all', '전체', counts.all],
+                    ['wish', '가볼 곳', counts.wish],
+                    ['visited', '다녀온 곳', counts.visited],
+                  ] as [StatusFilter, string, number][]
+                ).map(([value, label, n]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusFilter === value}
+                    className={`status-tab status-tab--${value}${statusFilter === value ? ' active' : ''}`}
+                    onClick={() => handleStatusFilterChange(value)}
+                  >
+                    {label}
+                    <span className="status-tab-count">{n}</span>
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className={`nearby-chip status-nearby-chip${nearbyOn ? ' active' : ''}`}
+                data-testid="nearby-toggle"
+                aria-pressed={nearbyOn}
+                onClick={handleNearbyToggle}
+                disabled={nearbyBusy}
+                title={nearbyOn ? '가까운 순 정렬 끄기 (내 순서로)' : '현재 위치에서 가까운 순으로 정렬'}
+              >
+                <PinIcon size={14} className="chip-pin" />
+                <span>{nearbyBusy ? '위치 찾는 중…' : '가까운 순'}</span>
+              </button>
             </div>
 
             <div className="filter-row">
-              <div className="filter-chips-track" role="group" aria-label="지역 · 정렬 · 카테고리 필터">
+              <div className="filter-chips-track" role="group" aria-label="지역 · 카테고리 필터">
                 <label
                   className={`region-select-chip${regionFilter !== 'all' ? ' is-active' : ''}`}
                   title="지역으로 거르기"
@@ -884,19 +967,6 @@ export function BoardPage({
                     ))}
                   </select>
                 </label>
-
-                <button
-                  type="button"
-                  className={`nearby-chip${nearbyOn ? ' active' : ''}`}
-                  data-testid="nearby-toggle"
-                  aria-pressed={nearbyOn}
-                  onClick={handleNearbyToggle}
-                  disabled={nearbyBusy}
-                  title={nearbyOn ? '가까운 순 정렬 끄기 (내 순서로)' : '현재 위치에서 가까운 순으로 정렬'}
-                >
-                  <PinIcon size={14} className="chip-pin" />
-                  <span>{nearbyBusy ? '위치 찾는 중…' : nearbyOn ? '가까운 순 ON' : '가까운 순'}</span>
-                </button>
 
                 {categories.map((c) => {
                   const active = categoryFilter === c
