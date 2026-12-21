@@ -4,6 +4,7 @@ import type { ApiKeys, ExtractedInfo, Place, PlaceStatus } from '../types'
 import { CATEGORY_SUGGESTIONS, REGION_SUGGESTIONS } from '../types'
 import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
 import { buildKakaoQuery, inferRegionFromAddress, searchKakaoPlace, suggestCategoryFromKakao } from '../lib/kakao'
+import { suggestCategoryFromText } from '../lib/category'
 import type { KakaoImage, KakaoPlace } from '../lib/kakao'
 import { isMapUrl } from '../lib/mapLinks'
 import { useBodyScrollLock } from '../lib/scrollLock'
@@ -201,6 +202,8 @@ export function PlaceModal({
   const pasteTimerRef = useRef<number | null>(null)
   /** 공유 단축어(?add_url=) 자동 실행을 한 번만 하기 위한 기억 */
   const autoQueryRanRef = useRef<string | null>(null)
+  /** 카테고리 칸이 링크 자동 분류로 채워진 값인지 — 사용자가 직접 고치면 false, 카카오 후보가 더 정확하면 덮어쓴다 */
+  const categoryAutoRef = useRef(false)
 
   // 장소·주소·사진 통합 검색
   const [kakaoBusy, setKakaoBusy] = useState(false)
@@ -222,6 +225,7 @@ export function PlaceModal({
     const next = draftFromPlace(place)
     setDraft(next)
     draftRef.current = next
+    categoryAutoRef.current = false
     setFormError('')
     setConfirmDelete(false)
     setLinkMsg(null)
@@ -406,10 +410,12 @@ export function PlaceModal({
       next.title = candidate.name
       filled.push('장소명')
     }
-    if (!next.category.trim()) {
+    const prevCategory = next.category.trim()
+    if (!prevCategory || categoryAutoRef.current) {
       const suggested = suggestCategoryFromKakao(candidate.category)
-      if (suggested) {
+      if (suggested && suggested !== prevCategory) {
         next.category = suggested
+        categoryAutoRef.current = true
         filled.push('카테고리')
       }
     }
@@ -665,6 +671,7 @@ export function PlaceModal({
     }
     try {
       const meta = await fetchLinkMeta(url)
+      const isYouTube = /(?:youtube\.com|youtu\.be)/i.test(url)
       const prev = draftRef.current
       const next: Draft = { ...prev }
       const filled: string[] = []
@@ -733,6 +740,20 @@ export function PlaceModal({
           }
         } else {
           kept.push('지역')
+        }
+      }
+
+      // 카테고리 칸이 비어 있으면 링크 제목·설명·가게명 힌트에서 가장 알맞은 카테고리를 자동 분류해 채운다.
+      if (!next.category.trim()) {
+        const suggestedCategory = suggestCategoryFromText(
+          [meta.placeHint, meta.title],
+          [meta.description],
+        )
+        if (suggestedCategory) {
+          next.category = suggestedCategory
+          categoryAutoRef.current = true
+          filled.push('카테고리')
+          if (isYouTube) ytBits.push('카테고리')
         }
       }
 
@@ -1319,7 +1340,10 @@ export function PlaceModal({
                 type="text"
                 list="category-suggestions"
                 value={draft.category}
-                onChange={(e) => update('category', e.target.value)}
+                onChange={(e) => {
+                  categoryAutoRef.current = false
+                  update('category', e.target.value)
+                }}
                 placeholder="예: 카페, 맛집"
               />
               <datalist id="category-suggestions">
