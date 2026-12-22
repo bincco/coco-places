@@ -77,6 +77,48 @@ export interface RoomMember {
 /** 공유방 모달 탭 */
 export type RoomTab = 'create' | 'join' | 'info'
 
+/** 모임원 `여기 갈래?` 투표 한 표 (public.place_votes) */
+export type VoteKind = 'want' | 'pass'
+
+export interface PlaceVote {
+  /** public.place_votes.id (낙관적 반영 전에는 없을 수 있다) */
+  id?: string
+  /** public.places.id (text) */
+  place_id: string
+  room_id: string
+  user_id: string
+  /** 표에 함께 저장해 둔 모임원 표시 이름 (닉네임) */
+  user_name: string
+  vote: VoteKind
+  updated_at?: string
+}
+
+/** 코스 한 곳 멈춤 — 장소 id 와 당시 정보 스냅샷(장소가 나중에 지워져도 코스는 남는다) */
+export interface CourseStop {
+  place_id: string
+  title: string
+  region?: string
+  lat: number | null
+  lng: number | null
+  map_url?: string
+  /** 간단 메모 / 시간 (예: 오전 10시 · 커피) */
+  memo?: string
+}
+
+/** 저장한 곳 `나들이 코스` (public.courses · localStorage coco_place_courses_v1) */
+export interface Course {
+  id: string
+  user_id?: string | null
+  /** null 이면 내 개인 코스, 값이 있으면 그 공유방 코스 */
+  room_id?: string | null
+  title: string
+  /** 'YYYY-MM-DD' 또는 null */
+  course_date: string | null
+  stops: CourseStop[]
+  created_at: string
+  updated_at: string
+}
+
 export type Provider = 'gemini' | 'openai'
 
 export interface ApiKeys {

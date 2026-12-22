@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { TopBar } from './components/TopBar'
 import { BoardPage } from './components/BoardPage'
@@ -14,6 +14,8 @@ import { RoomRemoveModal } from './components/RoomRemoveModal'
 import { PlaceModal } from './components/PlaceModal'
 import type { PlaceFormData } from './components/PlaceModal'
 import { PlaceDetailModal } from './components/PlaceDetailModal'
+import { CoursesModal } from './components/CoursesModal'
+import type { CourseSaveInput } from './components/CoursesModal'
 import { ShareCardModal } from './components/ShareCardModal'
 import { QuickReviewModal } from './components/QuickReviewModal'
 import { ApiKeyModal } from './components/ApiKeyModal'
@@ -90,7 +92,15 @@ import {
   subscribeRoomPlaces,
   updateRemoteRoomPlaces,
 } from './lib/roomSync'
-import type { ApiKeys, Place, Room, RoomTab } from './types'
+import type { ApiKeys, Course, Place, PlaceVote, Room, RoomTab, VoteKind } from './types'
+import { buildVoteStats, deleteVote, EMPTY_VOTE_STATS, fetchRoomVotes, subscribeRoomVotes, upsertVote } from './lib/votes'
+import { newCourseId, loadLocalCourses, saveLocalCourses } from './lib/courses'
+import {
+  deleteRemoteCourse,
+  fetchRemoteCourses,
+  insertRemoteCourse,
+  updateRemoteCourse,
+} from './lib/courseSync'
 
 interface ModalState {
   open: boolean
@@ -230,6 +240,18 @@ export default function App() {
   // null 이면 🏠 내 장소(개인), 값이 있으면 그 공유방의 장소만 보여 준다 — 둘은 절대 섞이지 않는다
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [roomPlaces, setRoomPlaces] = useState<Place[]>([])
+  // 공유방 모임원 투표 (`여기 갈래?`) — 지금 보고 있는 방의 표만 불러온다
+  const [roomVotes, setRoomVotes] = useState<PlaceVote[]>([])
+  const voteSyncPendingRef = useRef(0)
+  // `나들이 코스` — localStorage(coco_place_courses_v1) + 로그인 시 public.courses 와 동기화
+  const [courses, setCourses] = useState<Course[]>(() => loadLocalCourses())
+  const coursesRef = useRef(courses)
+  coursesRef.current = courses
+  const [coursesOpen, setCoursesOpen] = useState(false)
+  // 포토맵에서 동선을 보여 줄 코스 id (null 이면 표시 안 함)
+  const [mapCourseId, setMapCourseId] = useState<string | null>(null)
+  /** 코스 원격 합치기를 이미 마친 사용자 id */
+  const coursesSyncedUserRef = useRef<string | null>(null)
   const [roomModal, setRoomModal] = useState<{ open: boolean; tab: RoomTab }>({ open: false, tab: 'create' })
   // 스와이프 🗑️ · 모임방 바 × 버튼이 여는 삭제/나가기 확인 창
   const [roomRemove, setRoomRemove] = useState<{ room: Room; action: 'delete' | 'leave' } | null>(null)
@@ -256,6 +278,17 @@ export default function App() {
   activeRoomRef.current = activeRoom
   // 지금 모아보기·포토맵에 보여 주는 목록 (공유방이면 방 장소만, 아니면 내 장소만)
   const activePlaces = activeRoomId ? roomPlaces : places
+
+  // 최근 수정순으로 보여 줄 코스 목록
+  const sortedCourses = useMemo(
+    () => courses.slice().sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')),
+    [courses],
+  )
+  // 포토맵에서 동선을 보여 주는 코스 — 목록에서 지워지면 자동으로 사라진다
+  const mapCourse = useMemo(
+    () => (mapCourseId ? courses.find((c) => c.id === mapCourseId) ?? null : null),
+    [mapCourseId, courses],
+  )
 
   // 방문 상태 필터 — 모바일 하단 탭바의 「가볼 곳」과 모아보기 상단 탭이 같은 값을 본다
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -297,6 +330,14 @@ export default function App() {
   // 클라우드 동기화(Supabase + 이메일·비밀번호 로그인) 상태 — 환경변수가 없으면 아무것도 하지 않는다
   const [authUser, setAuthUser] = useState<User | null>(null)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
+  // 공유방 장소별 투표 집계 (내 장소일 때는 null → 투표 UI·인기순 숨김)
+  const voteStatsByPlace = useMemo(
+    () =>
+      activeRoomId
+        ? buildVoteStats(roomVotes, authUser?.id ?? null)
+        : null,
+    [activeRoomId, roomVotes, authUser],
+  )
   const placesRef = useRef(places)
   placesRef.current = places
   /** 마지막으로 클라우드와 맞춘 목록 — 현재 places 와 비교해 바뀐 것만 upsert/delete 한다 */
@@ -532,6 +573,60 @@ export default function App() {
 
   // ---------------- 공유방: 목록 · 장소 불러오기 · 실시간 · 동기화 ----------------
 
+  /** 코스 목록을 상태와 localStorage 에 함께 저장 */
+  const commitCourses = useCallback((next: Course[]) => {
+    saveLocalCourses(next)
+    setCourses(next)
+  }, [])
+
+  // 로그인하면 원격 코스(내 개인 코스 + 참여 중인 공유방 코스)를 불러와 이 기기의 코스와 합친다
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authUser) {
+      coursesSyncedUserRef.current = null
+      return
+    }
+    if (coursesSyncedUserRef.current === authUser.id) return
+    coursesSyncedUserRef.current = authUser.id
+    const userId = authUser.id
+    let cancelled = false
+    void (async () => {
+      try {
+        const remote = await fetchRemoteCourses()
+        if (cancelled) return
+        const local = loadLocalCourses()
+        const remoteIds = new Set(remote.map((c) => c.id))
+        // 로그인 전 이 기기에만 저장했던 내 개인 코스(user_id 없음)는 클라우드에도 올려 준다
+        const uploaded: Course[] = []
+        for (const c of local) {
+          if (remoteIds.has(c.id) || c.room_id || c.user_id) continue
+          try {
+            const promoted: Course = { ...c, user_id: userId }
+            await insertRemoteCourse(promoted, userId)
+            uploaded.push(promoted)
+          } catch (err) {
+            console.warn('[코코플레이스] 로컬 코스를 클라우드에 올리지 못했어요:', err)
+          }
+        }
+        if (cancelled) return
+        const byId = new Map<string, Course>()
+        for (const c of remote) byId.set(c.id, c)
+        for (const c of uploaded) byId.set(c.id, c)
+        for (const c of local) {
+          if (byId.has(c.id)) continue
+          if (c.user_id && c.user_id !== userId) continue
+          byId.set(c.id, c)
+        }
+        const merged = Array.from(byId.values()).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
+        commitCourses(merged)
+      } catch (err) {
+        console.warn('[코코플레이스] 코스 불러오기 실패:', err)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [authUser, commitCourses])
+
   /** 내가 참여 중인 공유방 목록을 다시 불러온다 */
   const refreshRooms = useCallback(async () => {
     if (!isSupabaseConfigured || !authUser) {
@@ -700,10 +795,11 @@ export default function App() {
     setLoginOpen(true)
   }, [authUser, pendingJoinCode])
 
-  // 공유방을 보고 있으면: 그 방 장소를 불러오고, Realtime + 탭 포커스 시 다시 불러와 최신으로 맞춘다
+  // 공유방을 보고 있으면: 그 방 장소·투표를 불러오고, Realtime + 탭 포커스 시 다시 불러와 최신으로 맞춘다
   useEffect(() => {
     if (!isSupabaseConfigured || !authUser || !activeRoomId) {
       setRoomPlaces([])
+      setRoomVotes([])
       roomSyncedRoomRef.current = null
       lastRoomSyncedRef.current = null
       return
@@ -712,6 +808,7 @@ export default function App() {
     const roomId = activeRoomId
     roomSyncedRoomRef.current = null
     lastRoomSyncedRef.current = null
+    setRoomVotes([])
 
     const load = async (isInitial: boolean) => {
       try {
@@ -733,20 +830,48 @@ export default function App() {
       }
     }
 
+    // 투표 불러오기 — 내가 방금 누른 표를 올리는 중이면 잠시 후 다시 불러온다
+    const loadVotes = async (isInitial: boolean) => {
+      try {
+        const list = await fetchRoomVotes(roomId)
+        if (cancelled) return
+        if (!isInitial && voteSyncPendingRef.current > 0) {
+          window.setTimeout(() => {
+            if (!cancelled) void loadVotes(false)
+          }, 400)
+          return
+        }
+        setRoomVotes(list)
+      } catch (err) {
+        console.warn('[코코플레이스] 공유방 투표 불러오기 실패:', err)
+        if (isInitial) showToast('공유방 투표를 불러오지 못했어요 — 잠시 후 다시 시도해 주세요')
+      }
+    }
+
     void load(true)
+    void loadVotes(true)
     const unsubscribe = subscribeRoomPlaces(roomId, () => {
       window.setTimeout(() => {
         if (!cancelled) void load(false)
       }, 220)
     })
+    const unsubscribeVotes = subscribeRoomVotes(roomId, () => {
+      window.setTimeout(() => {
+        if (!cancelled) void loadVotes(false)
+      }, 220)
+    })
     const onVisible = () => {
-      if (document.visibilityState === 'visible' && !cancelled) void load(false)
+      if (document.visibilityState === 'visible' && !cancelled) {
+        void load(false)
+        void loadVotes(false)
+      }
     }
     window.addEventListener('focus', onVisible)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
       unsubscribe()
+      unsubscribeVotes()
       window.removeEventListener('focus', onVisible)
       document.removeEventListener('visibilitychange', onVisible)
     }
@@ -789,6 +914,156 @@ export default function App() {
     )
   }, [roomPlaces, activeRoomId, authUser, enqueueSync])
 
+  // ---------------- 모임원 투표 · 나들이 코스 핸들러 ----------------
+
+  /** 공유방 장소 투표 토글 — 같은 버튼을 다시 누르면 취소, 반대 버튼을 누르면 바꾼다 */
+  const handleVote = useCallback(
+    (placeId: string, vote: VoteKind) => {
+      const roomId = activeRoomIdRef.current
+      const user = authUser
+      if (!roomId || !user) {
+        showToast('투표하려면 로그인이 필요해요')
+        return
+      }
+      if (!isSupabaseConfigured) return
+      const existing = roomVotes.find((v) => v.place_id === placeId && v.user_id === user.id) ?? null
+      const place = roomPlacesRef.current.find((p) => p.id === placeId) ?? null
+      const userName = activeRoomRef.current?.my_display_name?.trim() || user.email?.split('@')[0] || '모임원'
+      const now = new Date().toISOString()
+      const label = vote === 'want' ? '가고 싶어요 👍' : '패스 🤔'
+
+      if (existing && existing.vote === vote) {
+        // 같은 버튼 다시 누름 → 표 취소
+        setRoomVotes((prev) => prev.filter((v) => !(v.place_id === placeId && v.user_id === user.id)))
+        voteSyncPendingRef.current += 1
+        enqueueSync(
+          async () => {
+            try {
+              await deleteVote(placeId, user.id)
+            } catch (err) {
+              try {
+                setRoomVotes(await fetchRoomVotes(roomId))
+              } catch {
+                // 다시 불러오지도 못하면 다음 포커스 때 맞춰진다
+              }
+              throw err
+            } finally {
+              voteSyncPendingRef.current -= 1
+            }
+          },
+          '투표를 저장하지 못했어요 — 잠시 후 다시 시도해 주세요',
+        )
+        showToast(place ? `「${place.title}」 ${label} 표를 취소했어요` : '표를 취소했어요')
+        return
+      }
+
+      const row: PlaceVote = {
+        place_id: placeId,
+        room_id: roomId,
+        user_id: user.id,
+        user_name: userName,
+        vote,
+        updated_at: now,
+      }
+      setRoomVotes((prev) => [...prev.filter((v) => !(v.place_id === placeId && v.user_id === user.id)), row])
+      voteSyncPendingRef.current += 1
+      enqueueSync(
+        async () => {
+          try {
+            await upsertVote(row)
+          } catch (err) {
+            try {
+              setRoomVotes(await fetchRoomVotes(roomId))
+            } catch {
+              // 다시 불러오지도 못하면 다음 포커스 때 맞춰진다
+            }
+            throw err
+          } finally {
+            voteSyncPendingRef.current -= 1
+          }
+        },
+        '투표를 저장하지 못했어요 — 잠시 후 다시 시도해 주세요',
+      )
+      showToast(place ? `「${place.title}」 ${label}에 투표했어요` : `${label}에 투표했어요`)
+    },
+    [authUser, roomVotes, enqueueSync, showToast],
+  )
+
+  /** 나들이 코스 저장 — 로그인 상태면 public.courses 에도 저장, 아니면 localStorage 에만 */
+  const handleSaveCourse = useCallback(
+    async (input: CourseSaveInput): Promise<{ ok: boolean; error?: string }> => {
+      const now = new Date().toISOString()
+      const user = authUser
+      const roomId = activeRoomIdRef.current
+      const prev = coursesRef.current
+      const existing = input.id ? prev.find((c) => c.id === input.id) ?? null : null
+      if (input.id && !existing) {
+        return { ok: false, error: '코스를 찾을 수 없어요. 목록을 다시 열어 주세요.' }
+      }
+      const next: Course = existing
+        ? { ...existing, title: input.title, course_date: input.course_date, stops: input.stops, updated_at: now }
+        : {
+            id: newCourseId(),
+            user_id: user?.id ?? null,
+            room_id: roomId,
+            title: input.title,
+            course_date: input.course_date,
+            stops: input.stops,
+            created_at: now,
+            updated_at: now,
+          }
+      commitCourses([next, ...prev.filter((c) => c.id !== next.id)])
+      if (user && isSupabaseConfigured) {
+        try {
+          if (existing) await updateRemoteCourse(next)
+          else await insertRemoteCourse(next, user.id)
+        } catch (err) {
+          console.warn('[코코플레이스] 코스 클라우드 저장 실패:', err)
+          showToast('코스를 클라우드에 저장하지 못했어요 — 이 기기에는 저장돼요')
+        }
+      }
+      showToast(existing ? `「${next.title}」 코스를 수정했어요` : `「${next.title}」 나들이 코스를 저장했어요`)
+      return { ok: true }
+    },
+    [authUser, commitCourses, showToast],
+  )
+
+  /** 나들이 코스 삭제 — 클라우드에 있으면 함께 지우고, 실패하면 되살린다 */
+  const handleDeleteCourse = useCallback(
+    async (course: Course): Promise<{ ok: boolean; error?: string }> => {
+      commitCourses(coursesRef.current.filter((c) => c.id !== course.id))
+      if (mapCourseId === course.id) setMapCourseId(null)
+      if (authUser && isSupabaseConfigured && course.user_id) {
+        try {
+          await deleteRemoteCourse(course.id)
+        } catch (err) {
+          console.warn('[코코플레이스] 코스 클라우드 삭제 실패:', err)
+          commitCourses([course, ...coursesRef.current.filter((c) => c.id !== course.id)])
+          return { ok: false, error: '코스를 삭제하지 못했어요 — 잠시 후 다시 시도해 주세요.' }
+        }
+      }
+      showToast(`「${course.title}」 코스를 삭제했어요`)
+      return { ok: true }
+    },
+    [authUser, commitCourses, mapCourseId, showToast],
+  )
+
+  /** 코스 카드의 `포토맵에서 동선 보기` — 모달을 닫고 포토맵에서 숫자 핀·점선을 보여 준다 */
+  const handleViewCourseOnMap = useCallback(
+    (course: Course) => {
+      setCoursesOpen(false)
+      setDetailId(null)
+      setQuickReviewId(null)
+      setMapCourseId(course.id)
+      navigate('/map')
+    },
+    [navigate],
+  )
+
+  const handleCloseCourseRoute = useCallback(() => {
+    setMapCourseId(null)
+  }, [])
+
   const handleLogout = useCallback(async () => {
     const { error } = await signOut()
     if (error) {
@@ -797,6 +1072,7 @@ export default function App() {
     }
     syncedUserIdRef.current = null
     lastSyncedRef.current = null
+    coursesSyncedUserRef.current = null
     setAuthUser(null)
     setSyncStatus('idle')
     showToast('로그아웃했어요 — 이 기기의 장소는 그대로 남아 있어요')
@@ -1301,7 +1577,7 @@ export default function App() {
     }
   }, [showToast])
 
-  // 플로팅 + 버튼은 편집 모드이거나 모달(장소 등록·수정, 상세 보기, 한줄평 팝업, AI 설정, 로그인, 약관, 비밀번호, 탈퇴 확인, 공유방) · 포토맵 미리보기 카드가 열려 있으면 숨긴다
+  // 플로팅 + 버튼은 편집 모드이거나 모달(장소 등록·수정, 상세 보기, 한줄평 팝업, AI 설정, 로그인, 약관, 비밀번호, 탈퇴 확인, 공유방, 나들이 코스) · 포토맵 미리보기 카드가 열려 있으면 숨긴다
   const showFab =
     !boardEditing &&
     !modal.open &&
@@ -1316,7 +1592,8 @@ export default function App() {
     !roomModal.open &&
     !roomRemove &&
     !myInfoOpen &&
-    !mapPreviewOpen
+    !mapPreviewOpen &&
+    !coursesOpen
 
   /** 모아보기·포토맵 상단 공유방 전환 바 */
   const renderRoomBar = (variant: 'board' | 'map') => (
@@ -1445,6 +1722,8 @@ export default function App() {
             initialPlacingId={pendingPlacingId}
             onInitialPlacingConsumed={() => setPendingPlacingId(null)}
             roomBar={activeRoomId ? renderRoomBar('map') : null}
+            courseRoute={mapCourse}
+            onCloseCourseRoute={handleCloseCourseRoute}
           />
         ) : pathname === '/nearby' ? (
           <NearbyPage
@@ -1486,6 +1765,9 @@ export default function App() {
             onNotify={showToast}
             roomBar={activeRoomId ? renderRoomBar('board') : null}
             roomContext={activeRoom ? { name: activeRoom.name, emoji: activeRoom.emoji } : null}
+            voteStats={voteStatsByPlace}
+            onVote={activeRoomId ? handleVote : undefined}
+            onOpenCourses={() => setCoursesOpen(true)}
           />
         )}
       </main>
@@ -1500,6 +1782,23 @@ export default function App() {
         onRemoveVisitPhoto={handleRemoveVisitPhoto}
         onRemoveVisitLog={handleRemoveVisitLog}
         onShare={(place) => void handleSharePlace(place)}
+        onNotify={showToast}
+        voteStats={detailPlace && activeRoomId && voteStatsByPlace ? voteStatsByPlace.get(detailPlace.id) ?? EMPTY_VOTE_STATS : null}
+        onVote={activeRoomId ? (vote) => { if (detailPlace) handleVote(detailPlace.id, vote) } : undefined}
+      />
+
+      <CoursesModal
+        open={coursesOpen}
+        onClose={() => setCoursesOpen(false)}
+        courses={sortedCourses}
+        places={activePlaces}
+        activeRoomId={activeRoomId}
+        activeRoom={activeRoom}
+        rooms={rooms}
+        userId={authUser?.id ?? null}
+        onSaveCourse={handleSaveCourse}
+        onDeleteCourse={handleDeleteCourse}
+        onViewOnMap={handleViewCourseOnMap}
         onNotify={showToast}
       />
 
