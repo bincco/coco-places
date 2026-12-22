@@ -2,6 +2,18 @@ import { cloneStarterPlaces } from '../data/starterPlaces'
 import type { ApiKeys, Place, ViewMode } from '../types'
 import { normalizeTags } from './tags'
 import { normalizeVisitLogs } from './visits'
+import {
+  PhotoStoreUnavailableError,
+  collectPhotoRefs,
+  deletePhotos,
+  getAllPhotoKeys,
+  hydratePlaces,
+  isPhotoStoreAvailable,
+  packPlacesForStorage,
+  placesHaveDataPhotos,
+  placesHavePhotoRefs,
+  putPhotos,
+} from './photoStore'
 
 export const PLACES_KEY = 'coco_place_v1'
 export const API_KEYS_KEY = 'coco_place_api_keys_v1'
@@ -40,8 +52,29 @@ function safeSet(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value)
   } catch {
-    // 저장소 용량 초과(예: 큰 data URL 이미지) 등은 조용히 무시
+    // 보기 방식·API 키 같은 작은 설정값은 실패해도 앱 동작에 영향이 없다.
+    // 장소 목록처럼 중요한 저장은 아래 savePlaces 가 실패를 사용자에게 알린다.
   }
+}
+
+/** QuotaExceededError 판별 (Chrome·Safari·Firefox 코드/이름 모두) */
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const e = err as { name?: string; code?: number; message?: string }
+  return (
+    e.name === 'QuotaExceededError' ||
+    e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    e.code === 22 ||
+    e.code === 1014 ||
+    /quota/i.test(String(e.message ?? ''))
+  )
+}
+
+export type PlaceSaveFailure = 'quota' | 'unknown'
+export type SavePlacesResult = { ok: true } | { ok: false; failure: PlaceSaveFailure }
+
+function failureOf(err: unknown): PlaceSaveFailure {
+  return isQuotaExceededError(err) ? 'quota' : 'unknown'
 }
 
 export function normalizePlace(raw: Partial<Place>): Place | null {
@@ -94,11 +127,20 @@ export function normalizePlace(raw: Partial<Place>): Place | null {
   }
 }
 
-export function loadPlaces(): Place[] {
+function writeStarterToStorage(starter: Place[]): void {
+  try {
+    window.localStorage.setItem(PLACES_KEY, JSON.stringify(starter))
+  } catch {
+    // 스타터 샘플은 다음에 다시 만들 수 있다
+  }
+}
+
+/** localStorage 에서 장소 목록을 읽는다(사진 참조 키는 아직 풀지 않은 상태일 수 있다) */
+function readPlacesFromLocalStorage(): Place[] {
   const raw = safeGet(PLACES_KEY)
   if (raw === null) {
     const starter = cloneStarterPlaces()
-    savePlaces(starter)
+    writeStarterToStorage(starter)
     return starter
   }
   try {
@@ -110,13 +152,97 @@ export function loadPlaces(): Place[] {
     return list
   } catch {
     const starter = cloneStarterPlaces()
-    savePlaces(starter)
+    writeStarterToStorage(starter)
     return starter
   }
 }
 
-export function savePlaces(places: Place[]): void {
-  safeSet(PLACES_KEY, JSON.stringify(places))
+function setLocalStoragePlaces(json: string): SavePlacesResult {
+  try {
+    window.localStorage.setItem(PLACES_KEY, json)
+    return { ok: true }
+  } catch (err) {
+    console.warn('[코코플레이스] 장소 목록을 localStorage에 저장하지 못했어요:', err)
+    return { ok: false, failure: failureOf(err) }
+  }
+}
+
+async function writePlacesNow(places: Place[]): Promise<SavePlacesResult> {
+  const { places: packed, photos } = packPlacesForStorage(places)
+
+  // 1) 사진 data URL 은 먼저 IndexedDB 에 저장한다 (이미 같은 값이 들어 있으면 건너뜀)
+  if (photos.length > 0) {
+    try {
+      await putPhotos(photos)
+    } catch (err) {
+      if (err instanceof PhotoStoreUnavailableError) {
+        // IndexedDB 를 쓸 수 없는 환경(사생활 보호 모드 등)에서는 예전처럼 사진을 포함해 localStorage 에 저장한다
+        return setLocalStoragePlaces(JSON.stringify(places))
+      }
+      console.warn('[코코플레이스] IndexedDB 사진 저장 실패:', err)
+      return { ok: false, failure: failureOf(err) }
+    }
+  }
+
+  // 2) localStorage 에는 사진 대신 가벼운 참조 키가 담긴 목록을 저장한다
+  const result = setLocalStoragePlaces(JSON.stringify(packed))
+  if (!result.ok) return result
+
+  // 3) 더 이상 쓰지 않는 사진 키를 정리한다(실패해도 저장 결과에는 영향 없음)
+  try {
+    const keep = new Set(collectPhotoRefs(packed))
+    const keys = await getAllPhotoKeys()
+    const stale = keys.filter((key) => !keep.has(key))
+    if (stale.length > 0) await deletePhotos(stale)
+  } catch (err) {
+    console.warn('[코코플레이스] 오래된 사진 정리 실패:', err)
+  }
+
+  return { ok: true }
+}
+
+/** 저장 작업은 순서대로 하나씩 실행한다 — 빠르게 연달아 바꿔도 마지막 상태가 이긴다 */
+let saveQueue: Promise<void> = Promise.resolve()
+
+/**
+ * 장소 목록을 저장한다. 사진(data URL)은 IndexedDB 로 옮기고 localStorage 에는 가벼운 참조 키만 남긴다.
+ * IndexedDB·localStorage 어느 쪽이든 저장에 실패하면 조용히 넘기지 않고 실패 결과를 돌려준다.
+ */
+export function savePlaces(places: Place[]): Promise<SavePlacesResult> {
+  const snapshot = places
+  const run = saveQueue.then(() => writePlacesNow(snapshot))
+  saveQueue = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run.catch((err) => {
+    console.warn('[코코플레이스] 장소 저장 중 오류:', err)
+    return { ok: false as const, failure: failureOf(err) }
+  })
+}
+
+export interface LoadPlacesResult {
+  places: Place[]
+  /** 기존 사진을 IndexedDB 로 옮기다 실패했을 때 */
+  failure?: PlaceSaveFailure
+}
+
+/**
+ * 앱 시작 시 장소 목록을 불러온다.
+ * - localStorage 에 남은 사진 참조 키(`idb:…`)를 IndexedDB 의 실제 data URL 로 복원
+ * - 기존에 localStorage 안에 있던 data:image 사진은 IndexedDB 로 자동 이전 + localStorage 경량화
+ */
+export async function loadPlacesHydrated(): Promise<LoadPlacesResult> {
+  let places = readPlacesFromLocalStorage()
+  if (placesHavePhotoRefs(places)) {
+    places = await hydratePlaces(places)
+  }
+  let failure: PlaceSaveFailure | undefined
+  if (placesHaveDataPhotos(places) && (await isPhotoStoreAvailable())) {
+    const saved = await savePlaces(places)
+    if (!saved.ok) failure = saved.failure
+  }
+  return { places, failure }
 }
 
 export function loadApiKeys(): ApiKeys {

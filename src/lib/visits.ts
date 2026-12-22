@@ -1,4 +1,5 @@
 import type { Place, VisitLog } from '../types'
+import { isPhotoRef } from './photoStore'
 
 /**
  * 코코플레이스 — 방문 횟수(출석) 누적 · `또 갈래` 도우미
@@ -59,8 +60,8 @@ function cleanPhotos(input: unknown): string[] {
     if (typeof item !== 'string') continue
     const src = item.trim()
     if (!src) continue
-    // 방문 사진은 압축된 data URL 또는 http(s) 이미지 주소만 허용
-    if (!/^data:image\//i.test(src) && !/^https?:\/\//i.test(src)) continue
+    // 방문 사진은 압축된 data URL · http(s) 이미지 주소 · IndexedDB 참조 키(idb:…)만 허용
+    if (!/^data:image\//i.test(src) && !/^https?:\/\//i.test(src) && !isPhotoRef(src)) continue
     if (!out.includes(src)) out.push(src)
     if (out.length >= 12) break
   }
@@ -155,6 +156,59 @@ export function appendVisitLog(place: Place, log: VisitLog, now: Date = new Date
     status: 'visited',
     visited_at: visitDateToIso(latest.date, now),
     visit_logs: logs,
+    updated_at: now.toISOString(),
+  }
+}
+
+/**
+ * 수정 폼에서 방문일(visited_at)을 바꿨을 때 — 가장 최근 방문 기록의 날짜도 새 방문일로 옮기고
+ * visited_at 을 다시 맞춘다(카드·상세·타임라인 날짜 동기화).
+ * 방문 기록이 아직 없는 구버전 visited 장소면 그 날짜로 1회 기록을 만든다.
+ */
+export function syncVisitDate(place: Place, dateInput: string, now: Date = new Date()): Place {
+  const dateKey = visitDateKey(dateInput) || todayVisitDate(now)
+  const logs = ensureVisitLogs(place)
+  if (logs.length === 0) {
+    return {
+      ...place,
+      status: 'visited',
+      visit_logs: [makeVisitLog({ date: dateKey })],
+      visited_at: visitDateToIso(dateKey, now),
+      updated_at: now.toISOString(),
+    }
+  }
+  // 가장 최근 기록(날짜가 가장 늦은 기록, 같은 날짜면 뒤에 적은 기록)을 새 방문일로 옮긴다
+  let latestIndex = 0
+  logs.forEach((log, index) => {
+    if (log.date >= logs[latestIndex].date) latestIndex = index
+  })
+  const nextLogs = logs.map((log, index) => (index === latestIndex ? { ...log, date: dateKey } : log))
+  const latestDate = nextLogs.reduce((acc, log) => (log.date > acc ? log.date : acc), nextLogs[0].date)
+  return {
+    ...place,
+    status: 'visited',
+    visit_logs: nextLogs,
+    visited_at: visitDateToIso(latestDate, now),
+    updated_at: now.toISOString(),
+  }
+}
+
+/**
+ * 방문 기록 한 건을 삭제한다.
+ * 남은 기록이 있으면 가장 최근 기록 날짜로 visited_at 을 맞추고,
+ * 남은 기록이 없으면 미방문(wish) 상태로 되돌린다.
+ */
+export function removeVisitLog(place: Place, logId: string, now: Date = new Date()): Place {
+  const logs = ensureVisitLogs(place).filter((log) => log.id !== logId)
+  if (logs.length === 0) {
+    return { ...place, status: 'wish', visited_at: null, visit_logs: [], updated_at: now.toISOString() }
+  }
+  const latestDate = logs.reduce((acc, log) => (log.date > acc ? log.date : acc), logs[0].date)
+  return {
+    ...place,
+    status: 'visited',
+    visit_logs: logs,
+    visited_at: visitDateToIso(latestDate, now),
     updated_at: now.toISOString(),
   }
 }
