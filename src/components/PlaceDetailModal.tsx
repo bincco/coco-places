@@ -44,6 +44,8 @@ interface PlaceDetailModalProps {
   onAddVisit: (id: string, input: { date: string; memo: string; photos: string[] }) => void
   /** 방문 사진 한 장 삭제 */
   onRemoveVisitPhoto: (id: string, logId: string, photoIndex: number) => void
+  /** 방문 기록 한 건 삭제(확인 후) — 마지막 기록이면 미방문으로 되돌아간다 */
+  onRemoveVisitLog: (id: string, logId: string) => void
   /** 공유하기 — 공유 링크 생성·공유/복사 */
   onShare: (place: Place) => void
   /** 모달 위 잠깐 뜨는 안내 (사진 압축 실패 등) */
@@ -70,6 +72,7 @@ export function PlaceDetailModal({
   onToggleRevisit,
   onAddVisit,
   onRemoveVisitPhoto,
+  onRemoveVisitLog,
   onShare,
   onNotify,
 }: PlaceDetailModalProps) {
@@ -88,6 +91,8 @@ export function PlaceDetailModal({
   const [visitError, setVisitError] = useState('')
   // 방문 사진 크게 보기(라이트박스)
   const [lightbox, setLightbox] = useState<{ logId: string; photoIndex: number } | null>(null)
+  // 방문 기록 삭제 확인 중인 기록 id — 휴지통을 누르면 한 번 더 확인한 뒤 지운다
+  const [confirmDeleteLogId, setConfirmDeleteLogId] = useState<string | null>(null)
 
   const placeId = place?.id ?? null
   const imageSrc = place?.image_url.trim() ?? ''
@@ -106,6 +111,7 @@ export function PlaceDetailModal({
     setPhotoBusy(false)
     setVisitError('')
     setLightbox(null)
+    setConfirmDeleteLogId(null)
   }, [placeId])
 
   // 모달이 닫히면 라이트박스·입력 폼도 함께 정리
@@ -113,6 +119,7 @@ export function PlaceDetailModal({
     if (!open) {
       setLightbox(null)
       setAddOpen(false)
+      setConfirmDeleteLogId(null)
     }
   }, [open])
 
@@ -278,10 +285,11 @@ export function PlaceDetailModal({
               type="button"
               className="detail-share-btn"
               onClick={() => onShare(place)}
-              aria-label={`${title} 공유하기`}
+              aria-label="공유"
+              title="공유"
               data-testid="detail-share-btn"
             >
-              <ShareIcon size={13} /> 공유
+              <ShareIcon size={16} />
             </button>
             <button
               type="button"
@@ -498,12 +506,58 @@ export function PlaceDetailModal({
                   return (
                     <li key={log.id} className="visit-item" data-testid="visit-item" data-ordinal={ordinal}>
                       <div className="visit-item-head">
-                        <span className="visit-item-ord">{ordinal}회차</span>
-                        <span className="visit-item-sep" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="visit-item-date">{formatVisitDay(log.date)}</span>
+                        <div className="visit-item-meta">
+                          <span className="visit-item-ord">{ordinal}회차</span>
+                          <span className="visit-item-sep" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="visit-item-date">{formatVisitDay(log.date)}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="visit-item-delete-btn"
+                          aria-label={`${ordinal}회차 방문 기록 삭제`}
+                          title="방문 기록 삭제"
+                          aria-expanded={confirmDeleteLogId === log.id}
+                          data-testid="visit-log-delete"
+                          onClick={() =>
+                            setConfirmDeleteLogId((prev) => (prev === log.id ? null : log.id))
+                          }
+                        >
+                          <TrashIcon size={14} />
+                        </button>
                       </div>
+                      {confirmDeleteLogId === log.id && (
+                        <div
+                          className="visit-item-confirm"
+                          role="alertdialog"
+                          aria-label={`${ordinal}회차 방문 기록 삭제 확인`}
+                          data-testid="visit-log-delete-confirm-box"
+                        >
+                          <span className="visit-item-confirm-text">이 방문 기록을 삭제할까요?</span>
+                          <div className="visit-item-confirm-actions">
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-xs"
+                              data-testid="visit-log-delete-cancel"
+                              onClick={() => setConfirmDeleteLogId(null)}
+                            >
+                              취소
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-xs"
+                              data-testid="visit-log-delete-confirm"
+                              onClick={() => {
+                                setConfirmDeleteLogId(null)
+                                onRemoveVisitLog(place.id, log.id)
+                              }}
+                            >
+                              삭제
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       {log.memo && <p className="visit-item-memo">{log.memo}</p>}
                       {photos.length > 0 && (
                         <div className="visit-photo-grid" role="group" aria-label={`${ordinal}회차 방문 사진`}>
