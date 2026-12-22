@@ -174,8 +174,11 @@ export function RoomsPage({
       const top = el.offsetTop
       const prevTop = flip.prevTops.get(id)
       if (drag && id === drag.roomId) {
+        // fingerY(뷰포트 기준)를 카드의 offsetTop 과 같은 offsetParent 기준 좌표로 바꾼 뒤 이동량을 계산한다
+        const parentTop = el.offsetParent instanceof HTMLElement ? el.offsetParent.getBoundingClientRect().top : 0
+        const targetTop = flip.fingerY - parentTop - flip.grabOffsetY
         el.style.transition = 'none'
-        el.style.transform = `translate3d(0, ${flip.fingerY - flip.grabOffsetY - top}px, 0) scale(1.02)`
+        el.style.transform = `translate3d(0, ${targetTop - top}px, 0) scale(1.02)`
       } else if (prevTop !== undefined && Math.abs(prevTop - top) > 0.5) {
         el.style.transition = 'none'
         el.style.transform = `translate3d(0, ${prevTop - top}px, 0)`
@@ -267,7 +270,10 @@ export function RoomsPage({
       drag.lastClientY = ev.clientY
       const el = itemRefs.current.get(drag.roomId)
       if (!el) return
-      const targetTop = ev.clientY - drag.grabOffsetY
+      // ev.clientY 는 뷰포트 기준, el.offsetTop 은 offsetParent 기준 — 같은 좌표계로 맞춰야 제자리에서 손가락을 따라온다
+      const parentTop = el.offsetParent instanceof HTMLElement ? el.offsetParent.getBoundingClientRect().top : 0
+      const contentY = ev.clientY - parentTop
+      const targetTop = contentY - drag.grabOffsetY
       el.style.transition = 'none'
       el.style.transform = `translate3d(0, ${targetTop - el.offsetTop}px, 0) scale(1.02)`
       if (performance.now() < drag.cooldownUntil) return
@@ -295,12 +301,12 @@ export function RoomsPage({
     (roomId: string, gesture: SwipeGesture, clientY: number) => {
       const el = itemRefs.current.get(roomId)
       if (!el) return
-      const rect = el.getBoundingClientRect()
+      const parentTop = el.offsetParent instanceof HTMLElement ? el.offsetParent.getBoundingClientRect().top : 0
       const order = orderedIdsRef.current.slice()
       dragRef.current = {
         roomId,
         pointerId: gesture.pointerId,
-        grabOffsetY: clientY - rect.top,
+        grabOffsetY: clientY - parentTop - el.offsetTop,
         lastClientY: clientY,
         order,
         cooldownUntil: 0,
