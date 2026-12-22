@@ -9,6 +9,15 @@
   "display": "standalone",
   "background_color": "#FAF6F0",
   "theme_color": "#D94E28",
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "icons": [
     {
       "src": "/icon-192.png?v=2",
