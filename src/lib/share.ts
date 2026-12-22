@@ -275,3 +275,47 @@ export async function shareOrCopy(url: string, title?: string): Promise<ShareRes
     return 'failed'
   }
 }
+
+/** 글자(예: 나들이 코스 요약)를 클립보드로 복사한다 — navigator.clipboard → 옛 textarea 방식 폴백 */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  const nav = typeof navigator !== 'undefined' ? navigator : null
+  try {
+    if (nav?.clipboard && typeof nav.clipboard.writeText === 'function') {
+      await nav.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // 클립보드 권한이 없으면 아래 옛 방식으로
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.top = '0'
+    ta.style.left = '-9999px'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+    ta.remove()
+    return ok
+  } catch {
+    return false
+  }
+}
+
+export type ShareTextResult = 'shared' | 'cancelled' | 'unsupported' | 'failed'
+
+/** 글자 공유 — navigator.share 가 있으면 공유 시트, 없으면 'unsupported' */
+export async function shareText(title: string, text: string): Promise<ShareTextResult> {
+  const nav = typeof navigator !== 'undefined' ? navigator : null
+  if (!nav || typeof nav.share !== 'function') return 'unsupported'
+  try {
+    await nav.share({ title, text })
+    return 'shared'
+  } catch (err) {
+    const name = err && typeof err === 'object' ? (err as { name?: string }).name : ''
+    if (name === 'AbortError') return 'cancelled'
+    return 'failed'
+  }
+}
