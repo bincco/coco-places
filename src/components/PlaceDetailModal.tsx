@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { Place } from '../types'
+import type { Place, VoteKind } from '../types'
+import type { VoteStats } from '../lib/votes'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { compressImageFile } from '../lib/imageCompress'
 import { normalizeTags } from '../lib/tags'
@@ -50,6 +51,10 @@ interface PlaceDetailModalProps {
   onShare: (place: Place) => void
   /** 모달 위 잠깐 뜨는 안내 (사진 압축 실패 등) */
   onNotify?: (message: string) => void
+  /** 공유방 투표 집계 — null 이면(내 장소·비공유방) 투표 영역을 숨긴다 */
+  voteStats?: VoteStats | null
+  /** 투표 토글 — 같은 버튼을 다시 누르면 취소 */
+  onVote?: (vote: VoteKind) => void
 }
 
 function formatVisitedDate(iso: string | null): string {
@@ -75,6 +80,8 @@ export function PlaceDetailModal({
   onRemoveVisitLog,
   onShare,
   onNotify,
+  voteStats = null,
+  onVote,
 }: PlaceDetailModalProps) {
   const open = place !== null
   const [imgError, setImgError] = useState(false)
@@ -349,6 +356,57 @@ export function PlaceDetailModal({
                 </span>
               ))}
             </div>
+          )}
+
+          {voteStats && onVote && (
+            <section className="detail-vote" aria-label="여기 갈래? 투표" data-testid="detail-vote">
+              <div className="detail-vote-head">
+                <span className="detail-vote-title">여기 갈래?</span>
+                <span className="detail-vote-hint" data-testid="detail-vote-hint">
+                  {voteStats.want + voteStats.pass === 0
+                    ? '아직 표가 없어요 — 첫 표를 남겨 보세요'
+                    : `모임원 ${voteStats.want + voteStats.pass}표`}
+                </span>
+              </div>
+              <div className="detail-vote-row">
+                <button
+                  type="button"
+                  className={`vote-btn vote-btn--want vote-btn--lg${voteStats.myVote === 'want' ? ' active' : ''}`}
+                  data-testid="detail-vote-want"
+                  aria-pressed={voteStats.myVote === 'want'}
+                  onClick={() => onVote('want')}
+                >
+                  <span className="vote-emoji" aria-hidden="true">
+                    👍
+                  </span>
+                  <span className="vote-label">가고 싶어요</span>
+                  <span className="vote-count">{voteStats.want}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`vote-btn vote-btn--pass vote-btn--lg${voteStats.myVote === 'pass' ? ' active' : ''}`}
+                  data-testid="detail-vote-pass"
+                  aria-pressed={voteStats.myVote === 'pass'}
+                  onClick={() => onVote('pass')}
+                >
+                  <span className="vote-emoji" aria-hidden="true">
+                    🤔
+                  </span>
+                  <span className="vote-label">패스</span>
+                  <span className="vote-count">{voteStats.pass}</span>
+                </button>
+              </div>
+              {voteStats.wantNames.length > 0 && (
+                <p className="detail-vote-names detail-vote-names--want" data-testid="detail-vote-want-names">
+                  <span aria-hidden="true">👍</span> {voteStats.wantNames.join(', ')}
+                </p>
+              )}
+              {voteStats.passNames.length > 0 && (
+                <p className="detail-vote-names detail-vote-names--pass" data-testid="detail-vote-pass-names">
+                  <span aria-hidden="true">🤔</span> {voteStats.passNames.join(', ')}
+                </p>
+              )}
+            </section>
           )}
 
           {memo && (

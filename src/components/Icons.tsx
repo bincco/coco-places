@@ -552,3 +552,14 @@ export function InboxIcon({ size = 26, className = '', strokeWidth = 1.7, style 
     </svg>
   )
 }
+
+/** 얇은 라인 코스(점선 경로) — `나들이 코스` 버튼·코스 동선 배너 */
+export function CourseIcon({ size = 15, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('course', size, className, strokeWidth, style)}>
+      <circle cx="6.2" cy="6.2" r="2.3" />
+      <circle cx="17.8" cy="17.8" r="2.3" />
+      <path d="M8.5 7.9c2.2 1.3 3.7 3 4.3 4.8.5 1.5 1.7 2.8 3 3.5" strokeDasharray="2.2 2.6" />
+    </svg>
+  )
+}

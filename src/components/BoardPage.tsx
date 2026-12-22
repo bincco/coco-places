@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import type { Place, PlaceStatus, ViewMode } from '../types'
+import type { Place, PlaceStatus, ViewMode, VoteKind } from '../types'
+import { EMPTY_VOTE_STATS } from '../lib/votes'
+import type { VoteStats } from '../lib/votes'
 import { loadViewMode, saveViewMode } from '../lib/storage'
 import { inferRegionFromAddress } from '../lib/kakao'
 import {
@@ -22,6 +24,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   CloseIcon,
+  CourseIcon,
   DiceIcon,
   FilterIcon,
   InboxIcon,
@@ -53,6 +56,12 @@ interface BoardPageProps {
   roomBar?: ReactNode
   /** 지금 보고 있는 공유방 — 있으면 빈 화면·안내 문구가 공유방 맥락으로 바뀐다 */
   roomContext?: { name: string; emoji: string } | null
+  /** 공유방 장소별 투표 집계 (없으면 내 장소 → 투표 UI · 인기순 숨김) */
+  voteStats?: Map<string, VoteStats> | null
+  /** 공유방 장소 투표 토글 — 같은 버튼을 다시 누르면 취소 */
+  onVote?: (placeId: string, vote: VoteKind) => void
+  /** 히어로 `나들이 코스` 버튼 — App 의 코스 모달을 연다 */
+  onOpenCourses?: () => void
 }
 
 export type StatusFilter = 'all' | PlaceStatus
@@ -180,6 +189,9 @@ export function BoardPage({
   onNotify,
   roomBar,
   roomContext = null,
+  voteStats = null,
+  onVote,
+  onOpenCourses,
 }: BoardPageProps) {
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -201,6 +213,8 @@ export function BoardPage({
   const viewMenuBtnRef = useRef<HTMLButtonElement | null>(null)
   // 📍 가까운 순 — 기본 OFF(내 순서). 켜면 현재 위치 기준 Haversine 거리순 + 거리 배지
   const [nearbyOn, setNearbyOn] = useState(false)
+  // 👍 인기순 — 공유방 장소를 `가고 싶어요` 표 많은 순으로 정렬 (가까운 순과 서로 배타)
+  const [popularOn, setPopularOn] = useState(false)
   const [nearbyPos, setNearbyPos] = useState<LatLng | null>(null)
   const [nearbyBusy, setNearbyBusy] = useState(false)
   const nearbyOnRef = useRef(nearbyOn)
@@ -296,7 +310,16 @@ export function BoardPage({
 
   // 📍 가까운 순이 켜져 있으면: 상태 그룹(가볼 곳 위 / 다녀온 곳 아래) 안에서 가까운 순으로,
   // 좌표가 없는 장소는 같은 그룹의 맨 뒤로 보낸다. 끄면 기존 내 순서 그대로.
+  // 👍 인기순이 켜져 있으면(공유방): `가고 싶어요` 표 많은 순 → 패스 적은 순 → 원래 순서.
   const displayed = useMemo(() => {
+    if (popularOn && voteStats) {
+      const rows = filtered.map((p, idx) => {
+        const stats = voteStats.get(p.id)
+        return { p, idx, want: stats?.want ?? 0, pass: stats?.pass ?? 0 }
+      })
+      rows.sort((a, b) => b.want - a.want || a.pass - b.pass || a.idx - b.idx)
+      return rows.map((r) => r.p)
+    }
     if (!nearbyOn || !nearbyPos) return filtered
     const rows = filtered.map((p, idx) => ({
       p,
@@ -311,7 +334,12 @@ export function BoardPage({
       return a.idx - b.idx
     })
     return rows.map((r) => r.p)
-  }, [filtered, nearbyOn, nearbyPos])
+  }, [filtered, nearbyOn, nearbyPos, popularOn, voteStats])
+
+  // 공유방을 나가 내 장소로 돌아가면 인기순은 자동으로 꺼진다
+  useEffect(() => {
+    if (!voteStats && popularOn) setPopularOn(false)
+  }, [voteStats, popularOn])
 
   // 장소 id → 내 위치에서의 거리(m). 가까운 순이 꺼져 있으면 빈 맵(배지 미표시)
   const distanceById = useMemo(() => {
@@ -329,8 +357,18 @@ export function BoardPage({
     categoryFilter === 'all' &&
     tagFilters.length === 0 &&
     !search.trim()
-  /** 순서 변경(드래그)은 필터/검색이 없는 전체 보기일 때만 — 가까운 순 정렬 중에는 거리순이 우선이라 꺼둔다 */
-  const canReorder = isFullView && !nearbyOn
+  /** 순서 변경(드래그)은 필터/검색이 없는 전체 보기일 때만 — 정렬(가까운 순·인기순) 중에는 꺼둔다 */
+  const canReorder = isFullView && !nearbyOn && !popularOn
+
+  /** 👍 인기순 토글 — 가까운 순과 서로 배타 */
+  const handlePopularToggle = () => {
+    const next = !popularOn
+    setPopularOn(next)
+    if (next) {
+      setNearbyOn(false)
+      setNearbyPos(null)
+    }
+  }
 
   /** 📍 가까운 순 토글 — 켤 때 현재 위치를 한 번 받아온다 */
   const handleNearbyToggle = () => {
@@ -349,6 +387,7 @@ export function BoardPage({
     getCurrentPosition()
       .then((pos) => {
         setNearbyPos(pos)
+        setPopularOn(false)
         setNearbyOn(true)
         onNotify?.('현재 위치 기준 가까운 순으로 정렬했어요')
       })
@@ -692,11 +731,12 @@ export function BoardPage({
     setCategoryFilter('all')
     setTagFilters([])
     setSearch('')
-    // 필터 패널 안의 정렬(가까운 순)까지 함께 초기화
+    // 필터 패널 안의 정렬(가까운 순 · 인기순)까지 함께 초기화
     if (nearbyOn) {
       setNearbyOn(false)
       setNearbyPos(null)
     }
+    if (popularOn) setPopularOn(false)
   }
 
   /** 전체 / 가볼 곳 / 다녀온 곳 필터 탭 전환 — 이때 순서를 한 번 정리한다 */
@@ -731,13 +771,14 @@ export function BoardPage({
     setPendingDelete(null)
   }, [])
 
-  // 필터 버튼 활성 배지 개수 — 상태·지역·카테고리·태그·가까운 순 중 켜진 항목 수 (검색어는 입력칸에 보이므로 제외)
+  // 필터 버튼 활성 배지 개수 — 상태·지역·카테고리·태그·정렬(가까운 순·인기순) 중 켜진 항목 수 (검색어는 입력칸에 보이므로 제외)
   const activeFilterCount =
     (statusFilter !== 'all' ? 1 : 0) +
     (regionFilter !== 'all' ? 1 : 0) +
     (categoryFilter !== 'all' ? 1 : 0) +
     (tagFilters.length > 0 ? 1 : 0) +
-    (nearbyOn ? 1 : 0)
+    (nearbyOn ? 1 : 0) +
+    (popularOn ? 1 : 0)
 
   // 검색어·필터·정렬 중 하나라도 켜져 있을 때만 조그만 「초기화」 칩을 보여 준다
   const hasAnyActive = activeFilterCount > 0 || search.trim() !== ''
@@ -861,10 +902,20 @@ export function BoardPage({
           >
             <DiceIcon size={15} /> 오늘 어디 갈까?
           </button>
+          {onOpenCourses && (
+            <button
+              type="button"
+              className="hero-recommend-btn hero-course-btn"
+              data-testid="courses-open"
+              onClick={onOpenCourses}
+            >
+              <CourseIcon size={15} /> 나들이 코스
+            </button>
+          )}
         </div>
       </div>
 
-      {(hasAnyActive || nearbyOn) && (
+      {(hasAnyActive || nearbyOn || popularOn) && (
         <div className="board-active-line" data-testid="board-active-line">
           <span className="board-active-count">
             {displayed.length}곳<span className="board-active-suffix"> 표시</span>
@@ -873,6 +924,11 @@ export function BoardPage({
           {nearbyOn && (
             <span className="nearby-active-note board-active-nearby" data-testid="nearby-active-note">
               <PinIcon size={12} /> 가까운 순
+            </span>
+          )}
+          {popularOn && voteStats && (
+            <span className="nearby-active-note board-active-nearby" data-testid="popular-active-note">
+              👍 인기순
             </span>
           )}
           <button
@@ -974,6 +1030,22 @@ export function BoardPage({
                 <PinIcon size={14} className="chip-pin" />
                 <span>{nearbyBusy ? '위치 찾는 중…' : '가까운 순'}</span>
               </button>
+
+              {voteStats && (
+                <button
+                  type="button"
+                  className={`nearby-chip status-nearby-chip popular-sort-chip${popularOn ? ' active' : ''}`}
+                  data-testid="popular-sort-toggle"
+                  aria-pressed={popularOn}
+                  onClick={handlePopularToggle}
+                  title={popularOn ? '인기순 정렬 끄기 (내 순서로)' : '가고 싶어요 표가 많은 순으로 정렬'}
+                >
+                  <span className="popular-sort-emoji" aria-hidden="true">
+                    👍
+                  </span>
+                  <span>인기순</span>
+                </button>
+              )}
             </div>
 
             <div className="filter-row">
@@ -1070,7 +1142,9 @@ export function BoardPage({
                 ? '장소를 끌어 순서를 바꾸거나 × 버튼으로 삭제하세요'
                 : nearbyOn
                   ? '가까운 순 정렬 중에는 순서 변경이 꺼져 있어요'
-                  : '× 버튼을 눌러 삭제할 수 있어요'}
+                  : popularOn
+                    ? '인기순 정렬 중에는 순서 변경이 꺼져 있어요'
+                    : '× 버튼을 눌러 삭제할 수 있어요'}
             </span>
             {nearbyOn ? (
               <span className="edit-bar-sub">
@@ -1116,6 +1190,8 @@ export function BoardPage({
               onCancelDelete: cancelDelete,
               onCardPointerDown: handleCardPointerDown,
               registerCard,
+              voteStats: voteStats ? voteStats.get(place.id) ?? EMPTY_VOTE_STATS : null,
+              onVote: onVote ? (vote: VoteKind) => onVote(place.id, vote) : undefined,
             }
             if (viewMode === 'list') return <PlaceListItem key={place.id} {...itemProps} />
             if (viewMode === 'album') return <PlaceAlbumItem key={place.id} {...itemProps} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import type { Place } from '../types'
+import type { Place, VoteKind } from '../types'
+import type { VoteStats } from '../lib/votes'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { formatDistance } from '../lib/geo'
 import { CoverFallback } from './CoverFallback'
@@ -27,6 +28,10 @@ export interface PlaceListItemProps {
   onCancelDelete?: () => void
   onCardPointerDown?: (e: ReactPointerEvent<HTMLElement>, place: Place) => void
   registerCard?: (id: string, el: HTMLElement | null) => void
+  /** 공유방 투표 집계 — null 이면(내 장소) 투표 버튼을 숨긴다 */
+  voteStats?: VoteStats | null
+  /** `가고 싶어요 👍` / `패스 🤔` 토글 — 같은 버튼을 다시 누르면 취소 */
+  onVote?: (vote: VoteKind) => void
 }
 
 /**
@@ -47,6 +52,8 @@ export function PlaceListItem({
   onCancelDelete,
   onCardPointerDown,
   registerCard,
+  voteStats = null,
+  onVote,
 }: PlaceListItemProps) {
   const [imgError, setImgError] = useState(false)
   const imageSrc = place.image_url.trim()
@@ -155,6 +162,42 @@ export function PlaceListItem({
                 {linkInfo.label}
               </a>
             )}
+          </div>
+        )}
+        {voteStats && onVote && !editing && (
+          <div className="vote-row vote-row--list" role="group" aria-label="여기 갈래? 투표">
+            <button
+              type="button"
+              className={`vote-btn vote-btn--want${voteStats.myVote === 'want' ? ' active' : ''}`}
+              data-testid="vote-want"
+              aria-pressed={voteStats.myVote === 'want'}
+              title={voteStats.myVote === 'want' ? '가고 싶어요 취소' : '가고 싶어요에 투표'}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                onVote('want')
+              }}
+            >
+              <span className="vote-emoji" aria-hidden="true">👍</span>
+              <span className="vote-label">가고 싶어요</span>
+              <span className="vote-count">{voteStats.want}</span>
+            </button>
+            <button
+              type="button"
+              className={`vote-btn vote-btn--pass${voteStats.myVote === 'pass' ? ' active' : ''}`}
+              data-testid="vote-pass"
+              aria-pressed={voteStats.myVote === 'pass'}
+              title={voteStats.myVote === 'pass' ? '패스 취소' : '패스에 투표'}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                onVote('pass')
+              }}
+            >
+              <span className="vote-emoji" aria-hidden="true">🤔</span>
+              <span className="vote-label">패스</span>
+              <span className="vote-count">{voteStats.pass}</span>
+            </button>
           </div>
         )}
       </div>

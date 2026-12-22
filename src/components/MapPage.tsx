@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import L from 'leaflet'
-import type { Place, PlaceStatus } from '../types'
+import type { Course, Place, PlaceStatus } from '../types'
 import { fallbackThumbDataUrl } from '../lib/imageFallback'
+import { resolveCourseStops } from '../lib/courses'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
 import { MapPicker, RegionMapButton } from './MapPicker'
-import { CloseIcon, FilterIcon, PencilIcon, PinIcon, ResetIcon, SearchIcon } from './Icons'
+import { CloseIcon, CourseIcon, FilterIcon, PencilIcon, PinIcon, ResetIcon, SearchIcon } from './Icons'
 import { PLACE_SEARCH_PLACEHOLDER, matchesPlaceSearch } from '../lib/search'
 
 interface MapPageProps {
@@ -21,6 +22,10 @@ interface MapPageProps {
   /** 내 주변의 「위치 찍기」에서 넘어온 장소 id — 지도가 열리면 바로 위치 찍기 모드로 시작한다 */
   initialPlacingId?: string | null
   onInitialPlacingConsumed?: () => void
+  /** `나들이 코스`의 `포토맵에서 동선 보기` — 숫자 핀 1, 2, 3과 점선으로 코스를 그린다 */
+  courseRoute?: Course | null
+  /** 포토맵의 동선 배너 `동선 닫기` */
+  onCloseCourseRoute?: () => void
 }
 
 type PinnedPlace = Place & { lat: number; lng: number }
@@ -190,12 +195,17 @@ export function MapPage({
   roomBar,
   initialPlacingId = null,
   onInitialPlacingConsumed,
+  courseRoute = null,
+  onCloseCourseRoute,
 }: MapPageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markersLayerRef = useRef<L.LayerGroup | null>(null)
+  const courseLayerRef = useRef<L.LayerGroup | null>(null)
   const markersRef = useRef<Map<string, L.Marker>>(new Map())
   const didFitRef = useRef(false)
+  /** 마지막으로 화면을 맞춘 코스 서명 — 같은 코스에서 목록만 바뀔 때 지도를 다시 흔들지 않는다 */
+  const courseFitRef = useRef('')
 
   const [mapStatus, setMapStatus] = useState<MapStatusFilter>('all')
   const [mapRegion, setMapRegion] = useState('all')
@@ -427,6 +437,8 @@ export function MapPage({
       activeTileLayer = null
       markersLayerRef.current = null
       markersRef.current.clear()
+      courseLayerRef.current = null
+      courseFitRef.current = ''
       didFitRef.current = false
     }
   }, [])
@@ -483,6 +495,63 @@ export function MapPage({
       markersRef.current.set(p.id, marker)
     })
   }, [pinnedPlaces, selectedId, zoomLevel])
+
+  // 3-1) 나들이 코스 동선 — 숫자 핀 1, 2, 3을 순서대로 찍고 점선으로 잇는다 (코스 장소는 스냅샷 좌표로도 그린다)
+  const coursePoints = useMemo(() => {
+    if (!courseRoute) return []
+    const resolved = resolveCourseStops(courseRoute, places)
+    return resolved
+      .map((s, idx) => ({ ...s, order: idx + 1 }))
+      .filter((s): s is typeof s & { lat: number; lng: number } => s.lat !== null && s.lng !== null)
+  }, [courseRoute, places])
+  const courseStopCount = courseRoute ? resolveCourseStops(courseRoute, places).length : 0
+  const courseSignature = courseRoute
+    ? `${courseRoute.id}:${coursePoints.map((p) => `${p.placeId}:${p.lat}:${p.lng}`).join(',')}`
+    : ''
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    if (!courseLayerRef.current) {
+      courseLayerRef.current = L.layerGroup().addTo(map)
+    }
+    const layer = courseLayerRef.current
+    layer.clearLayers()
+    if (coursePoints.length === 0) return
+    const latlngs = coursePoints.map((p) => [p.lat, p.lng] as [number, number])
+    if (latlngs.length >= 2) {
+      L.polyline(latlngs, {
+        color: '#D94E28',
+        weight: 3.5,
+        dashArray: '1 10',
+        lineCap: 'round',
+        opacity: 0.9,
+        interactive: false,
+      }).addTo(layer)
+    }
+    coursePoints.forEach((p, idx) => {
+      const marker = L.marker(latlngs[idx], {
+        icon: L.divIcon({
+          className: 'cp-course-pin-root',
+          html: `<div class="cp-course-pin" data-course-order="${p.order}" title="${escapeHtml(p.title)}"><span>${p.order}</span></div>`,
+          iconSize: [38, 38],
+          iconAnchor: [19, 19],
+        }),
+        zIndexOffset: 3000,
+        keyboard: false,
+      })
+      marker.on('click', () => {
+        const live = placesRef.current.find((pl) => pl.id === p.placeId)
+        if (live) setSelectedId(live.id)
+      })
+      marker.addTo(layer)
+    })
+    if (courseFitRef.current !== courseSignature) {
+      courseFitRef.current = courseSignature
+      map.fitBounds(L.latLngBounds(latlngs).pad(0.3), { maxZoom: 14, animate: false })
+      setZoomLevel(map.getZoom())
+    }
+  }, [coursePoints, courseSignature])
 
   // 4) 안내 문구 자동 숨김
   useEffect(() => {
@@ -550,6 +619,33 @@ export function MapPage({
 
         <div className="map-top-layer">
           {roomBar}
+          {courseRoute && (
+            <div className="course-route-banner" role="status" data-testid="course-route-banner">
+              <span className="course-route-banner-text">
+                <span className="course-route-banner-icon" aria-hidden="true">
+                  <CourseIcon size={15} />
+                </span>
+                <span className="course-route-banner-label">
+                  <strong>{courseRoute.title}</strong>
+                  <span className="course-route-banner-sub" data-testid="course-route-sub">
+                    코스 동선 ·{' '}
+                    {coursePoints.length > 0
+                      ? `${coursePoints.length}곳 · ${coursePoints.map((p) => p.order).join(' → ')}`
+                      : '지도에 표시할 위치가 있는 장소가 없어요'}
+                    {courseStopCount > coursePoints.length && ` (위치 없는 ${courseStopCount - coursePoints.length}곳 제외)`}
+                  </span>
+                </span>
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => onCloseCourseRoute?.()}
+                data-testid="course-route-close"
+              >
+                동선 닫기
+              </button>
+            </div>
+          )}
           <div className="map-overlay-bar">
             <div className="map-search-row">
               <div className="map-search">
