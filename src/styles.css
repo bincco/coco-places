@@ -6481,6 +6481,7 @@ html[data-theme='dark'] .tag.tag-distance {
    👥 모임별 공유방 (방 전환 바 · 만들기/초대/참여 모달 · 작성자 태그)
    ============================================================ */
 .room-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -9235,6 +9236,214 @@ html[data-theme='dark'] .rooms-current--room {
   line-height: 1.55;
   color: var(--quiet);
   word-break: keep-all;
+}
+
+/* ============================================================
+   👥 공유방 스와이프 삭제 · 꾹 눌러 순서 변경 · 편집 모드
+   ============================================================ */
+.room-list {
+  position: relative;
+}
+
+.room-list-item {
+  position: relative;
+  border-radius: 18px;
+  touch-action: pan-y;
+}
+
+.room-list-item.is-dragging {
+  z-index: 10;
+}
+
+.room-list-item.is-dragging .room-row:active {
+  transform: none;
+}
+
+.room-list-item.is-dragging .room-row {
+  border-color: var(--accent);
+  box-shadow: 0 14px 30px rgb(0 0 0 / 0.18);
+}
+
+.room-list-item.is-dragging .room-swipe-action {
+  visibility: hidden;
+}
+
+.room-row {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+}
+
+.room-row.is-swiping {
+  cursor: grabbing;
+}
+
+.room-swipe-action {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  width: 96px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 0 18px 18px 0;
+  background: #ff3b30;
+  color: #ffffff;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease-out,
+    background 150ms ease-out;
+}
+
+.room-swipe-action:active {
+  transform: scale(0.96);
+  background: #d92d20;
+}
+
+.room-swipe-action svg {
+  display: block;
+}
+
+.room-swipe-action-label {
+  white-space: nowrap;
+}
+
+.rooms-gesture-hint {
+  margin: -4px 4px 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--quiet);
+  word-break: keep-all;
+}
+
+/* 순서 변경 드래그 중 — 글자 선택·스크롤 튐 방지 */
+body.cp-room-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+  overscroll-behavior: contain;
+}
+
+body.cp-room-dragging .room-row,
+body.cp-room-dragging .room-chip {
+  cursor: grabbing;
+}
+
+/* ---- 상단 모임방 바: 꾹 눌러 편집 모드 · 좌우 순서 변경 ---- */
+.room-chip-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.room-chip-wrap.is-dragging {
+  z-index: 5;
+}
+
+.room-chip-wrap.is-dragging .room-chip {
+  border-color: var(--key);
+  box-shadow: 0 10px 22px rgb(0 0 0 / 0.22);
+}
+
+.room-chip {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+}
+
+.room-bar.is-editing {
+  touch-action: none;
+}
+
+.room-bar.is-editing .room-chip {
+  touch-action: none;
+}
+
+.room-chip-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid var(--card);
+  background: #ff3b30;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease-out,
+    background 150ms ease-out;
+}
+
+.room-chip-remove span {
+  display: block;
+  line-height: 1;
+  transform: translateY(-0.5px);
+}
+
+.room-chip-remove:active {
+  transform: scale(0.9);
+  background: #d92d20;
+}
+
+/* 공유방 삭제·나가기 확인 창 (RoomRemoveModal) */
+.room-remove-body {
+  gap: 8px;
+  padding-bottom: 16px;
+}
+
+.room-remove-message {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  word-break: keep-all;
+}
+
+.room-remove-sub {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--quiet);
+  word-break: keep-all;
+}
+
+.room-remove-sheet .modal-footer {
+  justify-content: flex-end;
 }
 
 .empty-icon {

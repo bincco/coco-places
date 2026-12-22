@@ -10,6 +10,7 @@ import { NearbyPage } from './components/NearbyPage'
 import { RoomsPage } from './components/RoomsPage'
 import { RoomBar } from './components/RoomBar'
 import { RoomModal } from './components/RoomModal'
+import { RoomRemoveModal } from './components/RoomRemoveModal'
 import { PlaceModal } from './components/PlaceModal'
 import type { PlaceFormData } from './components/PlaceModal'
 import { PlaceDetailModal } from './components/PlaceDetailModal'
@@ -72,12 +73,20 @@ import {
 import type { SyncStatus } from './lib/placeSync'
 import {
   deleteRemoteRoomPlaces,
+  deleteRoom,
   describeRoomError,
   diffRoomPlaces,
   fetchMyRooms,
   fetchRoomPlaces,
   insertRemoteRoomPlaces,
+  isRoomOwner,
   joinRoomByCode,
+  leaveRoom,
+  loadRoomOrder,
+  normalizeRoomOrder,
+  removeRoomFromOrder,
+  saveRoomOrder,
+  sortRoomsByOrder,
   subscribeRoomPlaces,
   updateRemoteRoomPlaces,
 } from './lib/roomSync'
@@ -222,6 +231,10 @@ export default function App() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   const [roomPlaces, setRoomPlaces] = useState<Place[]>([])
   const [roomModal, setRoomModal] = useState<{ open: boolean; tab: RoomTab }>({ open: false, tab: 'create' })
+  // 스와이프 🗑️ · 모임방 바 × 버튼이 여는 삭제/나가기 확인 창
+  const [roomRemove, setRoomRemove] = useState<{ room: Room; action: 'delete' | 'leave' } | null>(null)
+  // 삭제/나가기 실행이 끝나면 모임방 바 편집 모드를 끝내라는 신호
+  const [roomEditReset, setRoomEditReset] = useState(0)
   // 초대 링크(?join=CODE)로 들어온 코드 — 로그인 전이면 저장해 두었다가 로그인 직후 자동 참여한다
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(() => loadPendingJoinCode())
   const pendingJoinRef = useRef(false)
@@ -527,7 +540,12 @@ export default function App() {
     }
     try {
       const list = await fetchMyRooms(authUser.id)
-      setRooms(list)
+      // localStorage 에 저장된 공유방 순서(coco_place_room_order_v1)로 정렬 — 방 목록과 모임방 바가 같은 순서를 본다
+      const savedOrder = loadRoomOrder()
+      const sorted = sortRoomsByOrder(list, savedOrder)
+      const normalized = normalizeRoomOrder(sorted, savedOrder)
+      if (normalized.join('\u0001') !== savedOrder.join('\u0001')) saveRoomOrder(normalized)
+      setRooms(sorted)
       // 내가 나갔거나 삭제된 방을 보고 있었다면 🏠 내 장소로 돌아간다
       setActiveRoomId((prev) => (prev && !list.some((room) => room.id === prev) ? null : prev))
     } catch (err) {
@@ -597,6 +615,39 @@ export default function App() {
     },
     [handleSelectRoom, refreshRooms, showToast],
   )
+
+  /** 공유방 순서 변경(방 목록 꾹 눌러 끌기 · 모임방 바 편집 모드) — 저장하고 두 화면에 즉시 반영 */
+  const handleReorderRooms = useCallback((orderedIds: string[]) => {
+    saveRoomOrder(orderedIds)
+    setRooms((prev) => sortRoomsByOrder(prev, orderedIds))
+  }, [])
+
+  /** 스와이프 🗑️ · 칩 × 버튼 → 삭제/나가기 확인 창 열기 */
+  const requestRoomRemove = useCallback(
+    (room: Room) => {
+      setRoomRemove({ room, action: isRoomOwner(room, authUser?.id) ? 'delete' : 'leave' })
+    },
+    [authUser],
+  )
+
+  /** 확인 창에서 확정 — 기존 RoomModal 과 같은 deleteRoom/leaveRoom 로직을 재사용한다 */
+  const handleConfirmRoomRemove = useCallback(async (): Promise<{ error: string | null }> => {
+    const target = roomRemove
+    if (!target) return { error: null }
+    if (!authUser) return { error: '로그인이 필요해요. 다시 로그인한 뒤 시도해 주세요.' }
+    try {
+      if (target.action === 'delete') await deleteRoom(target.room.id)
+      else await leaveRoom(target.room.id, authUser.id)
+      removeRoomFromOrder(target.room.id)
+      setRoomRemove(null)
+      setRoomEditReset((n) => n + 1)
+      if (target.action === 'delete') handleRoomDeleted(target.room.id)
+      else handleRoomLeft(target.room.id)
+      return { error: null }
+    } catch (err) {
+      return { error: describeRoomError(err instanceof Error ? err.message : String(err)) }
+    }
+  }, [authUser, roomRemove, handleRoomDeleted, handleRoomLeft])
 
   // 로그인하면 내 공유방 목록을 불러오고, 로그아웃하면 공유방 상태를 비운다
   useEffect(() => {
@@ -1263,6 +1314,7 @@ export default function App() {
     !passwordModal.open &&
     !deleteAccountOpen &&
     !roomModal.open &&
+    !roomRemove &&
     !myInfoOpen &&
     !mapPreviewOpen
 
@@ -1273,9 +1325,14 @@ export default function App() {
       activeRoomId={activeRoomId}
       activeRoom={activeRoom}
       isLoggedIn={Boolean(authUser)}
+      currentUserId={authUser?.id ?? null}
       onSelectRoom={handleSelectRoom}
       onOpenRoomModal={openRoomModal}
       onRequireLogin={() => setLoginOpen(true)}
+      onReorderRooms={handleReorderRooms}
+      onRequestRemoveRoom={requestRoomRemove}
+      editResetSignal={roomEditReset}
+      suspended={roomRemove !== null}
       variant={variant}
     />
   )
@@ -1370,6 +1427,14 @@ export default function App() {
         suspended={legalTab !== null}
       />
 
+      <RoomRemoveModal
+        open={roomRemove !== null}
+        room={roomRemove?.room ?? null}
+        action={roomRemove?.action ?? 'leave'}
+        onClose={() => setRoomRemove(null)}
+        onConfirm={handleConfirmRoomRemove}
+      />
+
       <main>
         {pathname === '/map' ? (
           <MapPage
@@ -1397,11 +1462,14 @@ export default function App() {
             activeRoom={activeRoom}
             isLoggedIn={Boolean(authUser)}
             isSupabaseConfigured={isSupabaseConfigured}
+            currentUserId={authUser?.id ?? null}
             onSelectRoom={handleOpenRoomFromList}
             onGoHome={handleGoPersonalPlaces}
             onCreateRoom={() => openRoomModal('create')}
             onJoinRoom={() => openRoomModal('join')}
             onLogin={() => setLoginOpen(true)}
+            onReorderRooms={handleReorderRooms}
+            onRequestRemoveRoom={requestRoomRemove}
           />
         ) : (
           <BoardPage
