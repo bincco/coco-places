@@ -10901,3 +10901,399 @@ html[data-theme='dark'] .share-polaroid {
 .recommend-footer .recommend-count-line {
   margin: 0;
 }
+
+/* ============================================================
+   🛠️ 2026-12-22 — 5종 수정: 터치 영역 44px · 상세 공유 아이콘 · 방문 기록 삭제
+   ============================================================ */
+
+/* 앱 시작 시 IndexedDB 사진 복원 동안 잠깐 보이는 로딩 */
+.app-loading {
+  min-height: 60vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--quiet);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.app-loading-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: app-loading-pulse 900ms ease-in-out infinite alternate;
+}
+
+@keyframes app-loading-pulse {
+  from {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* -------- 상단 헤더(TopBar) 버튼: 보이는 원/알약 크기는 그대로 두고 누르는 상자만 44px -------- */
+.brand {
+  min-height: 44px;
+}
+
+.nav-tab {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.topbar-actions {
+  gap: 0;
+}
+
+.myinfo-btn,
+.theme-quick-btn {
+  --hit-inset: 4px;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin: calc(-1 * var(--hit-inset));
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+  z-index: 0;
+}
+
+.myinfo-btn::before,
+.theme-quick-btn::before {
+  content: '';
+  position: absolute;
+  inset: var(--hit-inset);
+  z-index: -1;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  transition: border-color 150ms ease-out, background 150ms ease-out;
+}
+
+.myinfo-btn:hover,
+.myinfo-btn:active,
+.theme-quick-btn:hover,
+.theme-quick-btn:active {
+  background: transparent;
+  border-color: transparent;
+}
+
+.myinfo-btn:hover::before {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.theme-quick-btn:hover::before {
+  background: var(--fill);
+}
+
+.myinfo-btn > svg,
+.theme-quick-icon {
+  position: relative;
+  z-index: 1;
+}
+
+.myinfo-status-dot {
+  right: calc(var(--hit-inset) + 4px);
+  bottom: calc(var(--hit-inset) + 4px);
+  z-index: 2;
+}
+
+@media (min-width: 641px) {
+  .myinfo-btn {
+    --hit-inset: 3px;
+  }
+}
+
+.topbar-add-btn {
+  position: relative;
+  height: 44px;
+  margin: -4px 0;
+  background: transparent;
+  box-shadow: none;
+  isolation: isolate;
+  z-index: 0;
+}
+
+.topbar-add-btn::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 4px 12px rgb(217 78 40 / 0.26);
+}
+
+/* -------- 모아보기 상단 도구(검색 · 필터 · 보기) 44px 터치 상자 -------- */
+.board-hero-tools {
+  gap: 0;
+}
+
+.board-hero-tools .board-tool-btn {
+  --hit-inset: 3px;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin: calc(-1 * var(--hit-inset));
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+  z-index: 0;
+}
+
+.board-hero-tools .board-tool-btn::before {
+  content: '';
+  position: absolute;
+  inset: var(--hit-inset);
+  z-index: -1;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  transition: border-color 150ms ease-out, background 150ms ease-out;
+}
+
+.board-hero-tools .board-tool-btn > svg,
+.board-hero-tools .view-menu-current,
+.board-hero-tools .view-menu-caret {
+  position: relative;
+  z-index: 1;
+}
+
+.board-hero-tools .board-tool-btn:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+}
+
+.board-hero-tools .board-tool-btn:hover::before {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+.board-hero-tools .board-tool-btn.open {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.board-hero-tools .board-tool-btn.open::before {
+  background: var(--accent-soft);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.board-hero-tools .board-tool-btn.has-active:not(.open)::before {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+
+.board-hero-tools .view-menu-btn {
+  width: auto;
+  min-width: 58px;
+  height: 44px;
+  padding: 0 6px 0 8px;
+}
+
+.board-hero-tools .board-tool-badge {
+  top: calc(var(--hit-inset) - 5px);
+  right: calc(var(--hit-inset) - 5px);
+}
+
+.board-hero-tools .search-toggle.has-active::after {
+  top: calc(var(--hit-inset) + 4px);
+  right: calc(var(--hit-inset) + 4px);
+}
+
+@media (max-width: 420px) {
+  .board-hero-tools .board-tool-btn {
+    --hit-inset: 4px;
+  }
+
+  .board-hero-tools .view-menu-btn {
+    min-width: 55px;
+  }
+}
+
+html[data-theme='dark'] .board-hero-tools .board-tool-btn,
+html[data-theme='dark'] .board-hero-tools .board-tool-btn:hover,
+html[data-theme='dark'] .board-hero-tools .board-tool-btn.open {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .board-hero-tools .board-tool-btn::before {
+  background: var(--card);
+  border-color: var(--line);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.28);
+}
+
+html[data-theme='dark'] .board-hero-tools .board-tool-btn.open::before {
+  background: var(--accent-soft);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* -------- 상세 화면 헤더: 공유 버튼은 아이콘만(aria-label="공유") · 버튼 44px · 제목 공간 최대화 -------- */
+.detail-header {
+  gap: 6px;
+  padding: 12px 12px 8px;
+}
+
+.detail-header-title {
+  gap: 4px;
+}
+
+.detail-header-name {
+  font-size: 15px;
+  line-height: 1.25;
+  /* 긴 제목은 말줄임(…) 대신 최대 2줄까지 줄바꿈해 끝까지 보여 준다 */
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.detail-header-actions {
+  gap: 4px;
+}
+
+.detail-share-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  border-radius: 999px;
+}
+
+.detail-share-btn svg {
+  display: block;
+}
+
+.detail-edit-btn {
+  height: 44px;
+  padding: 0 10px;
+  gap: 3px;
+}
+
+.detail-close-btn {
+  width: 44px;
+  height: 44px;
+}
+
+/* -------- 리스트 보기의 링크 알약: 보이는 높이는 20px 그대로, 누르는 상자는 44px -------- */
+.link-btn.list-link {
+  position: relative;
+  box-sizing: border-box;
+  height: 44px;
+  min-width: 44px;
+  margin: -12px 0;
+  padding: 0 8px;
+  border: 12px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.link-btn.list-link::after {
+  width: max(100%, 44px);
+  height: 44px;
+}
+
+/* -------- 상세 화면 방문 기록: 항목별 삭제 버튼(44px) · 확인 줄 -------- */
+.visit-item-head {
+  justify-content: space-between;
+}
+
+.visit-item-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.visit-item-delete-btn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: -12px -8px -12px 0;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--quiet);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 120ms ease-out, color 120ms ease-out, transform 120ms ease-out;
+}
+
+.visit-item-delete-btn:hover {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+.visit-item-delete-btn:active {
+  transform: scale(0.94);
+}
+
+.visit-item-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--red-bg);
+}
+
+.visit-item-confirm-text {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.visit-item-confirm-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.visit-item-confirm-actions .btn {
+  min-width: 48px;
+  min-height: 44px;
+  font-weight: 800;
+}

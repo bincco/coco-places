@@ -27,7 +27,7 @@ import {
   clearPendingJoinCode,
   loadApiKeys,
   loadPendingJoinCode,
-  loadPlaces,
+  loadPlacesHydrated,
   newPlaceId,
   saveApiKeys,
   savePendingJoinCode,
@@ -41,7 +41,9 @@ import { groupPlacesByStatus } from './lib/placeOrder'
 import {
   appendVisitLog,
   makeVisitLog,
+  removeVisitLog,
   removeVisitPhoto,
+  syncVisitDate,
   todayVisitDate,
   visitCount,
   visitDateKey,
@@ -192,8 +194,9 @@ export default function App() {
   const { pathname, navigate } = usePathname()
   // 화면 모드(기기 설정 · 라이트 · 다크) — localStorage 에 저장하고 <html data-theme> 로 적용
   const { mode: themeMode, resolved: resolvedTheme, setMode: setThemeMode } = useThemeMode()
-  // 불러온 순서가 예전 데이터라도 항상 가볼 곳 위 / 다녀온 곳 아래로 정렬해 시작
-  const [places, setPlaces] = useState<Place[]>(() => groupPlacesByStatus(loadPlaces()))
+  // 장소 목록 — 앱을 열면 localStorage + IndexedDB(사진)에서 비동기로 불러와 채운다(placesReady)
+  const [places, setPlaces] = useState<Place[]>([])
+  const [placesReady, setPlacesReady] = useState(false)
 
   // ---------------- 공유방(모임별 같이 보기) 상태 ----------------
   // 내가 참여 중인 공유방 목록 — 🏠 내 장소와 달리 localStorage 에 저장하지 않고 Supabase 에서 불러온다
@@ -277,11 +280,6 @@ export default function App() {
   /** 원격 요청은 순서대로 하나씩 실행한다(빠른 연속 변경이 뒤바뀌지 않게) */
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve())
 
-  // places 변경 시 localStorage 저장
-  useEffect(() => {
-    savePlaces(places)
-  }, [places])
-
   useEffect(() => {
     return () => {
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
@@ -304,6 +302,56 @@ export default function App() {
       toastTimer.current = null
     }, options?.duration ?? 3000)
   }, [])
+
+  // 저장 실패 알림을 연달아 띄우지 않기 위한 표시
+  const saveFailureNotifiedRef = useRef(false)
+
+  // 앱 시작: localStorage 에 저장된 장소를 읽고 IndexedDB 에 옮긴 사진(data URL)을 복원한다
+  // (기존 localStorage 에 data:image 로 들어 있던 사진도 이때 IndexedDB 로 자동 이전된다)
+  useEffect(() => {
+    let cancelled = false
+    void loadPlacesHydrated().then((loaded) => {
+      if (cancelled) return
+      setPlaces(groupPlacesByStatus(loaded.places))
+      setPlacesReady(true)
+      if (loaded.failure === 'quota') {
+        showToast('저장 공간이 부족해서 저장하지 못했어요 — 사진 몇 장을 지우거나 백업한 뒤 다시 시도해 주세요', {
+          duration: 6000,
+        })
+      } else if (loaded.failure) {
+        showToast('저장된 사진을 불러오지 못했어요 — 잠시 후 다시 시도해 주세요', { duration: 6000 })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [showToast])
+
+  // places 변경 시 저장 — 사진은 IndexedDB, localStorage 에는 가벼운 참조 키만 남긴다.
+  // 저장에 실패하면 조용히 넘기지 않고 "저장 공간이 부족해서 저장하지 못했어요" 알림을 띄운다
+  useEffect(() => {
+    if (!placesReady) return
+    let active = true
+    void savePlaces(places).then((result) => {
+      if (!active) return
+      if (result.ok) {
+        saveFailureNotifiedRef.current = false
+        return
+      }
+      console.warn('[코코플레이스] 장소 저장 실패:', result.failure)
+      if (saveFailureNotifiedRef.current) return
+      saveFailureNotifiedRef.current = true
+      showToast(
+        result.failure === 'quota'
+          ? '저장 공간이 부족해서 저장하지 못했어요 — 사진 몇 장을 지우거나 백업한 뒤 다시 시도해 주세요'
+          : '장소를 저장하지 못했어요 — 잠시 후 다시 시도해 주세요',
+        { duration: 6000 },
+      )
+    })
+    return () => {
+      active = false
+    }
+  }, [places, placesReady, showToast])
 
   // 💌 공유 링크(`?share=...`)로 들어오면 공유 정보를 읽고 주소창에서 share 파라미터를 지운 뒤 공유 카드 모달을 연다
   useEffect(() => {
@@ -801,27 +849,47 @@ export default function App() {
       const nowDate = new Date()
       const now = nowDate.toISOString()
       const target = activePlaces.find((p) => p.id === id)
-      const wasVisited = target?.status === 'visited'
+      if (!target) return
+      const wasVisited = target.status === 'visited'
+      // 해제 직후 `되돌리기` 할 때 복원할 이전 방문 상태
+      const previousVisit = { status: target.status, visited_at: target.visited_at, visit_logs: target.visit_logs }
       // 원탭 체크/해제: 배열 순서는 그 자리 그대로 두고 status·visited_at 만 바꾼다.
       // (즉시 그룹으로 점프하지 않아 실수로 눌러도 한 번 더 눌러 바로 해제할 수 있다)
       patchActivePlaces((prev) =>
         prev.map((p) => {
           if (p.id !== id) return p
           if (p.status === 'visited') {
-            // 체크 해제: 방문 기록(사진·메모)은 지우지 않고 그대로 둔다
-            return { ...p, status: 'wish', visited_at: null, updated_at: now }
+            // 체크 해제: 방문 상태·방문일·방문 기록을 함께 정리해 잘못 찍은 도장의 잔여 기록이 남지 않게 한다
+            return { ...p, status: 'wish', visited_at: null, visit_logs: [], updated_at: now }
           }
-          // wish → visited 로 처음 도장을 찍으면 오늘 날짜로 1회 방문을 자동 기록한다
-          if ((p.visit_logs ?? []).length > 0) {
-            return { ...p, status: 'visited', visited_at: now, updated_at: now }
-          }
-          return appendVisitLog(p, makeVisitLog({ date: todayVisitDate(nowDate) }), nowDate)
+          // wish → visited: 예전 기록과 상관없이 오늘 날짜로 새 방문 기록을 찍는다(예전 날짜 재사용 버그 제거)
+          const fresh: Place = { ...p, status: 'wish', visited_at: null, visit_logs: [] }
+          return appendVisitLog(fresh, makeVisitLog({ date: todayVisitDate(nowDate) }), nowDate)
         }),
       )
-      if (!target) return
       if (wasVisited) {
-        // 체크 해제(visited → wish)는 일반 토스트만
-        showToast(`「${target.title}」 다녀온 곳 해제`)
+        // 체크 해제(visited → wish): 실수로 해제했을 때를 위해 `되돌리기`를 4.5초 동안 함께 띄운다
+        showToast(`「${target.title}」 다녀온 곳 해제`, {
+          duration: 4500,
+          actionLabel: '되돌리기',
+          onAction: () => {
+            const restoreTime = new Date().toISOString()
+            patchActivePlaces((prev) =>
+              prev.map((p) =>
+                p.id === id
+                  ? {
+                      ...p,
+                      status: previousVisit.status,
+                      visited_at: previousVisit.visited_at,
+                      visit_logs: previousVisit.visit_logs,
+                      updated_at: restoreTime,
+                    }
+                  : p,
+              ),
+            )
+            showToast('다녀온 곳을 되돌렸어요')
+          },
+        })
       } else {
         // 다녀온 곳 체크(wish → visited)에만 `✏️ 한줄평` 버튼을 함께 4.5초 동안 띄운다
         showToast('다녀온 곳으로 체크했어요 — 1회 방문', {
@@ -899,6 +967,28 @@ export default function App() {
     [patchActivePlaces],
   )
 
+  /** 방문 기록 한 건 삭제 — 마지막 기록을 지우면 미방문으로, 남은 기록이 있으면 최신 날짜로 맞춘다 */
+  const handleRemoveVisitLog = useCallback(
+    (id: string, logId: string) => {
+      const target = activePlaces.find((p) => p.id === id)
+      let becameWish = false
+      patchActivePlaces((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p
+          const next = removeVisitLog(p, logId)
+          if (next.status === 'wish') becameWish = true
+          return next
+        }),
+      )
+      if (becameWish) {
+        showToast(target ? `「${target.title}」 방문 기록을 모두 지워 가볼 곳으로 되돌렸어요` : '방문 기록을 모두 지웠어요')
+      } else {
+        showToast('방문 기록을 삭제했어요')
+      }
+    },
+    [activePlaces, patchActivePlaces, showToast],
+  )
+
   /** 상세 창의 `공유` — 공개 정보만 담은 `?share=...` 링크를 공유 시트 또는 클립보드로 */
   const handleSharePlace = useCallback(
     async (place: Place) => {
@@ -953,10 +1043,19 @@ export default function App() {
             prev.map((p) => {
               if (p.id !== existingId) return p
               let next: Place = { ...p, ...data, updated_at: now }
-              // 수정 폼에서 가볼 곳 → 다녀온 곳으로 바꿨는데 방문 기록이 없으면 그 방문일로 1회 기록을 남긴다
-              if (data.status === 'visited' && p.status !== 'visited' && (p.visit_logs ?? []).length === 0) {
+              if (data.status === 'visited') {
                 const dateKey = visitDateKey(data.visited_at) || todayVisitDate()
-                next = { ...next, visit_logs: [makeVisitLog({ date: dateKey })] }
+                if (p.status !== 'visited') {
+                  // 가볼 곳 → 다녀온 곳: 남아 있던 기록은 정리하고 새 방문일로 1회 기록을 남긴다
+                  next = { ...next, visit_logs: [makeVisitLog({ date: dateKey })] }
+                } else {
+                  // 이미 다녀온 곳: 방문일(visited_at)을 바꿨다면 가장 최근 방문 기록의 날짜도 함께 옮긴다
+                  const synced = syncVisitDate(next, dateKey, new Date(now))
+                  next = { ...synced, updated_at: now }
+                }
+              } else if (p.status === 'visited' || (p.visit_logs ?? []).length > 0) {
+                // 가볼 곳으로 되돌리면 방문 기록·방문일도 함께 정리한다
+                next = { ...next, visit_logs: [], visited_at: null }
               }
               return next
             }),
@@ -1164,6 +1263,18 @@ export default function App() {
     />
   )
 
+  // localStorage + IndexedDB(사진) 복원이 끝나기 전에는 빈 목록을 저장하지 않도록 잠깐 로딩 화면을 보여 준다
+  if (!placesReady) {
+    return (
+      <div className="app-shell">
+        <div className="app-loading" role="status" aria-live="polite">
+          <span className="app-loading-dot" aria-hidden="true" />
+          장소를 불러오는 중…
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="app-shell">
       <TopBar
@@ -1302,6 +1413,7 @@ export default function App() {
         onToggleRevisit={handleToggleRevisit}
         onAddVisit={handleAddVisit}
         onRemoveVisitPhoto={handleRemoveVisitPhoto}
+        onRemoveVisitLog={handleRemoveVisitLog}
         onShare={(place) => void handleSharePlace(place)}
         onNotify={showToast}
       />
