@@ -40,6 +40,17 @@ document.addEventListener(
   { passive: false },
 )
 
+// 안드로이드 Chrome 에서 홈 화면 앱(WebAPK) 설치·공유(share_target)가 되려면 Service Worker 가 필요하다.
+// public/sw.js 는 요청을 가로채거나 캐싱하지 않는 단순 패스스루라 앱 동작에는 영향을 주지 않는다.
+// 개발 서버(HMR)에서는 등록하지 않고 배포 빌드에서만 등록한다.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('[코코플레이스] Service Worker 등록 실패:', err)
+    })
+  })
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

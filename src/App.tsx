@@ -147,21 +147,38 @@ function urlHasRecoveryToken(): boolean {
   return type === 'recovery' && Boolean(token)
 }
 
+/** 글 안에서 첫 번째 http/https URL 을 꺼낸다(끝에 붙은 문장부호는 떼어 낸다) */
+function firstUrlInText(value: string): string | null {
+  const match = value.match(/https?:\/\/[^\s<>"'`]+/i)
+  if (!match) return null
+  return match[0].replace(/[),.;!?\]}]+$/g, '')
+}
+
 /**
- * 아이폰 공유 단축어 딥링크(?add_url=<인코딩된 URL> 또는 ?url=<URL>)를 읽어 옵니다.
- * 읽은 뒤에는 add_url·url 파라미터만 주소창에서 지우고(새로고침 시 중복 실행 방지)
+ * 공유 딥링크를 읽어 옵니다.
+ * - 아이폰 단축어: ?add_url=<인코딩된 URL>
+ * - 직접 링크·안드로이드 공유: ?url=<URL> · ?text=<"맛집 영상 https://..."> · ?title=<제목>
+ * 안드로이드 앱(유튜브·인스타 등)에서 공유하면 URL 이 url 이 아니라 text 안에 섞여 오는 경우가 많으므로
+ * text 에서 https:// 링크를 먼저 꺼내고, 링크가 없으면 text → title 순서로 검색어를 씁니다.
+ * 읽은 뒤에는 add_url·url·text·title 파라미터를 주소창에서 지우고(새로고침 시 중복 실행 방지)
  * 나머지 쿼리·해시는 그대로 둡니다.
  */
 function takeAddUrlFromLocation(): string | null {
   const params = new URLSearchParams(window.location.search)
   const rawAddUrl = (params.get('add_url') ?? '').trim()
   const rawUrl = (params.get('url') ?? '').trim()
+  const rawText = (params.get('text') ?? '').trim()
+  const rawTitle = (params.get('title') ?? '').trim()
   let value = ''
   if (rawAddUrl) value = rawAddUrl
   else if (/^https?:\/\//i.test(rawUrl)) value = rawUrl
+  else if (rawText) value = firstUrlInText(rawText) ?? rawText
+  else if (rawTitle) value = firstUrlInText(rawTitle) ?? rawTitle
   if (!value) return null
   params.delete('add_url')
   params.delete('url')
+  params.delete('text')
+  params.delete('title')
   const search = params.toString()
   window.history.replaceState(
     window.history.state,

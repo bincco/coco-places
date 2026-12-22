@@ -9801,6 +9801,51 @@ html[data-theme='dark'] .map-filter-panel .category-chip.active {
   color: var(--red);
 }
 
+/* 내 정보 → 공유로 바로 담기(안드로이드·갤럭시) 상세 2~3단계 안내 */
+.myinfo-share-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: myinfo-share-step;
+}
+
+.myinfo-share-steps li {
+  position: relative;
+  padding: 12px 14px 12px 42px;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: keep-all;
+  counter-increment: myinfo-share-step;
+}
+
+.myinfo-share-steps li::before {
+  content: counter(myinfo-share-step);
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.myinfo-share-steps b {
+  font-weight: 800;
+}
+
 /* 다크 모드에서도 선택된 탭·칩은 같은 --ui-active-* 토큰으로 칠한다
    (다크 전용 칩 배경 규칙 html[data-theme='dark'] .chip 이 우선하지 않도록 같은 특이도로 덮는다) */
 html[data-theme='dark'] .status-tab.active,
