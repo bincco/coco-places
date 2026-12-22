@@ -330,3 +330,196 @@ end $$;
 
 -- 9) PostgREST 스키마 캐시 새로고침
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- 10) 모임원 `여기 갈래?` 투표 (public.place_votes)
+--   · 장소 하나에 모임원마다 `want`(가고 싶어요 👍) / `pass`(패스 🤔) 한 표
+--   · 같은 사람이 다시 누르면 취소(행 삭제), 반대로 바꾸면 vote 만 UPDATE
+-- ============================================================
+create table if not exists public.place_votes (
+  id uuid primary key default gen_random_uuid(),
+  -- public.places.id 는 text(기본 키 (user_id, id)) 라 단일 FK 를 걸 수 없다.
+  -- · 삭제 연쇄는 places AFTER DELETE 트리거가 처리한다(아래 place_votes_delete_for_place).
+  -- · room_id 는 places.room_id 와 항상 같도록 BEFORE INSERT/UPDATE 트리거가 맞춰 준다.
+  place_id text not null,
+  room_id uuid not null references public.rooms(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  user_name text,
+  vote text not null check (vote in ('want', 'pass')),
+  updated_at timestamptz not null default now(),
+  unique (place_id, user_id)
+);
+
+create index if not exists place_votes_room_idx on public.place_votes (room_id);
+create index if not exists place_votes_place_idx on public.place_votes (place_id);
+create index if not exists place_votes_user_idx on public.place_votes (user_id);
+
+-- 10-1) 투표 행 쓰기 전 — 그 장소가 속한 공유방(room_id)을 채우고, 공유방 장소가 아니면 거부
+create or replace function public.place_votes_sync_room()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_room uuid;
+begin
+  select p.room_id into v_room
+    from public.places p
+   where p.id = new.place_id
+   limit 1;
+  if v_room is null then
+    raise exception 'PLACE_NOT_IN_ROOM';
+  end if;
+  new.room_id := v_room;
+  return new;
+end;
+$$;
+
+drop trigger if exists place_votes_sync_room on public.place_votes;
+create trigger place_votes_sync_room
+  before insert or update on public.place_votes
+  for each row execute function public.place_votes_sync_room();
+
+-- 10-2) places 행이 지워지면 그 장소 투표도 함께 삭제 (on delete cascade 대체)
+create or replace function public.place_votes_delete_for_place()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.place_votes
+   where place_id = old.id
+     and room_id = old.room_id;
+  return old;
+end;
+$$;
+
+drop trigger if exists place_votes_delete_for_place on public.places;
+create trigger place_votes_delete_for_place
+  after delete on public.places
+  for each row execute function public.place_votes_delete_for_place();
+
+-- 10-3) place_votes RLS — 그 방 멤버만 조회, 본인 표만 쓰기·수정·취소
+alter table public.place_votes enable row level security;
+
+drop policy if exists "place_votes_select_member" on public.place_votes;
+create policy "place_votes_select_member"
+  on public.place_votes for select
+  using (public.is_room_member(room_id));
+
+drop policy if exists "place_votes_insert_own" on public.place_votes;
+create policy "place_votes_insert_own"
+  on public.place_votes for insert
+  with check (
+    auth.uid() is not null
+    and user_id = auth.uid()
+    and public.is_room_member(room_id)
+  );
+
+drop policy if exists "place_votes_update_own" on public.place_votes;
+create policy "place_votes_update_own"
+  on public.place_votes for update
+  using (auth.uid() is not null and user_id = auth.uid())
+  with check (
+    auth.uid() is not null
+    and user_id = auth.uid()
+    and public.is_room_member(room_id)
+  );
+
+drop policy if exists "place_votes_delete_own" on public.place_votes;
+create policy "place_votes_delete_own"
+  on public.place_votes for delete
+  using (auth.uid() is not null and user_id = auth.uid());
+
+grant select, insert, update, delete on public.place_votes to authenticated, service_role;
+grant execute on function public.place_votes_sync_room() to authenticated, service_role;
+grant execute on function public.place_votes_delete_for_place() to authenticated, service_role;
+
+-- 10-4) Realtime — 다른 모임원의 투표를 화면에 바로 반영 (RLS 가 그대로 적용된다)
+alter table public.place_votes replica identity full;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'place_votes'
+     ) then
+    alter publication supabase_realtime add table public.place_votes;
+  end if;
+end $$;
+
+-- ============================================================
+-- 11) 저장한 곳 `나들이 코스` 묶기 (public.courses)
+--   · room_id is null  → 내 개인 코스 (본인만)
+--   · room_id is not null → 공유방 코스 (방 멤버 조회·생성·수정, 삭제는 작성자 또는 방장)
+--   · stops: [{ place_id, title, region, lat, lng, map_url, memo }] 순서 배열
+-- ============================================================
+create table if not exists public.courses (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  room_id uuid null references public.rooms(id) on delete cascade,
+  title text not null,
+  course_date text null,
+  stops jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists courses_user_idx on public.courses (user_id, updated_at desc);
+create index if not exists courses_room_idx on public.courses (room_id) where room_id is not null;
+
+alter table public.courses enable row level security;
+
+drop policy if exists "courses_select_own_or_room" on public.courses;
+create policy "courses_select_own_or_room"
+  on public.courses for select
+  using (
+    (room_id is null and user_id = auth.uid())
+    or (room_id is not null and public.is_room_member(room_id))
+  );
+
+drop policy if exists "courses_insert_own_or_room" on public.courses;
+create policy "courses_insert_own_or_room"
+  on public.courses for insert
+  with check (
+    auth.uid() is not null
+    and user_id = auth.uid()
+    and (room_id is null or public.is_room_member(room_id))
+  );
+
+drop policy if exists "courses_update_own_or_room" on public.courses;
+create policy "courses_update_own_or_room"
+  on public.courses for update
+  using (
+    (room_id is null and user_id = auth.uid())
+    or (room_id is not null and public.is_room_member(room_id))
+  )
+  with check (
+    (room_id is null and user_id = auth.uid())
+    or (room_id is not null and public.is_room_member(room_id))
+  );
+
+drop policy if exists "courses_delete_own_or_owner" on public.courses;
+create policy "courses_delete_own_or_owner"
+  on public.courses for delete
+  using (
+    (room_id is null and user_id = auth.uid())
+    or (
+      room_id is not null
+      and (
+        user_id = auth.uid()
+        or exists (
+          select 1 from public.rooms r
+          where r.id = courses.room_id and r.owner_id = auth.uid()
+        )
+      )
+    )
+  );
+
+grant select, insert, update, delete on public.courses to authenticated, service_role;
+
+-- 12) PostgREST 스키마 캐시 새로고침
+notify pgrst, 'reload schema';
