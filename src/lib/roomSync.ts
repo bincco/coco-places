@@ -15,6 +15,91 @@ export interface RoomRow {
   created_at: string
 }
 
+/** 공유방 표시 순서를 저장하는 localStorage 키 — 방 목록(RoomsPage)과 상단 모임방 바(RoomBar)가 함께 쓴다 */
+export const ROOM_ORDER_STORAGE_KEY = 'coco_place_room_order_v1'
+
+/** 저장된 공유방 순서(방 id 배열). 깨진 값·중복은 버린다 */
+export function loadRoomOrder(): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(ROOM_ORDER_STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const seen = new Set<string>()
+    const ids: string[] = []
+    for (const value of parsed) {
+      if (typeof value !== 'string') continue
+      const id = value.trim()
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      ids.push(id)
+    }
+    return ids
+  } catch {
+    return []
+  }
+}
+
+/** 공유방 순서를 localStorage 에 저장한다. 저장이 막혀 있어도 화면 순서는 그대로 동작한다 */
+export function saveRoomOrder(ids: string[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(ROOM_ORDER_STORAGE_KEY, JSON.stringify(ids))
+  } catch {
+    // 저장 공간 사용 불가(사파리 프라이빗 모드 등) — 메모리 상태만 유지
+  }
+}
+
+/**
+ * 저장된 순서대로 공유방을 정렬한다.
+ * 순서 배열에 없는 새로 참여/생성한 방은 원래(참여한) 순서 그대로 뒤에 붙는다.
+ */
+export function sortRoomsByOrder(rooms: Room[], order: string[] = loadRoomOrder()): Room[] {
+  if (rooms.length <= 1 || order.length === 0) return rooms.slice()
+  const rank = new Map<string, number>()
+  order.forEach((id, index) => rank.set(id, index))
+  return rooms
+    .map((room, index) => ({ room, index, rank: rank.get(room.id) }))
+    .sort((a, b) => {
+      if (a.rank !== undefined && b.rank !== undefined) return a.rank - b.rank
+      if (a.rank !== undefined) return -1
+      if (b.rank !== undefined) return 1
+      return a.index - b.index
+    })
+    .map((entry) => entry.room)
+}
+
+/**
+ * 현재 방 목록 기준으로 순서 배열을 정리한다.
+ * 목록에서 사라진 방 id 는 빼고, 새로 생긴 방 id 는 끝에 붙인다.
+ */
+export function normalizeRoomOrder(rooms: Room[], order: string[] = loadRoomOrder()): string[] {
+  const ids = new Set(rooms.map((room) => room.id))
+  const next = order.filter((id) => ids.has(id))
+  const inOrder = new Set(next)
+  for (const room of rooms) {
+    if (!inOrder.has(room.id)) {
+      next.push(room.id)
+      inOrder.add(room.id)
+    }
+  }
+  return next
+}
+
+/** 방 하나가 삭제·나가기 됐을 때 저장 순서에서도 뺀다 */
+export function removeRoomFromOrder(roomId: string): string[] {
+  const next = loadRoomOrder().filter((id) => id !== roomId)
+  saveRoomOrder(next)
+  return next
+}
+
+/** 내가 이 공유방의 방장인지 — 삭제/나가기 안내와 버튼을 가른다 */
+export function isRoomOwner(room: Room, userId?: string | null): boolean {
+  if (room.role === 'owner') return true
+  return Boolean(userId && room.owner_id === userId)
+}
+
 /** 공유방 초대 링크 — https://coco-places.vercel.app/?join=CODE */
 export function buildInviteLink(inviteCode: string): string {
   const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://coco-places.vercel.app'
