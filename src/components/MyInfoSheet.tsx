@@ -41,10 +41,6 @@ interface MyInfoSheetProps {
   onChangePassword?: () => void
   onDeleteAccount?: () => void
   onOpenLegal?: (tab: LegalTab) => void
-  /** AI 설정(ApiKeyModal) 열기 — API 키·제공자(모델) 설정 */
-  onOpenApiKeys?: () => void
-  /** AI 키가 하나라도 저장돼 있는지 — 행 오른쪽 상태 배지 */
-  apiKeyReady?: boolean
   /** 이 기기에 저장된 내 장소 수 — 데이터 백업·복원 행 배지와 안내에 쓴다 */
   placeCount?: number
   /** 데이터 백업·복원: 내 장소를 JSON 파일로 내려받기 */
@@ -73,7 +69,7 @@ export function isAndroidDevice(): boolean {
 
 /**
  * 상단 사람 아이콘으로 여는 「내 정보」 시트 —
- * 계정(로그인·동기화·비밀번호·로그아웃·탈퇴) · 화면 모드 · 아이폰 단축어 · AI 설정 · 약관을
+ * 계정(로그인·동기화·비밀번호·로그아웃·탈퇴) · 화면 모드 · 아이폰 단축어 · 약관을
  * 모두 같은 모양의 한 줄 리스트 행(아이콘 + 제목 + 배지/꺾쇠)으로 통일한다.
  * 아이폰 단축어 행을 누르면 같은 시트 안의 상세 화면으로 전환된다.
  */
@@ -91,8 +87,6 @@ export function MyInfoSheet({
   onChangePassword,
   onDeleteAccount,
   onOpenLegal,
-  onOpenApiKeys,
-  apiKeyReady = false,
   placeCount = 0,
   onExportData,
   onImportData,
@@ -423,21 +417,6 @@ export function MyInfoSheet({
                     <ChevronRightIcon size={14} className="myinfo-item-chevron" />
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="myinfo-item"
-                  onClick={() => closeThen(onOpenApiKeys)}
-                  data-testid="myinfo-ai-btn"
-                >
-                  <span className="myinfo-item-icon" aria-hidden="true">
-                    <KeyIcon size={17} />
-                  </span>
-                  <span className="myinfo-item-label">AI 설정</span>
-                  <span className={`myinfo-badge${apiKeyReady ? ' is-ready' : ''}`} data-testid="myinfo-ai-state">
-                    {apiKeyReady ? '연결됨' : 'AI 키 미설정'}
-                  </span>
-                  <ChevronRightIcon size={14} className="myinfo-item-chevron" />
-                </button>
                 <button
                   type="button"
                   className="myinfo-item"

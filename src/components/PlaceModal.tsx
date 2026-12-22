@@ -68,9 +68,8 @@ interface PlaceModalProps {
   onClose: () => void
   onSave: (data: PlaceFormData, existingId: string | null) => void
   onDelete: (id: string) => void
+  /** 키 없이 사진 자동 채우기를 하려 할 때 배너의 [AI 설정] 버튼으로 ApiKeyModal 열기 */
   onOpenApiKeys: () => void
-  /** AI 키(Gemini/OpenAI)가 준비되어 있는지 (⚙️ 설정은 메인 화면으로 이동해 모달에서는 쓰지 않음) */
-  apiKeyReady?: boolean
   /** 공유 단축어(?add_url=) 등으로 넘어온 링크/검색어 — 모달이 열리면 입력칸에 넣고 자동 채우기를 한 번 실행한다 */
   initialSmartQuery?: string | null
   /** 모달 위에 잠깐 뜨는 토스트 안내(클립보드 권한 거부 등) */
@@ -669,7 +668,7 @@ export function PlaceModal({
     if (!hasAnyApiKey(keys)) {
       setCaptureMsg({
         kind: 'error',
-        text: 'API 키가 없어 자동 채우기를 할 수 없어요. 상단 사람 아이콘 → 내 정보 → AI 설정에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
+        text: 'API 키가 없어 자동 채우기를 할 수 없어요. 아래 [AI 설정] 버튼에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
       })
       return
     }
@@ -714,7 +713,7 @@ export function PlaceModal({
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       if (err instanceof NoApiKeyError) {
-        setCaptureMsg({ kind: 'error', text: 'API 키가 설정되지 않았어요. 상단 사람 아이콘 → 내 정보 → AI 설정에서 키를 입력해 주세요.' })
+        setCaptureMsg({ kind: 'error', text: 'API 키가 설정되지 않았어요. 아래 [AI 설정] 버튼에서 키를 입력해 주세요.' })
       } else {
         const msg = err instanceof Error ? err.message : String(err)
         setCaptureMsg({ kind: 'error', text: `자동 채우기 실패: ${msg}` })

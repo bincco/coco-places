@@ -16,7 +16,7 @@ interface TopBarProps {
   onToggleTheme: () => void
   /** 데스크톱 전용 「+ 장소 담기」 버튼 */
   onAdd?: () => void
-  /** 오른쪽 사람 아이콘 → 내 정보 시트(MyInfoSheet) 열기 — 계정·화면 모드·단축어·AI 설정·약관 */
+  /** 오른쪽 사람 아이콘 → 내 정보 시트(MyInfoSheet) 열기 — 계정·화면 모드·단축어·백업·약관 */
   onOpenMyInfo?: () => void
 }
 

@@ -134,7 +134,7 @@ function PrivacyPolicy() {
           기록.
         </li>
         <li>
-          <strong>선택 정보:</strong> [AI 설정]에 입력한 외부 AI 서비스 API 키. 이 값은 이용자 기기의 브라우저
+          <strong>선택 정보:</strong> 장소 담기 창의 [AI 설정](사진 자동 채우기용)에서 입력한 외부 AI 서비스 API 키. 이 값은 이용자 기기의 브라우저
           저장소(localStorage)에만 저장되며 서비스 서버로 보내지 않습니다.
         </li>
         <li>
@@ -172,7 +172,7 @@ function PrivacyPolicy() {
           정보를 조회합니다.
         </li>
         <li>
-          <strong>AI 자동 채우기(Gemini·OpenAI):</strong> [AI 설정]에서 키를 입력한 뒤 사진·텍스트 자동 채우기를
+          <strong>AI 자동 채우기(Gemini·OpenAI):</strong> 장소 담기 창의 [AI 설정]에서 키를 입력한 뒤 사진·텍스트 자동 채우기를
           사용하면, 이용자가 선택한 이미지 또는 텍스트가 이용자 본인의 API 키로 해당 외부 AI 서비스(Google Gemini 또는
           OpenAI)에 전송되어 장소 정보를 추출하는 데 이용됩니다. 이 전송은 이용자가 그 기능을 직접 실행할 때만
           일어납니다.
