@@ -20,6 +20,7 @@ import {
   LogoutIcon,
   RefreshIcon,
   ScrollIcon,
+  ShareIcon,
   SmartphoneIcon,
   UploadIcon,
   UserIcon,
@@ -64,6 +65,12 @@ interface UserMeta {
 /** 사용자가 만든 iCloud 단축어「📍 코코플레이스 담기」 — 버튼 한 번으로 단축어 앱에 추가 */
 export const SHORTCUT_ICLOUD_URL = 'https://www.icloud.com/shortcuts/daf1b5bbf0cb4d2a982bbd8b5275c408'
 
+/** 안드로이드(갤럭시 등) 기기인지 — navigator.userAgent 의 'Android' 로 판단한다 */
+export function isAndroidDevice(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /Android/i.test(navigator.userAgent)
+}
+
 /**
  * 상단 사람 아이콘으로 여는 「내 정보」 시트 —
  * 계정(로그인·동기화·비밀번호·로그아웃·탈퇴) · 화면 모드 · 아이폰 단축어 · AI 설정 · 약관을
@@ -96,8 +103,8 @@ export function MyInfoSheet({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   useSwipeToDismiss(sheetRef, open, onClose)
   useVisualViewportFit(open, sheetRef)
-  /** main: 내 정보 목록 · shortcut: 아이폰 단축어 상세 · backup: 데이터 백업·복원 상세 */
-  const [view, setView] = useState<'main' | 'shortcut' | 'backup'>('main')
+  /** main: 내 정보 목록 · shortcut: 아이폰 단축어 상세 · share: 안드로이드 공유로 바로 담기 상세 · backup: 데이터 백업·복원 상세 */
+  const [view, setView] = useState<'main' | 'shortcut' | 'share' | 'backup'>('main')
   const [importing, setImporting] = useState(false)
   const [backupStatus, setBackupStatus] = useState('')
   const [backupStatusOk, setBackupStatusOk] = useState(true)
@@ -131,9 +138,12 @@ export function MyInfoSheet({
   const statusLabel = syncStatus === 'syncing' ? '동기화 중' : syncStatus === 'error' ? '동기화 오류' : '클라우드 연결됨'
   const statusClass = syncStatus === 'syncing' ? ' is-syncing' : syncStatus === 'error' ? ' is-error' : ''
   const loggedIn = Boolean(isSupabaseConfigured && user)
+  // 안드로이드(갤럭시)는 아이폰 단축어 대신 「공유로 바로 담기」 안내를 보여 준다
+  const isAndroid = isAndroidDevice()
   const inShortcutView = view === 'shortcut'
+  const inShareView = view === 'share'
   const inBackupView = view === 'backup'
-  const viewTitle = inShortcutView ? '아이폰 단축어' : inBackupView ? '데이터 백업·복원' : '내 정보'
+  const viewTitle = inShareView ? '공유로 바로 담기' : inShortcutView ? '아이폰 단축어' : inBackupView ? '데이터 백업·복원' : '내 정보'
 
   const closeThen = (action?: () => void) => {
     onClose()
@@ -184,7 +194,7 @@ export function MyInfoSheet({
                 className="icon-btn myinfo-back-btn"
                 onClick={() => setView('main')}
                 aria-label="뒤로 가기"
-                data-testid={inShortcutView ? 'shortcut-back-btn' : 'backup-back-btn'}
+                data-testid={inShortcutView ? 'shortcut-back-btn' : inShareView ? 'share-back-btn' : 'backup-back-btn'}
               >
                 <ChevronLeftIcon size={17} />
               </button>
@@ -199,7 +209,35 @@ export function MyInfoSheet({
         </div>
 
         <div className="modal-body myinfo-body">
-          {inShortcutView ? (
+          {inShareView ? (
+            <section
+              className="myinfo-shortcut-view myinfo-share-view"
+              aria-label="공유로 바로 담기 안내"
+              data-testid="myinfo-android-share-view"
+            >
+              <div className="myinfo-shortcut-card">
+                <span className="myinfo-shortcut-card-icon" aria-hidden="true">
+                  <ShareIcon size={24} />
+                </span>
+                <strong className="myinfo-shortcut-heading">크롬에서 홈 화면에 추가하면 공유로 바로 담아요</strong>
+                <p className="myinfo-shortcut-desc">
+                  크롬에서 코코플레이스를 <strong>홈 화면에 추가(앱 설치)</strong> 해 두면, 유튜브·인스타에서{' '}
+                  <strong>공유 → 코코플레이스</strong>를 눌러 바로 담을 수 있어요.
+                </p>
+              </div>
+              <ol className="myinfo-share-steps">
+                <li>
+                  크롬에서 코코플레이스를 연 뒤 오른쪽 위 <b>⋮</b> → <b>홈 화면에 추가</b> → <b>설치</b>를 눌러요.
+                </li>
+                <li>
+                  유튜브·인스타·네이버지도에서 마음에 드는 장소를 연 뒤 <b>공유</b>를 눌러요.
+                </li>
+                <li>
+                  뜨는 목록에서 <b>코코플레이스</b>를 고르면 장소 담기 화면이 저절로 열려요.
+                </li>
+              </ol>
+            </section>
+          ) : inShortcutView ? (
             <section
               className="myinfo-shortcut-view"
               aria-label="아이폰 단축어 안내"
@@ -358,18 +396,33 @@ export function MyInfoSheet({
               </section>
 
               <nav className="myinfo-menu" aria-label="내 정보 메뉴">
-                <button
-                  type="button"
-                  className="myinfo-item"
-                  onClick={() => setView('shortcut')}
-                  data-testid="myinfo-shortcut-row"
-                >
-                  <span className="myinfo-item-icon" aria-hidden="true">
-                    <SmartphoneIcon size={17} />
-                  </span>
-                  <span className="myinfo-item-label">아이폰 단축어</span>
-                  <ChevronRightIcon size={14} className="myinfo-item-chevron" />
-                </button>
+                {isAndroid ? (
+                  <button
+                    type="button"
+                    className="myinfo-item"
+                    onClick={() => setView('share')}
+                    data-testid="myinfo-share-row"
+                  >
+                    <span className="myinfo-item-icon" aria-hidden="true">
+                      <ShareIcon size={17} />
+                    </span>
+                    <span className="myinfo-item-label">공유로 바로 담기</span>
+                    <ChevronRightIcon size={14} className="myinfo-item-chevron" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="myinfo-item"
+                    onClick={() => setView('shortcut')}
+                    data-testid="myinfo-shortcut-row"
+                  >
+                    <span className="myinfo-item-icon" aria-hidden="true">
+                      <SmartphoneIcon size={17} />
+                    </span>
+                    <span className="myinfo-item-label">아이폰 단축어</span>
+                    <ChevronRightIcon size={14} className="myinfo-item-chevron" />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="myinfo-item"
