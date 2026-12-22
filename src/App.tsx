@@ -292,7 +292,7 @@ export default function App() {
 
   // 방문 상태 필터 — 모바일 하단 탭바의 「가볼 곳」과 모아보기 상단 탭이 같은 값을 본다
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  // 상단 사람 아이콘의 「내 정보」 시트 — 계정·화면 모드·단축어·AI 설정·약관
+  // 상단 사람 아이콘의 「내 정보」 시트 — 계정·화면 모드·단축어·백업·약관
   const [myInfoOpen, setMyInfoOpen] = useState(false)
   const [keys, setKeys] = useState<ApiKeys>(() => loadApiKeys())
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
@@ -1654,12 +1654,10 @@ export default function App() {
         onChangePassword={() => setPasswordModal({ open: true, mode: 'change' })}
         onDeleteAccount={() => setDeleteAccountOpen(true)}
         onOpenLegal={setLegalTab}
-        onOpenApiKeys={() => setApiKeyOpen(true)}
-        apiKeyReady={hasAnyApiKey(keys)}
         placeCount={places.length}
         onExportData={handleExportPlaces}
         onImportData={handleImportPlaces}
-        suspended={legalTab !== null || passwordModal.open || deleteAccountOpen || apiKeyOpen}
+        suspended={legalTab !== null || passwordModal.open || deleteAccountOpen}
       />
 
       <LoginModal
@@ -1829,7 +1827,6 @@ export default function App() {
         onSave={handleSavePlace}
         onDelete={handleDeletePlace}
         onOpenApiKeys={() => setApiKeyOpen(true)}
-        apiKeyReady={hasAnyApiKey(keys)}
         onNotify={showToast}
       />
 

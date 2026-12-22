@@ -6134,11 +6134,6 @@ html[data-theme='dark'] .info-banner .btn-ghost {
   white-space: nowrap;
 }
 
-.myinfo-badge.is-ready {
-  background: var(--green-bg);
-  color: var(--green);
-}
-
 .myinfo-login-row .myinfo-item-label {
   font-weight: 700;
 }
