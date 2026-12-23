@@ -2737,6 +2737,8 @@ html[data-theme="dark"] .map-top-layer > .map-zoom-hint {
   padding: 8px 10px;
   min-width: 0;
   max-width: 100%;
+  max-height: 132px;
+  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 
@@ -7419,6 +7421,26 @@ html[data-theme='dark'] .room-badge--me {
   padding: 0 108px 0 46px;
   border-radius: 14px;
   font-size: 14px;
+}
+
+/* 여러 줄 본문(인스타·블로그 캡션·OCR 글자)을 줄바꿈 그대로 붙여넣을 수 있는 textarea — 높이는 JS 가 1~3줄로 맞춘다 */
+textarea.smart-input {
+  display: block;
+  height: auto;
+  min-height: 46px;
+  max-height: 116px;
+  padding: 11px 108px 11px 46px;
+  line-height: 1.42;
+  resize: none;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  text-align: left;
+}
+
+textarea.smart-input::placeholder {
+  line-height: 1.42;
 }
 
 .smart-inline-btn {

@@ -178,26 +178,40 @@ function firstUrlInText(value: string): string | null {
 
 /**
  * 공유 딥링크를 읽어 옵니다.
- * - 아이폰 단축어: ?add_url=<인코딩된 URL>
+ * - 아이폰 단축어: ?add_url=<인코딩된 URL> · ?add_text=<인코딩된 인스타·블로그 본문>
  * - 직접 링크·안드로이드 공유: ?url=<URL> · ?text=<"맛집 영상 https://..."> · ?title=<제목>
- * 안드로이드 앱(유튜브·인스타 등)에서 공유하면 URL 이 url 이 아니라 text 안에 섞여 오는 경우가 많으므로
- * text 에서 https:// 링크를 먼저 꺼내고, 링크가 없으면 text → title 순서로 검색어를 씁니다.
- * 읽은 뒤에는 add_url·url·text·title 파라미터를 주소창에서 지우고(새로고침 시 중복 실행 방지)
+ * add_text 는 URL 이 섞여 있어도 본문 전체를 자유 텍스트 파서로 넘기기 위해 kind: 'text' 로 돌려줍니다.
+ * 그 밖의 text·title 은 안드로이드 공유처럼 URL 이 섞여 오는 경우가 많아 https:// 링크를 먼저 꺼내고,
+ * 링크가 없으면 text → title 순서로 검색어로 씁니다.
+ * 읽은 뒤에는 add_url·add_text·url·text·title 파라미터를 주소창에서 지우고(새로고침 시 중복 실행 방지)
  * 나머지 쿼리·해시는 그대로 둡니다.
  */
-function takeAddUrlFromLocation(): string | null {
+function takeAddInputFromLocation(): { value: string; kind: 'url' | 'text' } | null {
   const params = new URLSearchParams(window.location.search)
   const rawAddUrl = (params.get('add_url') ?? '').trim()
+  const rawAddText = (params.get('add_text') ?? '').trim()
   const rawUrl = (params.get('url') ?? '').trim()
   const rawText = (params.get('text') ?? '').trim()
   const rawTitle = (params.get('title') ?? '').trim()
   let value = ''
+  let kind: 'url' | 'text' = 'url'
   if (rawAddUrl) value = rawAddUrl
-  else if (/^https?:\/\//i.test(rawUrl)) value = rawUrl
-  else if (rawText) value = firstUrlInText(rawText) ?? rawText
-  else if (rawTitle) value = firstUrlInText(rawTitle) ?? rawTitle
+  else if (rawAddText) {
+    value = rawAddText
+    kind = 'text'
+  } else if (/^https?:\/\//i.test(rawUrl)) value = rawUrl
+  else if (rawText) {
+    const url = firstUrlInText(rawText)
+    value = url ?? rawText
+    kind = url ? 'url' : 'text'
+  } else if (rawTitle) {
+    const url = firstUrlInText(rawTitle)
+    value = url ?? rawTitle
+    kind = url ? 'url' : 'text'
+  }
   if (!value) return null
   params.delete('add_url')
+  params.delete('add_text')
   params.delete('url')
   params.delete('text')
   params.delete('title')
@@ -207,7 +221,7 @@ function takeAddUrlFromLocation(): string | null {
     '',
     window.location.pathname + (search ? `?${search}` : '') + window.location.hash,
   )
-  return value
+  return { value, kind }
 }
 
 /**
@@ -445,16 +459,16 @@ export default function App() {
     if (incoming) setSharedPlace(incoming)
   }, [])
 
-  // 📲 공유 단축어(?add_url=...) 딥링크 — 앱에 들어오면 한 번 읽고 주소창에서 파라미터를 지운 뒤 장소 담기 모달을 연다
+  // 📲 공유 단축어(?add_url= · ?add_text=) 딥링크 — 앱에 들어오면 한 번 읽고 주소창에서 파라미터를 지운 뒤 장소 담기 모달을 연다
   useEffect(() => {
-    const incoming = takeAddUrlFromLocation()
+    const incoming = takeAddInputFromLocation()
     if (!incoming) return
     setDetailId(null)
     setQuickReviewId(null)
-    setPendingSmartQuery(incoming)
+    setPendingSmartQuery(incoming.value)
     setModal({ open: true, place: null })
     if (pathname !== '/') navigate('/')
-    showToast('공유한 링크로 장소를 채우고 있어요')
+    showToast(incoming.kind === 'text' ? '공유한 글에서 장소를 찾고 있어요' : '공유한 링크로 장소를 채우고 있어요')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
