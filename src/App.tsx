@@ -9,6 +9,7 @@ import { MapPage } from './components/MapPage'
 import { NearbyPage } from './components/NearbyPage'
 import { RoomsPage } from './components/RoomsPage'
 import { RoomBar } from './components/RoomBar'
+import { RoomBackHeader } from './components/RoomBackHeader'
 import { RoomModal } from './components/RoomModal'
 import { RoomRemoveModal } from './components/RoomRemoveModal'
 import { PlaceModal } from './components/PlaceModal'
@@ -239,6 +240,9 @@ export default function App() {
   const [rooms, setRooms] = useState<Room[]>([])
   // null 이면 🏠 내 장소(개인), 값이 있으면 그 공유방의 장소만 보여 준다 — 둘은 절대 섞이지 않는다
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
+  // `/rooms` 안에서 공유방 목록(RoomsPage, false)과 그 방의 모아보기(BoardPage, true) 중 어느 화면인지
+  // 방을 골라도 모아보기(/)로 튀지 않고 공유방 탭에 머문다
+  const [roomDetailOpen, setRoomDetailOpen] = useState(false)
   const [roomPlaces, setRoomPlaces] = useState<Place[]>([])
   // 공유방 모임원 투표 (`여기 갈래?`) — 지금 보고 있는 방의 표만 불러온다
   const [roomVotes, setRoomVotes] = useState<PlaceVote[]>([])
@@ -662,6 +666,16 @@ export default function App() {
     setActiveRoomId(roomId)
   }, [])
 
+  /** 공유방을 열어 `/rooms` 안의 그 방 모아보기(BoardPage)로 들어간다 — 모아보기(/)로 이동하지 않는다 */
+  const openRoomDetail = useCallback(
+    (roomId: string) => {
+      handleSelectRoom(roomId)
+      setRoomDetailOpen(true)
+      navigate('/rooms')
+    },
+    [handleSelectRoom, navigate],
+  )
+
   const openRoomModal = useCallback(
     (tab: RoomTab) => {
       if (!authUser) {
@@ -676,21 +690,21 @@ export default function App() {
   const handleRoomCreated = useCallback(
     (created: Room) => {
       void refreshRooms()
-      handleSelectRoom(created.id)
+      openRoomDetail(created.id)
       showToast(`「${created.emoji ? `${created.emoji} ` : ''}${created.name}」 방을 만들었어요 — 초대 링크로 친구를 불러 보세요`, {
         duration: 4000,
       })
     },
-    [refreshRooms, handleSelectRoom, showToast],
+    [refreshRooms, openRoomDetail, showToast],
   )
 
   const handleRoomJoined = useCallback(
     (joined: Room) => {
       void refreshRooms()
-      handleSelectRoom(joined.id)
+      openRoomDetail(joined.id)
       showToast(`「${joined.emoji ? `${joined.emoji} ` : ''}${joined.name}」 공유방에 참여했어요`)
     },
-    [refreshRooms, handleSelectRoom, showToast],
+    [refreshRooms, openRoomDetail, showToast],
   )
 
   const handleRoomLeft = useCallback(
@@ -777,7 +791,7 @@ export default function App() {
         clearPendingJoinCode()
         setPendingJoinCode(null)
         await refreshRooms()
-        handleSelectRoom(joined.id)
+        openRoomDetail(joined.id)
         showToast(`「${joined.emoji ? `${joined.emoji} ` : ''}${joined.name}」 공유방에 참여했어요`)
       } catch (err) {
         clearPendingJoinCode()
@@ -787,7 +801,7 @@ export default function App() {
         pendingJoinRef.current = false
       }
     })()
-  }, [pendingJoinCode, authUser, refreshRooms, handleSelectRoom, showToast])
+  }, [pendingJoinCode, authUser, refreshRooms, openRoomDetail, showToast])
 
   // 초대 코드를 갖고 아직 로그인 전이면 로그인 모달을 열어 안내한다
   useEffect(() => {
@@ -1482,21 +1496,29 @@ export default function App() {
   // 모아보기 ↔ 포토맵 탭을 오갈 때도 가볼 곳 위 / 다녀온 곳 아래로 한 번 정리
   const handleNavigate = useCallback(
     (to: string) => {
+      const target = to.replace(/\/+$/, '') || '/'
       normalizeOrder()
+      if (target === '/rooms') {
+        // 「공유방」 탭을 누르면 방 안에 있었더라도 공유방 목록(RoomsPage)부터 보여 준다
+        setRoomDetailOpen(false)
+      } else if (target === '/') {
+        // 「모아보기」 탭은 내 장소 전용 화면 — 보던 공유방이 있으면 activeRoomId 를 null 로 되돌린다
+        setRoomDetailOpen(false)
+        if (activeRoomIdRef.current) handleSelectRoom(null)
+      }
       navigate(to)
     },
-    [navigate, normalizeOrder],
+    [navigate, normalizeOrder, handleSelectRoom],
   )
 
-  /** 모바일 하단 탭바 「모아보기」 — 모아보기로 가고 상태 필터를 전체로 되돌린다 */
+  /** 모바일 하단 탭바 「모아보기」 — 공유방을 보고 있었더라도 내 장소로 돌아가고 상태 필터를 전체로 되돌린다 */
   const handleBoardHome = useCallback(() => {
-    if (pathname !== '/') {
-      handleNavigate('/')
-    } else {
-      normalizeOrder()
-    }
+    normalizeOrder()
+    setRoomDetailOpen(false)
+    if (activeRoomIdRef.current) handleSelectRoom(null)
+    if (pathname !== '/') navigate('/')
     setStatusFilter('all')
-  }, [pathname, handleNavigate, normalizeOrder])
+  }, [pathname, navigate, normalizeOrder, handleSelectRoom])
 
   /** 내 주변 「위치 찍기」 — 포토맵으로 가서 그 장소를 위치 찍기 모드로 연다 */
   const handlePickOnMap = useCallback(
@@ -1509,20 +1531,30 @@ export default function App() {
     [handleNavigate],
   )
 
-  /** 공유방 목록에서 방을 고르면 그 방으로 전환해 모아보기로 이동 */
+  /** 공유방 목록에서 방을 고르면 `/rooms` 안에 머문 채 그 방의 모아보기(BoardPage)로 들어간다 */
   const handleOpenRoomFromList = useCallback(
     (roomId: string) => {
-      handleSelectRoom(roomId)
-      handleNavigate('/')
+      normalizeOrder()
+      openRoomDetail(roomId)
     },
-    [handleSelectRoom, handleNavigate],
+    [normalizeOrder, openRoomDetail],
   )
+
+  /** 공유방 안 왼쪽 위 ← 공유방 버튼 — 보던 방은 activeRoomId 에 그대로 둔 채 공유방 목록으로 돌아간다 */
+  const handleBackToRoomList = useCallback(() => {
+    setRoomDetailOpen(false)
+  }, [])
 
   /** 「내 장소로 돌아가기」 — 개인 장소로 전환해 모아보기로 이동 */
   const handleGoPersonalPlaces = useCallback(() => {
     handleSelectRoom(null)
     handleNavigate('/')
   }, [handleSelectRoom, handleNavigate])
+
+  // 보고 있던 공유방이 사라지면(나가기·삭제·로그아웃) 방 화면을 닫고 공유방 목록으로 돌려보낸다
+  useEffect(() => {
+    if (!activeRoomId && roomDetailOpen) setRoomDetailOpen(false)
+  }, [activeRoomId, roomDetailOpen])
 
   /** 헤더의 해/달 아이콘 빠른 전환 — 지금 보이는 테마의 반대로 바로 바꾼다 */
   const handleToggleTheme = useCallback(() => {
@@ -1611,6 +1643,35 @@ export default function App() {
       editResetSignal={roomEditReset}
       suspended={roomRemove !== null}
       variant={variant}
+    />
+  )
+
+  /** 모아보기(BoardPage) — `inRoomTab` 이면 `/rooms` 안의 공유방 화면(뒤로가기 헤더 + 초대·멤버 버튼)으로 그린다 */
+  const renderBoardPage = (inRoomTab: boolean) => (
+    <BoardPage
+      places={activePlaces}
+      onToggleVisited={handleToggleVisited}
+      onOpenDetail={handleOpenDetail}
+      onAdd={handleAdd}
+      onDeletePlace={handleDeletePlace}
+      onReorderPlaces={handleReorderPlaces}
+      onNormalizeOrder={normalizeOrder}
+      onEditingChange={setBoardEditing}
+      statusFilter={statusFilter}
+      onStatusFilterChange={setStatusFilter}
+      onNotify={showToast}
+      roomBar={
+        inRoomTab && activeRoom ? (
+          <RoomBackHeader room={activeRoom} onBack={handleBackToRoomList} />
+        ) : activeRoomId ? (
+          renderRoomBar('board')
+        ) : null
+      }
+      roomContext={activeRoom ? { name: activeRoom.name, emoji: activeRoom.emoji } : null}
+      voteStats={voteStatsByPlace}
+      onVote={activeRoomId ? handleVote : undefined}
+      onOpenCourses={() => setCoursesOpen(true)}
+      onOpenRoomInfo={activeRoom ? () => openRoomModal('info') : undefined}
     />
   )
 
@@ -1733,40 +1794,27 @@ export default function App() {
             roomContext={activeRoom ? { name: activeRoom.name, emoji: activeRoom.emoji } : null}
           />
         ) : pathname === '/rooms' ? (
-          <RoomsPage
-            rooms={rooms}
-            activeRoomId={activeRoomId}
-            activeRoom={activeRoom}
-            isLoggedIn={Boolean(authUser)}
-            isSupabaseConfigured={isSupabaseConfigured}
-            currentUserId={authUser?.id ?? null}
-            onSelectRoom={handleOpenRoomFromList}
-            onGoHome={handleGoPersonalPlaces}
-            onCreateRoom={() => openRoomModal('create')}
-            onJoinRoom={() => openRoomModal('join')}
-            onLogin={() => setLoginOpen(true)}
-            onReorderRooms={handleReorderRooms}
-            onRequestRemoveRoom={requestRoomRemove}
-          />
+          roomDetailOpen && activeRoom ? (
+            renderBoardPage(true)
+          ) : (
+            <RoomsPage
+              rooms={rooms}
+              activeRoomId={activeRoomId}
+              activeRoom={activeRoom}
+              isLoggedIn={Boolean(authUser)}
+              isSupabaseConfigured={isSupabaseConfigured}
+              currentUserId={authUser?.id ?? null}
+              onSelectRoom={handleOpenRoomFromList}
+              onGoHome={handleGoPersonalPlaces}
+              onCreateRoom={() => openRoomModal('create')}
+              onJoinRoom={() => openRoomModal('join')}
+              onLogin={() => setLoginOpen(true)}
+              onReorderRooms={handleReorderRooms}
+              onRequestRemoveRoom={requestRoomRemove}
+            />
+          )
         ) : (
-          <BoardPage
-            places={activePlaces}
-            onToggleVisited={handleToggleVisited}
-            onOpenDetail={handleOpenDetail}
-            onAdd={handleAdd}
-            onDeletePlace={handleDeletePlace}
-            onReorderPlaces={handleReorderPlaces}
-            onNormalizeOrder={normalizeOrder}
-            onEditingChange={setBoardEditing}
-            statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
-            onNotify={showToast}
-            roomBar={activeRoomId ? renderRoomBar('board') : null}
-            roomContext={activeRoom ? { name: activeRoom.name, emoji: activeRoom.emoji } : null}
-            voteStats={voteStatsByPlace}
-            onVote={activeRoomId ? handleVote : undefined}
-            onOpenCourses={() => setCoursesOpen(true)}
-          />
+          renderBoardPage(false)
         )}
       </main>
 
