@@ -13,7 +13,7 @@ interface RoomsPageProps {
   isSupabaseConfigured?: boolean
   /** 현재 로그인한 사용자 id — 방장(삭제)과 참여자(나가기)를 구분한다 */
   currentUserId?: string | null
-  /** 공유방을 고르면 그 방으로 전환해 모아보기로 이동 */
+  /** 공유방을 고르면 `/rooms` 안에서 그 방의 모아보기(BoardPage)를 연다 */
   onSelectRoom: (roomId: string) => void
   /** 「내 장소로 돌아가기」 — 개인 장소로 전환해 모아보기로 이동 */
   onGoHome: () => void
@@ -569,7 +569,7 @@ export function RoomsPage({
                         onClick={() => handleRowClick(room)}
                         onContextMenu={(e) => e.preventDefault()}
                         data-testid={`room-row-${room.id}`}
-                        aria-label={`${room.name} 공유방 모아보기로 보기`}
+                        aria-label={`${room.name} 공유방 열기`}
                       >
                         <span className="room-row-emoji" aria-hidden="true">
                           {room.emoji || '👥'}
@@ -619,8 +619,8 @@ export function RoomsPage({
           </div>
 
           <p className="rooms-home-hint">
-            공유방을 누르면 그 방의 장소를 모아보기로 보여 드려요. 모아보기·포토맵 위쪽의 방 전환 줄이나 이 화면의
-            「내 장소로 돌아가기」로 언제든 개인 장소로 돌아올 수 있어요.
+            공유방을 누르면 그 방의 장소를 이 공유방 메뉴 안에서 보여 드려요. 방 화면 왼쪽 위 「공유방」 버튼으로 언제든 목록으로
+            돌아올 수 있고, 하단 「모아보기」를 누르면 내 장소만 보여 드려요.
           </p>
         </>
       )}

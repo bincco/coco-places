@@ -29,6 +29,7 @@ import {
   FilterIcon,
   InboxIcon,
   ListViewIcon,
+  PeopleIcon,
   PinIcon,
   ResetIcon,
   SearchIcon,
@@ -62,6 +63,8 @@ interface BoardPageProps {
   onVote?: (placeId: string, vote: VoteKind) => void
   /** 히어로 `나들이 코스` 버튼 — App 의 코스 모달을 연다 */
   onOpenCourses?: () => void
+  /** 공유방 맥락일 때 히어로에 `초대·멤버` 버튼을 보여 주고, 누르면 App 의 방 정보·초대 모달(openRoomModal('info'))을 연다 */
+  onOpenRoomInfo?: () => void
 }
 
 export type StatusFilter = 'all' | PlaceStatus
@@ -192,6 +195,7 @@ export function BoardPage({
   voteStats = null,
   onVote,
   onOpenCourses,
+  onOpenRoomInfo,
 }: BoardPageProps) {
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -910,6 +914,18 @@ export function BoardPage({
               onClick={onOpenCourses}
             >
               <CourseIcon size={15} /> 나들이 코스
+            </button>
+          )}
+          {onOpenRoomInfo && (
+            <button
+              type="button"
+              className="hero-recommend-btn hero-invite-btn"
+              data-testid="room-info-open"
+              onClick={onOpenRoomInfo}
+              aria-label="공유방 초대·멤버 보기"
+              title="초대 링크·코드와 멤버 보기"
+            >
+              <PeopleIcon size={15} strokeWidth={1.9} /> 초대·멤버
             </button>
           )}
         </div>
