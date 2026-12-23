@@ -10,6 +10,15 @@ import { CoverFallback } from './CoverFallback'
 import { MapPicker, RegionMapButton } from './MapPicker'
 import { CloseIcon, CourseIcon, FilterIcon, PencilIcon, PinIcon, ResetIcon, SearchIcon } from './Icons'
 import { PLACE_SEARCH_PLACEHOLDER, matchesPlaceSearch } from '../lib/search'
+import { isInKorea, kakaoLevelToZoom, leafletZoomToKakaoLevel, loadKakaoMapsSdk } from '../lib/kakaoMaps'
+import type {
+  KakaoCustomOverlay,
+  KakaoLatLng,
+  KakaoMap,
+  KakaoMouseEvent,
+  KakaoNamespace,
+  KakaoPolyline,
+} from '../lib/kakaoMaps'
 
 interface MapPageProps {
   places: Place[]
@@ -35,6 +44,11 @@ type MapStatusFilter = 'all' | PlaceStatus
 
 /** 이 줌 이상으로 확대하면 폴라로이드 사진 핀, 그보다 축소하면 작은 고정핀으로 표시 */
 const POLAROID_MIN_ZOOM = 13
+
+/** 카카오맵 JavaScript 키(브라우저 번들에 공개되는 클라이언트 키) — 없으면 기존 Leaflet/CARTO 지도를 쓴다 */
+const KAKAO_JS_KEY = String(import.meta.env.VITE_KAKAO_JS_KEY ?? '').trim()
+/** 지도 엔진 — 카카오 SDK 로드 전·실패·국내 좌표 없음이면 leaflet 유지 */
+type MapEngine = 'leaflet' | 'kakao'
 
 /**
  * CARTO Basemaps 는 2026-09-25 부터 raster 타일에 API 키를 요구한다.
@@ -206,6 +220,15 @@ export function MapPage({
   const didFitRef = useRef(false)
   /** 마지막으로 화면을 맞춘 코스 서명 — 같은 코스에서 목록만 바뀔 때 지도를 다시 흔들지 않는다 */
   const courseFitRef = useRef('')
+  /** 지도 엔진: 카카오 SDK 가 준비되면 kakao, 아니면 기존 Leaflet */
+  const [engine, setEngine] = useState<MapEngine>('leaflet')
+  const engineRef = useRef<MapEngine>('leaflet')
+  engineRef.current = engine
+  const kakaoNsRef = useRef<KakaoNamespace | null>(null)
+  const kakaoMapRef = useRef<KakaoMap | null>(null)
+  const kakaoMarkersRef = useRef<Map<string, KakaoCustomOverlay>>(new Map())
+  const kakaoCourseOverlaysRef = useRef<KakaoCustomOverlay[]>([])
+  const kakaoCourseLineRef = useRef<KakaoPolyline | null>(null)
 
   const [mapStatus, setMapStatus] = useState<MapStatusFilter>('all')
   const [mapRegion, setMapRegion] = useState('all')
@@ -224,6 +247,8 @@ export function MapPage({
   placesRef.current = places
   const placingIdRef = useRef<string | null>(null)
   placingIdRef.current = placingId
+  const selectedIdRef = useRef<string | null>(null)
+  selectedIdRef.current = selectedId
   const onUpdateRef = useRef(onUpdatePlace)
   onUpdateRef.current = onUpdatePlace
 
@@ -289,9 +314,37 @@ export function MapPage({
     [places, placingId],
   )
 
+  const panMapTo = (lat: number, lng: number) => {
+    const kakao = kakaoNsRef.current
+    const kakaoMap = kakaoMapRef.current
+    if (engineRef.current === 'kakao' && kakao && kakaoMap) {
+      kakaoMap.panTo(new kakao.maps.LatLng(lat, lng))
+      return
+    }
+    mapRef.current?.panTo([lat, lng])
+  }
+
+  /** 지정 좌표로 지도를 옮기고 최소 Zoom(Leaflet 기준)까지는 확대해 둔다 */
+  const focusMapAt = (lat: number, lng: number, minZoom: number) => {
+    const kakao = kakaoNsRef.current
+    const kakaoMap = kakaoMapRef.current
+    if (engineRef.current === 'kakao' && kakao && kakaoMap) {
+      const targetLevel = Math.min(leafletZoomToKakaoLevel(minZoom), kakaoMap.getLevel())
+      kakaoMap.setLevel(targetLevel)
+      kakaoMap.setCenter(new kakao.maps.LatLng(lat, lng))
+      return
+    }
+    const map = mapRef.current
+    if (map) map.setView([lat, lng], Math.max(map.getZoom(), minZoom), { animate: false })
+  }
+
   const handleMapClick = (lat: number, lng: number) => {
     const placing = placingIdRef.current
-    if (!placing) return
+    if (!placing) {
+      // 위치 찍기 모드가 아닐 때 지도 빈 곳을 누르면 열린 핀 미리보기 카드를 닫는다
+      if (selectedIdRef.current) setSelectedId(null)
+      return
+    }
     const target = placesRef.current.find((p) => p.id === placing)
     if (!target) {
       setPlacingId(null)
@@ -305,7 +358,7 @@ export function MapPage({
     if (target.status === 'wish') setMapStatus((prev) => (prev === 'visited' ? 'all' : prev))
     else setMapStatus((prev) => (prev === 'wish' ? 'all' : prev))
     setNotice(`「${target.title}」 위치를 지도에 꽂았어요`)
-    mapRef.current?.panTo([lat, lng])
+    panMapTo(lat, lng)
   }
   const onMapClickRef = useRef(handleMapClick)
   onMapClickRef.current = handleMapClick
@@ -321,10 +374,126 @@ export function MapPage({
   const onPinClickRef = useRef(handlePinClick)
   onPinClickRef.current = handlePinClick
 
-  // 1) Leaflet 지도 초기화 (leaflet 직접 사용 — react-leaflet 의존성 없음)
+  /** 카카오 지도의 LatLngBounds 로 핀·코스 전체가 보이게 맞춘다 (Leaflet fitBounds.pad(maxZoom) 대응) */
+  const fitKakaoBounds = (points: { lat: number; lng: number }[], padRatio: number, maxLevel: number) => {
+    const kakao = kakaoNsRef.current
+    const map = kakaoMapRef.current
+    if (!kakao || !map || points.length === 0) return
+    let minLat = Infinity
+    let maxLat = -Infinity
+    let minLng = Infinity
+    let maxLng = -Infinity
+    for (const p of points) {
+      if (p.lat < minLat) minLat = p.lat
+      if (p.lat > maxLat) maxLat = p.lat
+      if (p.lng < minLng) minLng = p.lng
+      if (p.lng > maxLng) maxLng = p.lng
+    }
+    const latSpan = maxLat - minLat
+    const lngSpan = maxLng - minLng
+    const latPad = Math.max(latSpan * padRatio, 0.004)
+    const lngPad = Math.max(lngSpan * padRatio, 0.004)
+    const bounds = new kakao.maps.LatLngBounds()
+    bounds.extend(new kakao.maps.LatLng(minLat - latPad, minLng - lngPad))
+    bounds.extend(new kakao.maps.LatLng(maxLat + latPad, maxLng + lngPad))
+    map.setBounds(bounds)
+    // Leaflet fitBounds 의 maxZoom 처럼 — 너무 가까이 확대됐으면(레벨이 작으면) 최대 확대 레벨로 제한
+    if (map.getLevel() < maxLevel) map.setLevel(maxLevel)
+  }
+
+  // 0) 카카오맵 SDK 동적 로드 — JavaScript 키가 있고 국내 좌표가 있을 때만 시도, 실패하면 Leaflet 유지
+  const kakaoCandidates = useMemo(() => {
+    if (!KAKAO_JS_KEY) return false
+    const coords = places.filter((p): p is PinnedPlace => p.lat !== null && p.lng !== null)
+    if (coords.length > 0 && !coords.some((p) => isInKorea(p.lat, p.lng))) return false
+    return true
+  }, [places])
+
   useEffect(() => {
+    if (!kakaoCandidates) return
+    let cancelled = false
+    loadKakaoMapsSdk(KAKAO_JS_KEY)
+      .then((kakao) => {
+        if (cancelled) return
+        kakaoNsRef.current = kakao
+        setEngine('kakao')
+      })
+      .catch((err) => {
+        if (cancelled) return
+        console.warn('[코코플레이스] 카카오맵 SDK 를 불러오지 못해 기존 지도(CARTO)로 표시합니다:', err)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kakaoCandidates])
+
+  // 국내 좌표가 모두 사라지면(해외만 남으면) 기존 Leaflet 지도로 돌아간다
+  useEffect(() => {
+    if (!kakaoCandidates && engine === 'kakao') setEngine('leaflet')
+  }, [kakaoCandidates, engine])
+
+  // 1-a) 카카오맵 초기화 — engine 이 kakao 로 바뀌면 기존 Leaflet 정리 위에 같은 자리에 만든다
+  useEffect(() => {
+    if (engine !== 'kakao') return
+    const el = containerRef.current
+    const kakao = kakaoNsRef.current
+    if (!el || !kakao) return
+
+    el.innerHTML = ''
+    const host = document.createElement('div')
+    host.className = 'kakao-host'
+    el.appendChild(host)
+
+    didFitRef.current = false
+    courseFitRef.current = ''
+
+    const map = new kakao.maps.Map(host, {
+      center: new kakao.maps.LatLng(35.95, 128.1),
+      level: leafletZoomToKakaoLevel(8),
+    })
+    kakaoMapRef.current = map
+    setZoomLevel(kakaoLevelToZoom(map.getLevel()))
+
+    const handleZoom = () => setZoomLevel(kakaoLevelToZoom(map.getLevel()))
+    const handleClick = (e: KakaoMouseEvent) => {
+      const latlng: KakaoLatLng | undefined = e?.latLng
+      if (!latlng) return
+      onMapClickRef.current(latlng.getLat(), latlng.getLng())
+    }
+    kakao.maps.event.addListener(map, 'zoomend', handleZoom)
+    kakao.maps.event.addListener(map, 'zoom_changed', handleZoom)
+    kakao.maps.event.addListener(map, 'click', handleClick)
+
+    const resizeTimer = window.setTimeout(() => {
+      if (kakaoMapRef.current === map) map.relayout()
+    }, 150)
+
+    return () => {
+      window.clearTimeout(resizeTimer)
+      kakao.maps.event.removeListener(map, 'zoomend', handleZoom)
+      kakao.maps.event.removeListener(map, 'zoom_changed', handleZoom)
+      kakao.maps.event.removeListener(map, 'click', handleClick)
+      kakaoMarkersRef.current.forEach((overlay) => overlay.setMap(null))
+      kakaoMarkersRef.current.clear()
+      kakaoCourseOverlaysRef.current.forEach((overlay) => overlay.setMap(null))
+      kakaoCourseOverlaysRef.current = []
+      kakaoCourseLineRef.current?.setMap(null)
+      kakaoCourseLineRef.current = null
+      el.innerHTML = ''
+      kakaoMapRef.current = null
+      didFitRef.current = false
+      courseFitRef.current = ''
+    }
+  }, [engine])
+
+  // 1) Leaflet 지도 초기화 (leaflet 직접 사용 — react-leaflet 의존성 없음) — 카카오 SDK 로드 전·실패 시의 기본 지도
+  useEffect(() => {
+    if (engine !== 'leaflet') return
     const el = containerRef.current
     if (!el) return
+    el.innerHTML = ''
+    didFitRef.current = false
+    courseFitRef.current = ''
 
     const map = L.map(el, {
       zoomControl: false,
@@ -441,22 +610,63 @@ export function MapPage({
       courseFitRef.current = ''
       didFitRef.current = false
     }
-  }, [])
+  }, [engine])
 
   // 2) 첫 로드 시 핀 전체가 보이도록 지도 범위 맞춤
   useEffect(() => {
-    const map = mapRef.current
-    if (!map || didFitRef.current) return
+    if (didFitRef.current) return
     const withCoords = places.filter((p): p is PinnedPlace => p.lat !== null && p.lng !== null)
     if (withCoords.length === 0) return
+    if (engine === 'kakao') {
+      const map = kakaoMapRef.current
+      if (!map) return
+      didFitRef.current = true
+      fitKakaoBounds(withCoords, 0.35, leafletZoomToKakaoLevel(12))
+      setZoomLevel(kakaoLevelToZoom(map.getLevel()))
+      return
+    }
+    const map = mapRef.current
+    if (!map) return
     didFitRef.current = true
     const bounds = L.latLngBounds(withCoords.map((p) => [p.lat, p.lng] as [number, number]))
     map.fitBounds(bounds.pad(0.35), { maxZoom: 12, animate: false })
     setZoomLevel(map.getZoom())
-  }, [places])
+  }, [places, engine])
 
   // 3) 줌 레벨에 따라 핀 마커 동기화 — 축소 시 작은 고정핀, 확대 시 폴라로이드 사진 핀
   useEffect(() => {
+    if (engine === 'kakao') {
+      const kakao = kakaoNsRef.current
+      const map = kakaoMapRef.current
+      if (!kakao || !map) return
+      kakaoMarkersRef.current.forEach((overlay) => overlay.setMap(null))
+      kakaoMarkersRef.current.clear()
+
+      const useCompact = zoomLevel < POLAROID_MIN_ZOOM
+      pinnedPlaces.forEach((p) => {
+        const active = p.id === selectedId
+        const root = document.createElement('div')
+        root.className = useCompact ? 'cp-pin-root cp-pin-root--compact' : 'cp-pin-root'
+        root.style.width = useCompact ? '30px' : '96px'
+        root.style.height = useCompact ? '38px' : '122px'
+        root.innerHTML = useCompact ? buildCompactPinHtml(p, active) : buildPolaroidHtml(p, active)
+        root.addEventListener('click', (event) => {
+          event.stopPropagation()
+          onPinClickRef.current(p)
+        })
+        const overlay = new kakao.maps.CustomOverlay({
+          position: new kakao.maps.LatLng(p.lat, p.lng),
+          content: root,
+          xAnchor: 0.5,
+          yAnchor: useCompact ? 36 / 38 : 118 / 122,
+          zIndex: active ? 2100 : 100,
+          clickable: true,
+        })
+        overlay.setMap(map)
+        kakaoMarkersRef.current.set(p.id, overlay)
+      })
+      return
+    }
     const map = mapRef.current
     if (!map) return
     if (!markersLayerRef.current) {
@@ -494,7 +704,7 @@ export function MapPage({
       marker.addTo(layer)
       markersRef.current.set(p.id, marker)
     })
-  }, [pinnedPlaces, selectedId, zoomLevel])
+  }, [engine, pinnedPlaces, selectedId, zoomLevel])
 
   // 3-1) 나들이 코스 동선 — 숫자 핀 1, 2, 3을 순서대로 찍고 점선으로 잇는다 (코스 장소는 스냅샷 좌표로도 그린다)
   const coursePoints = useMemo(() => {
@@ -510,6 +720,59 @@ export function MapPage({
     : ''
 
   useEffect(() => {
+    if (engine === 'kakao') {
+      const kakao = kakaoNsRef.current
+      const map = kakaoMapRef.current
+      if (!kakao || !map) return
+      kakaoCourseOverlaysRef.current.forEach((overlay) => overlay.setMap(null))
+      kakaoCourseOverlaysRef.current = []
+      kakaoCourseLineRef.current?.setMap(null)
+      kakaoCourseLineRef.current = null
+      if (coursePoints.length === 0) return
+
+      const path = coursePoints.map((p) => new kakao.maps.LatLng(p.lat, p.lng))
+      if (path.length >= 2) {
+        // 코랄 점선 — Leaflet dashArray '1 10' · lineCap round 와 같은 둥근 점선 느낌.
+        // 카카오 SDK 실측: strokeStyle 'dotted' 는 이 버전에서 실선으로 그려지고, 'dashed' 가 0.4px·7.6px 간격 둥근 점선으로 나온다
+        kakaoCourseLineRef.current = new kakao.maps.Polyline({
+          map,
+          path,
+          strokeWeight: 4,
+          strokeColor: '#D94E28',
+          strokeOpacity: 0.9,
+          strokeStyle: 'dashed',
+          zIndex: 3000,
+        })
+      }
+      coursePoints.forEach((p, idx) => {
+        const root = document.createElement('div')
+        root.className = 'cp-course-pin-root'
+        root.style.width = '38px'
+        root.style.height = '38px'
+        root.innerHTML = `<div class="cp-course-pin" data-course-order="${p.order}" title="${escapeHtml(p.title)}"><span>${p.order}</span></div>`
+        root.addEventListener('click', (event) => {
+          event.stopPropagation()
+          const live = placesRef.current.find((pl) => pl.id === p.placeId)
+          if (live) setSelectedId(live.id)
+        })
+        const overlay = new kakao.maps.CustomOverlay({
+          position: path[idx],
+          content: root,
+          xAnchor: 0.5,
+          yAnchor: 0.5,
+          zIndex: 3100,
+          clickable: true,
+        })
+        overlay.setMap(map)
+        kakaoCourseOverlaysRef.current.push(overlay)
+      })
+      if (courseFitRef.current !== courseSignature) {
+        courseFitRef.current = courseSignature
+        fitKakaoBounds(coursePoints, 0.3, leafletZoomToKakaoLevel(14))
+        setZoomLevel(kakaoLevelToZoom(map.getLevel()))
+      }
+      return
+    }
     const map = mapRef.current
     if (!map) return
     if (!courseLayerRef.current) {
@@ -551,7 +814,7 @@ export function MapPage({
       map.fitBounds(L.latLngBounds(latlngs).pad(0.3), { maxZoom: 14, animate: false })
       setZoomLevel(map.getZoom())
     }
-  }, [coursePoints, courseSignature])
+  }, [engine, coursePoints, courseSignature])
 
   // 4) 안내 문구 자동 숨김
   useEffect(() => {
@@ -595,8 +858,7 @@ export function MapPage({
     setSelectedId(null)
     setDrawerOpen(false)
     if (target.lat !== null && target.lng !== null) {
-      const map = mapRef.current
-      if (map) map.setView([target.lat, target.lng], Math.max(map.getZoom(), 14), { animate: false })
+      focusMapAt(target.lat, target.lng, 14)
     }
     onInitialPlacingConsumed?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -613,9 +875,35 @@ export function MapPage({
       <div className="map-stage">
         <div
           ref={containerRef}
-          className={`leaflet-host${placingId ? ' placing-mode' : ''}`}
+          className={`leaflet-host${engine === 'kakao' ? ' kakao-host' : ''}${placingId ? ' placing-mode' : ''}`}
           data-zoom={zoomLevel}
+          data-engine={engine}
         />
+
+        {engine === 'kakao' && (
+          <div className="kakao-zoom-control" role="group" aria-label="지도 확대·축소">
+            <button
+              type="button"
+              aria-label="확대"
+              onClick={() => {
+                const map = kakaoMapRef.current
+                if (map) map.setLevel(Math.max(1, map.getLevel() - 1))
+              }}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="축소"
+              onClick={() => {
+                const map = kakaoMapRef.current
+                if (map) map.setLevel(Math.min(14, map.getLevel() + 1))
+              }}
+            >
+              −
+            </button>
+          </div>
+        )}
 
         <div className="map-top-layer">
           {roomBar}
