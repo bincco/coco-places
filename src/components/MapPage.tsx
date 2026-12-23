@@ -602,6 +602,8 @@ export function MapPage({
       fallbackTimers.forEach((timer) => window.clearTimeout(timer))
       map.off()
       map.remove()
+      // Leaflet 이 컨테이너에 붙인 클래스 정리 — 카카오맵으로 넘어간 뒤 `.leaflet-container` 로 남지 않게
+      el.classList.remove('leaflet-container', 'leaflet-touch', 'leaflet-fade-anim', 'leaflet-grab', 'leaflet-touch-drag', 'leaflet-touch-zoom')
       mapRef.current = null
       activeTileLayer = null
       markersLayerRef.current = null
@@ -875,7 +877,7 @@ export function MapPage({
       <div className="map-stage">
         <div
           ref={containerRef}
-          className={`leaflet-host${engine === 'kakao' ? ' kakao-host' : ''}${placingId ? ' placing-mode' : ''}`}
+          className={`leaflet-host${placingId ? ' placing-mode' : ''}`}
           data-zoom={zoomLevel}
           data-engine={engine}
         />
