@@ -252,6 +252,8 @@ export default function App() {
   const coursesRef = useRef(courses)
   coursesRef.current = courses
   const [coursesOpen, setCoursesOpen] = useState(false)
+  // 공유방 목록의 코스 카드에서 열었을 때 그 코스로 스크롤·강조할 id
+  const [courseFocusId, setCourseFocusId] = useState<string | null>(null)
   // 포토맵에서 동선을 보여 줄 코스 id (null 이면 표시 안 함)
   const [mapCourseId, setMapCourseId] = useState<string | null>(null)
   /** 코스 원격 합치기를 이미 마친 사용자 id */
@@ -288,6 +290,11 @@ export default function App() {
     () => courses.slice().sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')),
     [courses],
   )
+  // 공유방 목록 아래 「모임 나들이 코스」 바로가기 — 참여 중인 공유방에 속한 코스만
+  const roomCourses = useMemo(() => {
+    const ids = new Set(rooms.map((room) => room.id))
+    return sortedCourses.filter((course) => course.room_id && ids.has(course.room_id))
+  }, [sortedCourses, rooms])
   // 포토맵에서 동선을 보여 주는 코스 — 목록에서 지워지면 자동으로 사라진다
   const mapCourse = useMemo(
     () => (mapCourseId ? courses.find((c) => c.id === mapCourseId) ?? null : null),
@@ -1066,6 +1073,7 @@ export default function App() {
   const handleViewCourseOnMap = useCallback(
     (course: Course) => {
       setCoursesOpen(false)
+      setCourseFocusId(null)
       setDetailId(null)
       setQuickReviewId(null)
       setMapCourseId(course.id)
@@ -1540,16 +1548,20 @@ export default function App() {
     [normalizeOrder, openRoomDetail],
   )
 
+  /** 공유방 목록의 「모임 나들이 코스」 카드 — 그 공유방 맥락으로 나들이 코스 모달을 바로 연다 */
+  const handleOpenRoomCourse = useCallback(
+    (course: Course) => {
+      if (course.room_id) handleSelectRoom(course.room_id)
+      setCourseFocusId(course.id)
+      setCoursesOpen(true)
+    },
+    [handleSelectRoom],
+  )
+
   /** 공유방 안 왼쪽 위 ← 공유방 버튼 — 보던 방은 activeRoomId 에 그대로 둔 채 공유방 목록으로 돌아간다 */
   const handleBackToRoomList = useCallback(() => {
     setRoomDetailOpen(false)
   }, [])
-
-  /** 「내 장소로 돌아가기」 — 개인 장소로 전환해 모아보기로 이동 */
-  const handleGoPersonalPlaces = useCallback(() => {
-    handleSelectRoom(null)
-    handleNavigate('/')
-  }, [handleSelectRoom, handleNavigate])
 
   // 보고 있던 공유방이 사라지면(나가기·삭제·로그아웃) 방 화면을 닫고 공유방 목록으로 돌려보낸다
   useEffect(() => {
@@ -1670,7 +1682,10 @@ export default function App() {
       roomContext={activeRoom ? { name: activeRoom.name, emoji: activeRoom.emoji } : null}
       voteStats={voteStatsByPlace}
       onVote={activeRoomId ? handleVote : undefined}
-      onOpenCourses={() => setCoursesOpen(true)}
+      onOpenCourses={() => {
+        setCourseFocusId(null)
+        setCoursesOpen(true)
+      }}
       onOpenRoomInfo={activeRoom ? () => openRoomModal('info') : undefined}
     />
   )
@@ -1799,18 +1814,17 @@ export default function App() {
           ) : (
             <RoomsPage
               rooms={rooms}
-              activeRoomId={activeRoomId}
-              activeRoom={activeRoom}
               isLoggedIn={Boolean(authUser)}
               isSupabaseConfigured={isSupabaseConfigured}
               currentUserId={authUser?.id ?? null}
               onSelectRoom={handleOpenRoomFromList}
-              onGoHome={handleGoPersonalPlaces}
               onCreateRoom={() => openRoomModal('create')}
               onJoinRoom={() => openRoomModal('join')}
               onLogin={() => setLoginOpen(true)}
               onReorderRooms={handleReorderRooms}
               onRequestRemoveRoom={requestRoomRemove}
+              roomCourses={roomCourses}
+              onOpenCourse={handleOpenRoomCourse}
             />
           )
         ) : (
@@ -1835,13 +1849,17 @@ export default function App() {
 
       <CoursesModal
         open={coursesOpen}
-        onClose={() => setCoursesOpen(false)}
+        onClose={() => {
+          setCoursesOpen(false)
+          setCourseFocusId(null)
+        }}
         courses={sortedCourses}
         places={activePlaces}
         activeRoomId={activeRoomId}
         activeRoom={activeRoom}
         rooms={rooms}
         userId={authUser?.id ?? null}
+        focusCourseId={courseFocusId}
         onSaveCourse={handleSaveCourse}
         onDeleteCourse={handleDeleteCourse}
         onViewOnMap={handleViewCourseOnMap}

@@ -8987,63 +8987,6 @@ html[data-theme='dark'] .nearby-notice--error {
 }
 
 /* -------- 공유방 -------- */
-.rooms-current {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 4px 12px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--fill);
-}
-
-.rooms-current--room {
-  flex-wrap: wrap;
-  justify-content: space-between;
-  background: var(--accent-soft);
-}
-
-.rooms-current-icon {
-  flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 12px;
-  background: var(--card);
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rooms-current-text {
-  flex: 1 1 170px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.rooms-current-text strong {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  line-height: 1.35;
-}
-
-.rooms-current-text span {
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--quiet);
-}
-
-.rooms-go-home-btn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
 .room-list {
   list-style: none;
   margin: 0 4px 12px;
@@ -9075,10 +9018,6 @@ html[data-theme='dark'] .nearby-notice--error {
 
 .room-row:active {
   transform: scale(0.99);
-}
-
-.room-row.is-current {
-  border-color: var(--accent);
 }
 
 .room-row-emoji {
@@ -9114,16 +9053,6 @@ html[data-theme='dark'] .nearby-notice--error {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.room-row-badge {
-  flex-shrink: 0;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 10.5px;
-  font-weight: 800;
 }
 
 .room-row-meta {
@@ -9217,20 +9146,169 @@ html[data-theme='dark'] .rooms-action-btn--primary {
   color: #ffffff;
 }
 
-html[data-theme='dark'] .rooms-current {
+/* 모임 새 소식 · 모임 나들이 코스 바로가기 (공유방 목록 아래) */
+.rooms-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 2px 4px 24px;
+  min-width: 0;
+}
+
+.rooms-section {
+  min-width: 0;
+}
+
+.rooms-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px 8px;
+  color: var(--accent);
+}
+
+.rooms-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.rooms-section-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--quiet);
+}
+
+.rooms-news-card {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+
+.rooms-news-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 120ms ease-out;
+}
+
+.rooms-news-item + .rooms-news-item {
+  border-top: 1px solid var(--line);
+}
+
+.rooms-news-item:hover,
+.rooms-news-item:active {
   background: var(--fill);
 }
 
-html[data-theme='dark'] .rooms-current--room {
-  background: var(--accent-soft);
+.rooms-news-emoji,
+.rooms-course-emoji {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--fill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
 }
 
-.rooms-home-hint {
-  margin: 0 4px 4px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--quiet);
+.rooms-news-text,
+.rooms-course-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rooms-news-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--text);
   word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.rooms-news-meta,
+.rooms-course-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--quiet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rooms-news-arrow,
+.rooms-course-arrow {
+  flex-shrink: 0;
+  color: var(--faint);
+}
+
+.rooms-course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rooms-course-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  font-family: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    border-color 150ms ease-out,
+    transform 80ms ease-out;
+}
+
+.rooms-course-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.rooms-course-card:active {
+  transform: scale(0.99);
+}
+
+.rooms-course-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ============================================================
@@ -9318,15 +9396,6 @@ html[data-theme='dark'] .rooms-current--room {
 
 .room-swipe-action-label {
   white-space: nowrap;
-}
-
-.rooms-gesture-hint {
-  margin: -4px 4px 10px;
-  font-size: 11.5px;
-  line-height: 1.5;
-  font-weight: 600;
-  color: var(--quiet);
-  word-break: keep-all;
 }
 
 /* 순서 변경 드래그 중 — 글자 선택·스크롤 튐 방지 */
@@ -11803,6 +11872,11 @@ html[data-theme='dark'] .board-hero-tools .board-tool-btn.open::before {
   background: var(--card);
   box-shadow: var(--shadow-soft);
   min-width: 0;
+}
+
+.course-card.is-focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-soft);
 }
 
 .course-card-head {
