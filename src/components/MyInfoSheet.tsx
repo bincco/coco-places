@@ -58,8 +58,11 @@ interface UserMeta {
   picture?: string
 }
 
-/** 사용자가 만든 iCloud 단축어「📍 코코플레이스 담기」 — 버튼 한 번으로 단축어 앱에 추가 */
+/** 사용자가 만든 iCloud 단축어「🔗 링크로 코코플레이스 담기」 — 링크 공유용 (기존 URL 유지) */
 export const SHORTCUT_ICLOUD_URL = 'https://www.icloud.com/shortcuts/daf1b5bbf0cb4d2a982bbd8b5275c408'
+
+/** 사용자가 만든 iCloud 단축어「📸 캡처로 코코플레이스 담기」 — 화면 캡처 글자 읽기용 */
+export const SHORTCUT_CAPTURE_ICLOUD_URL = 'https://www.icloud.com/shortcuts/8386895d83d54e17acc50fe5548a139f'
 
 /** 안드로이드(갤럭시 등) 기기인지 — navigator.userAgent 의 'Android' 로 판단한다 */
 export function isAndroidDevice(): boolean {
@@ -243,19 +246,40 @@ export function MyInfoSheet({
                 </span>
                 <strong className="myinfo-shortcut-heading">인스타·유튜브·네이버에서 공유해서 바로 담기</strong>
                 <p className="myinfo-shortcut-desc">
-                  인스타·유튜브·네이버에서 공유 → &apos;📍 코코플레이스 담기&apos;로 바로 저장할 수 있어요.
+                  아이폰 단축어를 추가해 두면 공유 화면에서 코코플레이스를 골라 장소를 바로 담을 수 있어요. 담는
+                  방법에 맞는 단축어를 골라 추가해 주세요.
                 </p>
               </div>
-              <a
-                className="btn btn-key myinfo-shortcut-add"
-                href={SHORTCUT_ICLOUD_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="shortcut-add-btn"
-              >
-                <SmartphoneIcon size={18} />
-                아이폰 단축어 바로 추가
-              </a>
+              <div className="myinfo-shortcut-option" data-testid="shortcut-link-option">
+                <p className="myinfo-shortcut-desc">
+                  <strong className="myinfo-shortcut-option-title">🔗 링크 공유용</strong>
+                  유튜브·네이버·인스타 게시물의 링크를 공유하면 링크를 읽어 장소를 바로 채워요.
+                </p>
+                <a
+                  className="btn btn-key myinfo-shortcut-add"
+                  href={SHORTCUT_ICLOUD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="shortcut-add-btn"
+                >
+                  🔗 링크로 코코플레이스 담기
+                </a>
+              </div>
+              <div className="myinfo-shortcut-option" data-testid="shortcut-capture-option">
+                <p className="myinfo-shortcut-desc">
+                  <strong className="myinfo-shortcut-option-title">📸 캡처 공유용</strong>
+                  인스타·지도 화면을 캡처해 공유하면 아이폰이 글자를 읽어 장소·주소·메모를 바로 채워요.
+                </p>
+                <a
+                  className="btn btn-key myinfo-shortcut-add"
+                  href={SHORTCUT_CAPTURE_ICLOUD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="shortcut-capture-add-btn"
+                >
+                  📸 캡처로 코코플레이스 담기
+                </a>
+              </div>
             </section>
           ) : inBackupView ? (
             <section className="myinfo-backup-view" aria-label="데이터 백업·복원" data-testid="myinfo-backup-view">
