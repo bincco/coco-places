@@ -1382,7 +1382,15 @@ button:disabled {
   box-shadow: var(--shadow-soft);
 }
 
-/* 카카오맵(JavaScript SDK) 호스트 — SDK 가 만든 지도 컨테이너는 .kakao-host 안에 들어간다 */
+/* 카카오맵(JavaScript SDK) 호스트 — SDK 가 만든 지도 컨테이너는 .kakao-host 안에 들어간다.
+   SDK 는 컨테이너의 크기를 기준으로 타일·좌표를 계산하므로 반드시 지도 영역을 꽉 채워야 한다(높이 0이면 확대가 안 된다). */
+.kakao-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
 .leaflet-host.placing-mode .kakao-host,
 .leaflet-host.placing-mode .kakao-host * {
   cursor: crosshair !important;
