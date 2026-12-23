@@ -6,6 +6,9 @@ import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
 import { buildKakaoQuery, searchKakaoPlace, suggestCategoryFromKakao } from '../lib/kakao'
 import { suggestCategoryFromText } from '../lib/category'
 import type { KakaoImage, KakaoPlace } from '../lib/kakao'
+import { describeParsedPlace, parsePlaceText } from '../lib/textPlaceParser'
+import type { ParsedPlaceText } from '../lib/textPlaceParser'
+import { recognizeTextLocally } from '../lib/ocr'
 import { isMapUrl } from '../lib/mapLinks'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
@@ -187,6 +190,60 @@ function extractFirstUrl(text: string): string | null {
 /** URL 을 붙여넣거나 📋 버튼을 누른 뒤 자동 채우기까지 기다리는 짧은 간격(ms) */
 const SMART_AUTOFILL_DELAY_MS = 180
 
+/** 토씨·공백·기호를 뗀 비교용 문자열 (주소·장소명 매칭에 사용) */
+function normalizeForMatch(value: string): string {
+  return value.toLowerCase().replace(/[\s\-·,.'"()[\]{}]/g, '')
+}
+
+/** 두 주소가 같은 곳을 가리키는지 느슨하게 비교한다 */
+function isSimilarAddress(a: string, b: string): boolean {
+  const na = normalizeForMatch(a)
+  const nb = normalizeForMatch(b)
+  if (!na || !nb) return false
+  if (na === nb || na.includes(nb) || nb.includes(na)) return true
+  const lastNumberA = (a.match(/\d+(?:-\d+)?/g) ?? []).pop() ?? ''
+  const lastNumberB = (b.match(/\d+(?:-\d+)?/g) ?? []).pop() ?? ''
+  return Boolean(lastNumberA && lastNumberA === lastNumberB && /(?:로|길)/.test(na))
+}
+
+/**
+ * 자유 텍스트에서 파싱한 장소명·주소와 가장 잘 맞는 카카오 후보를 고릅니다.
+ * 주소가 같으면 가장 높은 점수, 이름이 같으면 다음 점수. 확실한 후보가 없으면 null.
+ */
+function pickBestParsedCandidate(places: KakaoPlace[], parsed: ParsedPlaceText): KakaoPlace | null {
+  if (places.length === 0) return null
+  const addressNorm = parsed.address ? normalizeForMatch(parsed.address) : ''
+  const addressNumbers = parsed.address ? (parsed.address.match(/\d+(?:-\d+)?/g) ?? []).join('') : ''
+  const regionNorm = parsed.region ? normalizeForMatch(parsed.region) : ''
+  const titleNorm = parsed.title ? normalizeForMatch(parsed.title) : ''
+  const titleWithoutRegion = regionNorm && titleNorm.includes(regionNorm) ? titleNorm.replace(regionNorm, '') : titleNorm
+
+  let best: KakaoPlace | null = null
+  let bestScore = 0
+  for (const place of places) {
+    let score = 0
+    const roadNorm = normalizeForMatch(place.roadAddress)
+    const landNorm = normalizeForMatch(place.address)
+    if (addressNorm) {
+      if (isSimilarAddress(parsed.address ?? '', place.roadAddress || place.address)) score += 10
+      else if (addressNumbers.length >= 3 && (roadNorm.includes(addressNumbers) || landNorm.includes(addressNumbers))) score += 4
+    }
+    const nameNorm = normalizeForMatch(place.name)
+    if (titleNorm) {
+      if (nameNorm === titleNorm || (titleWithoutRegion.length >= 2 && nameNorm === titleWithoutRegion)) score += 6
+      else if (titleWithoutRegion.length >= 2 && nameNorm.includes(titleWithoutRegion)) score += 4
+      else if (titleNorm.includes(nameNorm) && nameNorm.length >= 2) score += 4
+    }
+    // 주차장·충전소 같은 부대 시설 후보는 같은 이름이어도 뒤로 미룬다
+    if (/(주차장|충전소|화장실|정류소|정류장|입구|매표소)/.test(place.name)) score -= 4
+    if (best === null || score > bestScore) {
+      best = place
+      bestScore = score
+    }
+  }
+  return bestScore >= 5 ? best : null
+}
+
 type ConnKey = 'map' | 'url' | 'phone'
 
 /** URL 에서 사람이 읽기 쉬운 짧은 이름을 만듭니다. 예) instagram.com → 인스타, blog.naver.com → 네이버 블로그 */
@@ -244,11 +301,14 @@ export function PlaceModal({
 
   // 캡처 자동 채우기
   const [captureDataUrl, setCaptureDataUrl] = useState('')
+  // 무료 OCR 용 고해상도 사본 (긴 변 1600px) — 720px 압축본은 작은 글씨 인식률이 떨어진다
+  const [captureOcrUrl, setCaptureOcrUrl] = useState('')
   const [captureMime, setCaptureMime] = useState('image/png')
   const [captureName, setCaptureName] = useState('')
   const [captureBytes, setCaptureBytes] = useState(0)
   const [captureSqueezed, setCaptureSqueezed] = useState(false)
   const [captureBusy, setCaptureBusy] = useState(false)
+  const [captureProgress, setCaptureProgress] = useState('')
   const [captureMsg, setCaptureMsg] = useState<Banner | null>(null)
   const [captureDetails, setCaptureDetails] = useState('')
   const abortRef = useRef<AbortController | null>(null)
@@ -260,14 +320,18 @@ export function PlaceModal({
   const [imageCompressNote, setImageCompressNote] = useState('')
   const imageInputRef = useRef<HTMLInputElement | null>(null)
 
-  // 통합 검색·등록 바 (장소·주소·링크·JSON 입력, 🔍 자동 판별 실행)
+  // 통합 검색·등록 바 (장소·주소·링크·JSON·본문 입력, 🔍 자동 판별 실행)
   const [smartText, setSmartText] = useState('')
   const [barMsg, setBarMsg] = useState<Banner | null>(null)
   const pasteTimerRef = useRef<number | null>(null)
-  /** 공유 단축어(?add_url=) 자동 실행을 한 번만 하기 위한 기억 */
+  const smartInputRef = useRef<HTMLTextAreaElement | null>(null)
+  /** 공유 단축어(?add_url= · ?add_text=) 자동 실행을 한 번만 하기 위한 기억 */
   const autoQueryRanRef = useRef<string | null>(null)
   /** 카테고리 칸이 링크 자동 분류로 채워진 값인지 — 사용자가 직접 고치면 false, 카카오 후보가 더 정확하면 덮어쓴다 */
   const categoryAutoRef = useRef(false)
+  /** 장소명·주소 칸이 자유 텍스트 파서로 채워진 값인지 — 사용자가 직접 고치면 false, 카카오 후보가 더 정확하면 덮어쓴다 */
+  const autoTitleRef = useRef(false)
+  const autoRegionRef = useRef(false)
 
   // 장소·주소·사진 통합 검색
   const [kakaoBusy, setKakaoBusy] = useState(false)
@@ -290,6 +354,8 @@ export function PlaceModal({
     setDraft(next)
     draftRef.current = next
     categoryAutoRef.current = false
+    autoTitleRef.current = false
+    autoRegionRef.current = false
     setFormError('')
     setConfirmDelete(false)
     setExpandedConn(null)
@@ -300,11 +366,13 @@ export function PlaceModal({
     setLinkMsg(null)
     setLinkBusy(false)
     setCaptureDataUrl('')
+    setCaptureOcrUrl('')
     setCaptureMime('image/png')
     setCaptureName('')
     setCaptureBytes(0)
     setCaptureSqueezed(false)
     setCaptureBusy(false)
+    setCaptureProgress('')
     setCaptureMsg(null)
     setCaptureDetails('')
     setImageBusy(false)
@@ -333,6 +401,15 @@ export function PlaceModal({
   useEffect(() => {
     setImagePreviewError(false)
   }, [draft.image_url])
+
+  // 통합 입력칸(여러 줄 textarea)이 붙여넣은 본문 줄 수에 맞춰 최대 3줄 높이까지 늘어난다
+  useEffect(() => {
+    if (!open) return
+    const el = smartInputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 116)}px`
+  }, [open, smartText])
 
   // 자동 추출·링크 채우기·사진 선택 등으로 요약·메모·대표 이미지 중 하나라도 값이 생기면 「더 적기」를 펼친다
   useEffect(() => {
@@ -418,6 +495,20 @@ export function PlaceModal({
       setCaptureName(file.name || '붙여넣은 이미지')
       setCaptureMsg(null)
       setCaptureDetails('')
+      setCaptureProgress('')
+      // 무료 글자 인식(OCR)용 고해상도 사본 — 작은 글씨까지 읽으려면 720px 압축본으로는 부족하다
+      let ocrUrl = compressed.dataUrl
+      try {
+        const hi = await compressImageFile(file, { maxEdge: 1600, quality: 0.9, maxBytes: 0 })
+        ocrUrl = hi.dataUrl
+      } catch {
+        // 고해상도 사본을 못 만들면 압축본으로 대신 읽는다
+      }
+      setCaptureOcrUrl(ocrUrl)
+      // AI 키가 없으면 캡처를 고른 순간 무료 OCR 로 바로 읽어 채운다
+      if (!hasAnyApiKey(keys)) {
+        void runFreeOcr(ocrUrl)
+      }
     } catch (err) {
       setCaptureMsg({ kind: 'error', text: err instanceof Error ? err.message : '이미지를 읽지 못했어요.' })
     }
@@ -471,8 +562,10 @@ export function PlaceModal({
   /**
    * 장소 후보를 골랐을 때 지도 링크·좌표·지역·전화번호·메모(주소)를 채웁니다.
    * SNS·홈페이지 링크(url)는 이미 값이 있으면 그대로 두고, 비어 있을 때만 후보의 homepageUrl 로 채웁니다.
+   * preferParsed: 자유 텍스트 파서가 채운 장소명·주소를 카카오 공식 이름·도로명 주소로 다듬는다.
    */
-  const applyKakaoPlace = (candidate: KakaoPlace, note = '') => {
+  const applyKakaoPlace = (candidate: KakaoPlace, note = '', options?: { preferParsed?: boolean }) => {
+    const preferParsed = Boolean(options?.preferParsed)
     const prev = draftRef.current
     const next: Draft = { ...prev }
     const filled: string[] = []
@@ -496,9 +589,16 @@ export function PlaceModal({
     } else if (candidatePhone && prev.phone.trim() !== candidatePhone) {
       kept.push('전화번호')
     }
-    if (!next.title.trim() && candidate.name) {
-      next.title = candidate.name
-      filled.push('장소명')
+    if (candidate.name) {
+      if (preferParsed && autoTitleRef.current) {
+        if (next.title.trim() !== candidate.name) {
+          next.title = candidate.name
+          filled.push('장소명(카카오 공식 이름)')
+        }
+      } else if (!next.title.trim()) {
+        next.title = candidate.name
+        filled.push('장소명')
+      }
     }
     const prevCategory = next.category.trim()
     if (!prevCategory || categoryAutoRef.current) {
@@ -512,7 +612,14 @@ export function PlaceModal({
     // 주소 / 지역 칸에는 상세 주소를 그대로 저장한다(예: '경북 성주군 월항면 주산로 454').
     // 상세 주소가 없을 때만 API가 추론한 짧은 지역명('성주' 등)을 쓴다.
     const detailedAddress = (candidate.roadAddress || candidate.address).trim()
-    if (!next.region.trim()) {
+    const preferCandidateAddress =
+      preferParsed && autoRegionRef.current && detailedAddress && isSimilarAddress(prev.region, detailedAddress)
+    if (preferCandidateAddress) {
+      if (next.region.trim() !== detailedAddress) {
+        next.region = detailedAddress
+        filled.push('주소 / 지역(도로명)')
+      }
+    } else if (!next.region.trim()) {
       const region = (detailedAddress || candidate.region).trim()
       if (region) {
         next.region = region
@@ -544,7 +651,8 @@ export function PlaceModal({
   const handleKakaoPlaceClick = (candidate: KakaoPlace) => {
     const autoNote = autoPickFirstImageIfEmpty(kakaoImages)
     const note = autoNote || (kakaoImages.length > 0 ? '사진을 누르면 대표 이미지가 바뀌어요.' : '')
-    applyKakaoPlace(candidate, note)
+    // 자유 텍스트 파서가 채운 값이면 다른 후보를 골라도 이름·주소를 함께 바꿔 준다
+    applyKakaoPlace(candidate, note, { preferParsed: autoTitleRef.current || autoRegionRef.current })
   }
 
   const applyKakaoImage = (image: KakaoImage) => {
@@ -558,7 +666,11 @@ export function PlaceModal({
     })
   }
 
-  const handleKakaoSearch = async (queryOverride?: string, contextNote = '') => {
+  const handleKakaoSearch = async (
+    queryOverride?: string,
+    contextNote = '',
+    options?: { autoPickParsed?: ParsedPlaceText },
+  ) => {
     const query = (queryOverride ?? '').trim() || buildKakaoQuery(draftRef.current.title, draftRef.current.region)
     if (!query) {
       setBarMsg({ kind: 'error', text: '먼저 장소명이나 도로명·지번 주소(또는 지역)를 입력해 주세요.' })
@@ -594,6 +706,15 @@ export function PlaceModal({
       const autoNote = autoPickFirstImageIfEmpty(result.images)
       const imageNote = autoNote || (result.images.length > 0 ? '마음에 드는 사진을 누르면 대표 이미지가 바뀌어요.' : '')
       const imageErrNote = result.imageError ? ` 사진 검색 일부가 실패했어요: ${result.imageError.message}` : ''
+
+      // 자유 텍스트(인스타·블로그 본문·OCR)에서 찾은 장소명·주소와 일치하는 후보가 있으면 바로 채운다
+      if (options?.autoPickParsed && result.places.length > 0) {
+        const best = pickBestParsedCandidate(result.places, options.autoPickParsed)
+        if (best) {
+          applyKakaoPlace(best, [imageNote, imageErrNote, ctx].filter(Boolean).join(' '), { preferParsed: true })
+          return
+        }
+      }
 
       if (result.places.length === 1) {
         applyKakaoPlace(result.places[0], [imageNote, imageErrNote, ctx].filter(Boolean).join(' '))
@@ -671,16 +792,157 @@ export function PlaceModal({
     return { filled, kept, phone, address }
   }
 
+  /**
+   * 자유 텍스트 파서(parsePlaceText) 결과를 빈 칸에 채운다.
+   * 장소명·주소는 '파서가 채운 값'으로 표시해, 이어지는 카카오 검색이 더 정확한 공식 이름·도로명 주소로 다듬는다.
+   */
+  const applyParsedTextInfo = (parsed: ParsedPlaceText): { filled: string[]; kept: string[] } => {
+    const prev = draftRef.current
+    const next: Draft = { ...prev }
+    const filled: string[] = []
+    const kept: string[] = []
+
+    if (parsed.title) {
+      if (!next.title.trim()) {
+        next.title = parsed.title
+        autoTitleRef.current = true
+        filled.push('장소명')
+      } else if (next.title.trim() !== parsed.title) {
+        kept.push('장소명')
+      }
+    }
+    if (parsed.address) {
+      if (!next.region.trim()) {
+        next.region = parsed.address
+        autoRegionRef.current = true
+        filled.push('주소 / 지역(주소)')
+      } else if (next.region.trim() !== parsed.address) {
+        kept.push('주소 / 지역')
+      }
+    }
+    if (parsed.memo) {
+      if (!next.memo.trim()) {
+        next.memo = parsed.memo
+        filled.push('메모(운영시간·휴무·주차)')
+      } else if (!next.memo.includes(parsed.memo)) {
+        kept.push('메모')
+      }
+    }
+    if (parsed.phone) {
+      if (!next.phone.trim()) {
+        next.phone = parsed.phone
+        filled.push('전화번호')
+      } else if (next.phone.trim() !== parsed.phone) {
+        kept.push('전화번호')
+      }
+    }
+    if (parsed.category && (!next.category.trim() || categoryAutoRef.current)) {
+      if (parsed.category !== next.category.trim()) {
+        next.category = parsed.category
+        categoryAutoRef.current = true
+        filled.push('카테고리')
+      }
+    }
+
+    draftRef.current = next
+    setDraft(next)
+    return { filled, kept }
+  }
+
+  /** 파서 결과로 찾아볼 카카오 검색어 — 장소명이 있으면 장소명(지역 포함), 없으면 주소 */
+  const queryForParsed = (parsed: ParsedPlaceText): string => {
+    if (parsed.title) return buildKakaoQuery(parsed.title, parsed.address || parsed.region || '')
+    return (parsed.address || '').trim()
+  }
+
+  /** 자유 텍스트(본문·OCR)에서 장소 정보를 채우고, 카카오 장소 검색으로 좌표·도로명 주소·카테고리까지 채운다 */
+  const runParsedTextSearch = async (parsed: ParsedPlaceText, prefixNote = ''): Promise<boolean> => {
+    if (!parsed.hasInfo) return false
+    const { filled, kept } = applyParsedTextInfo(parsed)
+    const parts: string[] = []
+    if (filled.length > 0) parts.push(`빈 칸에 채움: ${filled.join(', ')}`)
+    if (kept.length > 0) parts.push(`이미 내용이 있어 유지: ${kept.join(', ')}`)
+    const parseNote = `${prefixNote ? `${prefixNote} ` : ''}${parts.length > 0 ? parts.join(' / ') : '새로 채운 칸은 없어요'}.`
+    const query = queryForParsed(parsed)
+    if (query) {
+      await handleKakaoSearch(query, parseNote, { autoPickParsed: parsed })
+    } else {
+      setBarMsg({ kind: filled.length > 0 ? 'ok' : 'warn', text: parseNote })
+    }
+    return true
+  }
+
+  /**
+   * 캡처 이미지 무료 글자 인식(OCR) — AI 키가 없을 때 동작한다.
+   * 고해상도 사본으로 글자를 읽어 자유 텍스트 파서 → 카카오 장소 검색까지 이어 준다.
+   */
+  const runFreeOcr = async (imageUrl: string) => {
+    if (!imageUrl) {
+      setCaptureMsg({ kind: 'error', text: '먼저 사진 버튼으로 캡처 이미지를 선택하거나, 이 창에서 Ctrl+V 로 붙여넣어 주세요.' })
+      return
+    }
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setCaptureBusy(true)
+    setCaptureProgress('글자 인식 준비 중')
+    setCaptureMsg({ kind: 'info', text: '무료 글자 인식(OCR)으로 캡처에서 글자를 읽고 있어요…' })
+    setCaptureDetails('')
+    try {
+      const result = await recognizeTextLocally(imageUrl, {
+        signal: controller.signal,
+        onProgress: (p) => {
+          if (abortRef.current !== controller) return
+          setCaptureProgress(`${p.stage}${p.percent > 0 ? ` ${p.percent}%` : ''}`)
+        },
+      })
+      if (abortRef.current !== controller) return
+      const text = result.text.trim()
+      setCaptureDetails(
+        `무료 글자 인식(OCR)으로 읽은 글자 · 신뢰도 ${Math.round(result.confidence)}%\n${text || '(읽은 글자가 없어요)'}`,
+      )
+      if (!text) {
+        setCaptureMsg({ kind: 'warn', text: '캡처에서 글자를 찾지 못했어요. 글자가 또렷한 다른 캡처로 다시 시도해 주세요.' })
+        return
+      }
+      const parsed = parsePlaceText(text)
+      if (!parsed.hasInfo) {
+        setCaptureMsg({
+          kind: 'warn',
+          text: '글자는 읽었지만 장소명·주소를 찾지 못했어요. 아래에서 읽은 글자를 확인하거나, 위 입력칸에 장소명을 직접 넣어 찾아 주세요.',
+        })
+        setSmartText(text)
+        return
+      }
+      // 위 입력칸에는 파서가 찾은 장소명(없으면 주소)을 넣어 둔다 — 긴 OCR 원문은 아래 읽은 글자 상자에 남는다
+      setSmartText(parsed.title || parsed.address || text)
+      await runParsedTextSearch(parsed, '무료 글자 인식으로 읽은 글에서 찾았어요.')
+      if (abortRef.current !== controller) return
+      setCaptureMsg({
+        kind: 'ok',
+        text: `무료 글자 인식 완료 — 캡처에서 ${describeParsedPlace(parsed)} 정보를 찾아 자동으로 채웠어요.`,
+      })
+    } catch (err) {
+      if ((err instanceof DOMException && err.name === 'AbortError') || controller.signal.aborted) return
+      const msg = err instanceof Error ? err.message : String(err)
+      setCaptureMsg({ kind: 'error', text: `무료 글자 인식 실패: ${msg}` })
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null
+        setCaptureBusy(false)
+        setCaptureProgress('')
+      }
+    }
+  }
+
   const handleExtract = async () => {
     if (!captureDataUrl) {
       setCaptureMsg({ kind: 'error', text: '먼저 사진 버튼으로 캡처 이미지를 선택하거나, 이 창에서 Ctrl+V 로 붙여넣어 주세요.' })
       return
     }
     if (!hasAnyApiKey(keys)) {
-      setCaptureMsg({
-        kind: 'error',
-        text: 'API 키가 없어 자동 채우기를 할 수 없어요. 아래 [AI 설정] 버튼에서 Gemini(무료) 또는 OpenAI 키를 입력해 주세요.',
-      })
+      // AI 키가 없으면 무료 OCR 로 읽는다
+      await runFreeOcr(captureOcrUrl || captureDataUrl)
       return
     }
     abortRef.current?.abort()
@@ -898,7 +1160,7 @@ export function PlaceModal({
     }
   }
 
-  /** 통합 바 입력 내용을 판별해 실행합니다: JSON → 빈 칸 채우기, URL → 링크 정보, 그 외 → 장소·주소·사진 검색 */
+  /** 통합 바 입력 내용을 판별해 실행합니다: JSON → 빈 칸 채우기, 본문 글 → 자유 추출, URL → 링크 정보, 그 외 → 장소·주소·사진 검색 */
   const runSmartQuery = async (rawInput: string) => {
     if (kakaoBusy || linkBusy) return
     const raw = rawInput.trim()
@@ -916,6 +1178,18 @@ export function PlaceModal({
       handleJsonFill(unfenced)
       return
     }
+    // 인스타·블로그 본문 글이나 캡처 글자면 AI 키 없이 규칙 파서로 장소명·주소·메모를 먼저 찾는다
+    const parsed = parsePlaceText(raw)
+    if (parsed.isPlaceText) {
+      if (parsed.hasInfo) await runParsedTextSearch(parsed)
+      else {
+        setBarMsg({
+          kind: 'warn',
+          text: '글에서 장소명·주소를 찾지 못했어요. 장소명을 직접 입력해 찾아 주세요. (예: 상주 거꾸로옛이야기나라숲)',
+        })
+      }
+      return
+    }
     if (/^https?:\/\//i.test(raw)) {
       await handleCheckLink('bar', raw)
       return
@@ -928,9 +1202,25 @@ export function PlaceModal({
     await runSmartQuery(smartText)
   }
 
-  /** 입력칸에 URL 을 직접 붙여넣기(onPaste)하면 한 박자 뒤 자동으로 링크 정보를 채운다 */
-  const handleSmartPaste = (e: ReactClipboardEvent<HTMLInputElement>) => {
+  /**
+   * 입력칸에 붙여넣기(onPaste)하면 한 박자 뒤 자동 실행한다.
+   * - 인스타·블로그 본문처럼 여러 줄·주소·마커가 있는 글이면 원문 그대로 받아(줄바꿈 보존) 자유 텍스트 파서로 채운다
+   * - 링크면 링크 정보를 채운다
+   */
+  const handleSmartPaste = (e: ReactClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = e.clipboardData?.getData('text') ?? ''
+    if (!pasted) return
+    const parsed = parsePlaceText(pasted)
+    if (parsed.isPlaceText) {
+      e.preventDefault()
+      setSmartText(pasted)
+      if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current)
+      pasteTimerRef.current = window.setTimeout(() => {
+        pasteTimerRef.current = null
+        void runSmartQuery(pasted)
+      }, SMART_AUTOFILL_DELAY_MS)
+      return
+    }
     const url = extractFirstUrl(pasted)
     if (!url) return
     e.preventDefault()
@@ -942,7 +1232,7 @@ export function PlaceModal({
     }, SMART_AUTOFILL_DELAY_MS)
   }
 
-  /** 📋 붙여넣기 & 채우기 — 클립보드에서 읽어 입력칸에 넣고 URL 이면 자동으로 ✨ 자동 채우기까지 실행 */
+  /** 📋 붙여넣기 & 채우기 — 클립보드에서 읽어 입력칸에 넣고 본문·링크·JSON 이면 자동 채우기까지 실행 */
   const handleClipboardPaste = async () => {
     if (kakaoBusy || linkBusy) return
     const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
@@ -961,28 +1251,39 @@ export function PlaceModal({
       onNotify?.('클립보드가 비어 있어요.')
       return
     }
+    if (text.startsWith('{') || text.startsWith('```')) {
+      setSmartText(text)
+      window.setTimeout(() => {
+        void runSmartQuery(text)
+      }, 0)
+      return
+    }
+    const scheduleRun = (value: string) => {
+      if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current)
+      pasteTimerRef.current = window.setTimeout(() => {
+        pasteTimerRef.current = null
+        void runSmartQuery(value)
+      }, SMART_AUTOFILL_DELAY_MS)
+    }
+    const parsed = parsePlaceText(text)
+    if (parsed.isPlaceText) {
+      setSmartText(text)
+      onNotify?.('붙여넣은 글에서 장소 정보를 찾아 채우고 있어요')
+      scheduleRun(text)
+      return
+    }
     const url = extractFirstUrl(text)
     const value = url ?? text
     setSmartText(value)
     if (url) {
       onNotify?.('붙여넣은 링크로 자동 채우기를 시작해요')
-      if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current)
-      pasteTimerRef.current = window.setTimeout(() => {
-        pasteTimerRef.current = null
-        void runSmartQuery(url)
-      }, SMART_AUTOFILL_DELAY_MS)
-      return
-    }
-    if (value.startsWith('{') || value.startsWith('```')) {
-      window.setTimeout(() => {
-        void runSmartQuery(value)
-      }, 0)
+      scheduleRun(url)
       return
     }
     onNotify?.('입력칸에 붙여넣었어요 — 찾기를 누르면 장소를 찾아요')
   }
 
-  // 공유 단축어(?add_url=)로 모달이 열리면 입력칸에 링크를 넣고 자동 채우기를 한 번 실행한다
+  // 공유 단축어(?add_url= · ?add_text=)로 모달이 열리면 입력칸에 넣고 자동 채우기를 한 번 실행한다
   useEffect(() => {
     if (!open) return
     const q = (initialSmartQuery ?? '').trim()
@@ -1000,8 +1301,9 @@ export function PlaceModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialSmartQuery])
 
-  const handleSmartKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+  const handleSmartKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter 로 찾기 실행, Shift+Enter 는 새 줄
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey) {
       e.preventDefault()
       void runSmartAction()
     }
@@ -1163,15 +1465,16 @@ export function PlaceModal({
                     <CameraIcon size={18} />
                   </span>
                 </button>
-                <input
+                <textarea
                   id="place-smart-input"
-                  className="smart-input"
-                  type="text"
+                  ref={smartInputRef}
+                  className="smart-input smart-input--multiline"
+                  rows={1}
                   value={smartText}
                   onChange={(e) => setSmartText(e.target.value)}
                   onKeyDown={handleSmartKeyDown}
                   onPaste={handleSmartPaste}
-                  placeholder="링크·장소명 붙여넣기"
+                  placeholder="링크·장소명·본문 붙여넣기"
                   aria-label="장소 검색·등록 입력"
                   enterKeyHint="search"
                   autoComplete="off"
@@ -1220,7 +1523,11 @@ export function PlaceModal({
                 <div className="smart-capture-meta">
                   <span className="smart-capture-name">{captureName}</span>
                   <span className="smart-capture-provider" data-testid="capture-compress-meta">
-                    {activeProvider === 'gemini' ? 'Gemini 3.5 Flash-Lite' : 'GPT-4o mini'}
+                    {noKey
+                      ? '무료 글자 인식(OCR)'
+                      : activeProvider === 'gemini'
+                        ? 'Gemini 3.5 Flash-Lite'
+                        : 'GPT-4o mini'}
                     {captureBytes > 0
                       ? ` · ${formatBytes(captureBytes)} 자동 압축${captureSqueezed ? ' (품질 조정)' : ''}`
                       : ''}
@@ -1233,19 +1540,25 @@ export function PlaceModal({
                   disabled={captureBusy}
                 >
                   {captureBusy ? (
-                    '채우는 중…'
+                    '읽는 중…'
                   ) : (
                     <>
-                      <SparklesIcon size={15} /> 자동 채우기
+                      <SparklesIcon size={15} /> {noKey ? '글자 읽어 채우기' : '자동 채우기'}
                     </>
                   )}
                 </button>
               </div>
             )}
 
-            {noKey && captureDataUrl && (
-              <div className="info-banner warn">
-                <span>API 키가 아직 없어요. Gemini 무료 키만 넣으면 바로 쓸 수 있어요.</span>
+            {captureBusy && captureProgress && (
+              <div className="info-banner info" role="status" data-testid="ocr-progress">
+                {captureProgress}
+              </div>
+            )}
+
+            {noKey && captureDataUrl && !captureBusy && (
+              <div className="info-banner info">
+                <span>AI 키 없이도 무료 글자 인식(OCR)으로 캡처를 읽어 장소를 채워요. AI 키를 넣으면 사진 속 장소까지 더 똑똑하게 알아봐요.</span>
                 <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenApiKeys}>
                   <KeyIcon size={13} /> AI 설정
                 </button>
@@ -1300,7 +1613,10 @@ export function PlaceModal({
                 id="place-title"
                 type="text"
                 value={draft.title}
-                onChange={(e) => update('title', e.target.value)}
+                onChange={(e) => {
+                  autoTitleRef.current = false
+                  update('title', e.target.value)
+                }}
                 placeholder="예: 성밖숲 한옥 로스터리"
               />
             </div>
@@ -1339,7 +1655,10 @@ export function PlaceModal({
               type="text"
               list="region-suggestions"
               value={draft.region}
-              onChange={(e) => update('region', e.target.value)}
+              onChange={(e) => {
+                autoRegionRef.current = false
+                update('region', e.target.value)
+              }}
               placeholder="예: 성주 또는 도로명·지번 주소"
               autoComplete="off"
             />
