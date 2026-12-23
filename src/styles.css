@@ -1382,6 +1382,57 @@ button:disabled {
   box-shadow: var(--shadow-soft);
 }
 
+/* 카카오맵(JavaScript SDK) 호스트 — SDK 가 만든 지도 컨테이너는 .kakao-host 안에 들어간다 */
+.leaflet-host.placing-mode .kakao-host,
+.leaflet-host.placing-mode .kakao-host * {
+  cursor: crosshair !important;
+}
+
+/* 다크 모드 — 카카오맵 타일 이미지에만 필터를 걸고 폴라로이드 핀·코스 동선·오버레이는 원래 색을 유지한다 */
+html[data-theme='dark'] .kakao-host img[src*='/api/v1/tile/'],
+html[data-theme='dark'] .kakao-host img[src*='daumcdn.net/map'] {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.72);
+}
+
+/* 카카오맵용 확대·축소 버튼 — Leaflet 컨트롤과 같은 톤 (왼쪽 아래) */
+.kakao-zoom-control {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow-soft);
+}
+
+.kakao-zoom-control button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kakao-zoom-control button:last-child {
+  border-bottom: none;
+}
+
+.kakao-zoom-control button:hover {
+  background: var(--fill);
+}
+
+.kakao-zoom-control button:active {
+  background: var(--line);
+}
+
 /* Leaflet 커스텀 마커 컨테이너 */
 .cp-pin-root {
   background: transparent !important;
