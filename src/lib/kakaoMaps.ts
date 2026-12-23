@@ -138,7 +138,9 @@ export function loadKakaoMapsSdk(appKey: string, timeoutMs: number = SDK_TIMEOUT
     return Promise.reject(new Error('browser only'))
   }
   const existing = window.kakao
-  if (existing?.maps?.load && existing.maps.Map) {
+  // autoload=false 로 막 불러온 SDK 는 `kakao.maps.load` 만 먼저 있고 Map·CustomOverlay 같은 클래스는
+  // load(cb) 가 끝나야 생긴다 — 그래서 Map 존재 여부가 아니라 load 함수 유무로 판단한다.
+  if (existing?.maps?.load) {
     return runAutoload(existing, timeoutMs)
   }
   if (pending && pending.key === appKey) return pending.promise
@@ -168,7 +170,7 @@ export function loadKakaoMapsSdk(appKey: string, timeoutMs: number = SDK_TIMEOUT
     script.onload = () => {
       if (settled) return
       const kakao = window.kakao
-      if (!kakao?.maps?.load || !kakao.maps.Map) {
+      if (!kakao?.maps?.load) {
         fail(new Error('kakao.maps unavailable'))
         return
       }
