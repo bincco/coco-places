@@ -47,6 +47,8 @@ interface CoursesModalProps {
   rooms: Room[]
   /** 로그인 사용자 id — null 이면 비로그인(로컬 저장) 안내 */
   userId: string | null
+  /** 공유방 목록의 코스 카드에서 열었을 때 바로 보여 줄 코스 id */
+  focusCourseId?: string | null
   onSaveCourse: (input: CourseSaveInput) => Promise<{ ok: boolean; error?: string }>
   onDeleteCourse: (course: Course) => Promise<{ ok: boolean; error?: string }>
   /** `포토맵에서 코스 동선 보기` — 모달을 닫고 포토맵에서 숫자 핀·점선을 보여 준다 */
@@ -82,12 +84,14 @@ export function CoursesModal({
   activeRoom,
   rooms,
   userId,
+  focusCourseId = null,
   onSaveCourse,
   onDeleteCourse,
   onViewOnMap,
   onNotify,
 }: CoursesModalProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null)
+  const cardRefs = useRef<Map<string, HTMLElement>>(new Map())
   const [editing, setEditing] = useState<Draft | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -102,6 +106,17 @@ export function CoursesModal({
     setSaving(false)
     setConfirmDeleteId(null)
   }, [open])
+
+  // 공유방 목록의 코스 카드에서 열었으면 그 코스가 바로 보이게 스크롤한다
+  useEffect(() => {
+    if (!open || editing || !focusCourseId) return
+    const el = cardRefs.current.get(focusCourseId)
+    if (!el) return
+    const timer = window.setTimeout(() => {
+      if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [open, editing, focusCourseId])
 
   useBodyScrollLock(open)
   useSwipeToDismiss(sheetRef, open, onClose)
@@ -536,7 +551,17 @@ export function CoursesModal({
                     const dateLabel = formatCourseDate(course.course_date)
                     const confirming = confirmDeleteId === course.id
                     return (
-                      <article key={course.id} className="course-card" data-testid="course-card" data-course-id={course.id}>
+                      <article
+                        key={course.id}
+                        ref={(el) => {
+                          if (el) cardRefs.current.set(course.id, el)
+                          else cardRefs.current.delete(course.id)
+                        }}
+                        className={`course-card${focusCourseId === course.id ? ' is-focused' : ''}`}
+                        data-testid="course-card"
+                        data-course-id={course.id}
+                        data-focused={focusCourseId === course.id ? 'true' : 'false'}
+                      >
                         <div className="course-card-head">
                           <div className="course-card-heading">
                             <h3 className="course-card-title">{course.title}</h3>
