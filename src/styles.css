@@ -12727,3 +12727,555 @@ html[data-theme='dark'] .cp-course-pin {
     height: 14px;
   }
 }
+
+/* ============================================================
+   🔁 2026-12-23 — 장소 전달: 공유방에 담기 · 내 장소에서 가져오기 · 저장 위치 선택
+   ============================================================ */
+
+/* -------- 공유방 헤더 오른쪽 `내 장소 가져오기` 보조 버튼 -------- */
+.room-back-header .room-back-import {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: var(--accent-soft);
+  color: var(--key);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.room-back-header .room-back-import svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.room-back-header .room-back-import:hover {
+  border-style: solid;
+  border-color: var(--key);
+}
+
+.room-back-header .room-back-import:active {
+  transform: scale(0.96);
+}
+
+@media (max-width: 420px) {
+  .room-back-header .room-back-import {
+    height: 32px;
+    padding: 0 9px;
+    gap: 3px;
+    font-size: 11.5px;
+  }
+
+  .room-back-header .room-back-import svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+@media (max-width: 360px) {
+  .room-back-header .room-back-import {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
+
+/* -------- 공통: 선택 체크박스 (공유방 담기 · 내 장소 가져오기) -------- */
+.pick-box {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1.5px solid var(--faint);
+  background: var(--card);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.pick-box svg {
+  display: block;
+}
+
+[aria-checked='true'] > .pick-box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* -------- 장소 상세 창 — 공유방에 담기 / 내 장소에 담기 -------- */
+.detail-send-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.detail-send-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.detail-send-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--card);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(45 36 30 / 0.05);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.detail-send-btn svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.detail-send-btn:hover,
+.detail-send-btn.is-open {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.detail-send-btn:active {
+  transform: scale(0.96);
+}
+
+.send-room-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  min-width: 0;
+}
+
+.send-room-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.send-room-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.send-room-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--quiet);
+}
+
+.send-room-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.send-room-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.send-room-row[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.send-room-row:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.send-room-row:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+
+.send-room-emoji {
+  flex: 0 0 auto;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.send-room-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.send-room-state {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+.send-room-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* -------- 장소 담기 — 저장 위치 pill 칩 (가로 1줄 스크롤) -------- */
+.place-target-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.place-target-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--quiet);
+  letter-spacing: -0.01em;
+}
+
+.place-target-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 1px 3px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.place-target-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.place-target-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--quiet);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    color 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.place-target-chip svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.place-target-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.place-target-chip:active {
+  transform: scale(0.96);
+}
+
+.place-target-chip[aria-checked='true'] {
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
+}
+
+/* -------- 내 장소에서 가져오기 모달 -------- */
+.room-import-sheet {
+  max-width: min(540px, 100%);
+}
+
+.room-import-body {
+  gap: 10px;
+}
+
+.room-import-sub {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--quiet);
+}
+
+.room-import-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: baseline;
+  padding: 2px 8px;
+  margin-right: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-active-border, var(--line));
+  background: var(--ui-active-bg);
+  color: var(--ui-active-fg);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.room-import-badge-emoji {
+  flex: 0 0 auto;
+  line-height: 1;
+}
+
+.room-import-badge-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-import-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.room-import-count {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--quiet);
+  min-width: 0;
+}
+
+.room-import-all {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.room-import-all:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.room-import-all:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.room-import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.room-import-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.room-import-row[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.room-import-row:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.room-import-row:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+
+.room-import-thumb {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--fill);
+}
+
+.room-import-thumb img,
+.room-import-fallback {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.room-import-fallback svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.room-import-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.room-import-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-import-meta {
+  font-size: 11.5px;
+  color: var(--quiet);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-import-dup {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--fill);
+  border: 1px solid var(--line);
+  color: var(--quiet);
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.room-import-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 14px;
+  border-radius: 16px;
+  border: 1px dashed var(--line);
+  background: var(--fill);
+  text-align: center;
+}
+
+.room-import-empty-icon {
+  color: var(--faint);
+}
+
+.room-import-empty-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.room-import-empty-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--quiet);
+}
+
+.room-import-footer {
+  justify-content: flex-end;
+}

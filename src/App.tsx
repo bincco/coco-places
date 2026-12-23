@@ -15,6 +15,7 @@ import { RoomRemoveModal } from './components/RoomRemoveModal'
 import { PlaceModal } from './components/PlaceModal'
 import type { PlaceFormData } from './components/PlaceModal'
 import { PlaceDetailModal } from './components/PlaceDetailModal'
+import { RoomImportModal } from './components/RoomImportModal'
 import { CoursesModal } from './components/CoursesModal'
 import type { CourseSaveInput } from './components/CoursesModal'
 import { ShareCardModal } from './components/ShareCardModal'
@@ -60,6 +61,7 @@ import {
   takeShareFromLocation,
 } from './lib/share'
 import type { SharedPlace } from './lib/share'
+import { copyPlaceToTarget, findSamePlace } from './lib/placeTransfer'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import {
   deleteAccountWithServer,
@@ -261,6 +263,8 @@ export default function App() {
   const [roomModal, setRoomModal] = useState<{ open: boolean; tab: RoomTab }>({ open: false, tab: 'create' })
   // 스와이프 🗑️ · 모임방 바 × 버튼이 여는 삭제/나가기 확인 창
   const [roomRemove, setRoomRemove] = useState<{ room: Room; action: 'delete' | 'leave' } | null>(null)
+  // 공유방 화면의 `내 장소 가져오기` 모달 — 내 장소를 골라 지금 공유방에 한꺼번에 담는다
+  const [importOpen, setImportOpen] = useState(false)
   // 삭제/나가기 실행이 끝나면 모임방 바 편집 모드를 끝내라는 신호
   const [roomEditReset, setRoomEditReset] = useState(0)
   // 초대 링크(?join=CODE)로 들어온 코드 — 로그인 전이면 저장해 두었다가 로그인 직후 자동 참여한다
@@ -1399,10 +1403,137 @@ export default function App() {
     [handleSelectRoom, navigate, pathname],
   )
 
+  /** 공유방에 장소를 담을 때 표시할 내 이름 — 그 방의 표시 이름 → 계정 이메일 앞부분 → '나' */
+  const authorNameForRoom = useCallback(
+    (roomId: string): string =>
+      roomsRef.current.find((room) => room.id === roomId)?.my_display_name?.trim() ||
+      authUser?.email?.split('@')[0] ||
+      '나',
+    [authUser],
+  )
+
+  /**
+   * 장소 복사본을 대상(내 장소 null 또는 공유방 roomId)에 담는다.
+   * - 내 장소: places 상태에 넣으면 저장 + 로그인 시 upsertRemotePlaces 동기화(기존 효과)가 따라온다
+   * - 지금 보고 있는 공유방: roomPlaces 상태에 넣으면 diff 효과가 insertRemoteRoomPlaces 로 동기화한다
+   * - 다른 공유방: 그 방 장소 수를 확인해 맨 뒤 sort_order 로 insertRemoteRoomPlaces 를 바로 올린다
+   */
+  const sendCopiesToTarget = useCallback(
+    (sources: Place[], targetRoomId: string | null): number => {
+      if (sources.length === 0) return 0
+      if (targetRoomId === null) {
+        const copies = sources.map((source) => copyPlaceToTarget(source, { roomId: null }))
+        setPlaces((prev) => groupPlacesByStatus([...copies, ...prev]))
+        return copies.length
+      }
+      const user = authUser
+      const roomId = targetRoomId
+      const authorName = authorNameForRoom(roomId)
+      const copies = sources.map((source) =>
+        copyPlaceToTarget(source, { roomId, userId: user?.id ?? null, authorName }),
+      )
+      if (activeRoomIdRef.current === roomId) {
+        setRoomPlaces((prev) => groupPlacesByStatus([...copies, ...prev]))
+        // 방을 막 열어 초기 목록을 불러오기 전이면 상태가 덮일 수 있어 한 번 더 직접 올려 둔다
+        if (user && isSupabaseConfigured && roomSyncedRoomRef.current !== roomId) {
+          enqueueSync(async () => {
+            await insertRemoteRoomPlaces(
+              roomId,
+              user.id,
+              authorName,
+              copies.map((place, i) => ({ place, sortOrder: i })),
+            )
+          }, '공유방 동기화에 실패했어요 — 잠시 후 다시 시도해 주세요')
+        }
+        return copies.length
+      }
+      if (!user || !isSupabaseConfigured) {
+        showToast('공유방에 담으려면 로그인이 필요해요')
+        return 0
+      }
+      enqueueSync(async () => {
+        let startOrder = 0
+        try {
+          startOrder = (await fetchRoomPlaces(roomId)).length
+        } catch (err) {
+          console.warn('[코코플레이스] 대상 공유방 장소 수 확인 실패:', err)
+        }
+        await insertRemoteRoomPlaces(
+          roomId,
+          user.id,
+          authorName,
+          copies.map((place, i) => ({ place, sortOrder: startOrder + i })),
+        )
+      }, '공유방 동기화에 실패했어요 — 잠시 후 다시 시도해 주세요')
+      return copies.length
+    },
+    [authUser, authorNameForRoom, enqueueSync, showToast],
+  )
+
+  /** 상세 창의 `공유방에 담기` — 고른 공유방들에 이 장소의 복사본을 담는다 */
+  const handleSendPlaceToRooms = useCallback(
+    (place: Place, roomIds: string[]) => {
+      if (!authUser) {
+        showToast('공유방에 담으려면 로그인이 필요해요')
+        return
+      }
+      const targets = roomIds.filter((id) => roomsRef.current.some((room) => room.id === id))
+      if (targets.length === 0) return
+      targets.forEach((roomId) => sendCopiesToTarget([place], roomId))
+      if (targets.length === 1) {
+        const room = roomsRef.current.find((r) => r.id === targets[0])
+        const label = room ? `${room.emoji ? `${room.emoji} ` : ''}${room.name}` : '공유방'
+        showToast(`「${place.title}」을 ${label}에 담았어요`)
+      } else {
+        showToast(`「${place.title}」을 공유방 ${targets.length}곳에 담았어요`)
+      }
+    },
+    [authUser, sendCopiesToTarget, showToast],
+  )
+
+  /** 상세 창의 `내 장소에 담기` — 공유방 장소를 내 장소로 복사한다 */
+  const handleCopyPlaceToMyPlaces = useCallback(
+    (place: Place) => {
+      if (findSamePlace(placesRef.current, place)) {
+        showToast('이미 내 장소에 담겨 있어요')
+        return
+      }
+      sendCopiesToTarget([place], null)
+      showToast(`「${place.title}」을 내 장소에 담았어요`)
+    },
+    [sendCopiesToTarget, showToast],
+  )
+
+  /** `공유방에 담기` 시트가 방별 중복을 확인할 때 쓰는 조회 — 지금 보고 있는 방은 메모리 목록을 그대로 준다 */
+  const loadRoomPlacesForSend = useCallback(async (roomId: string): Promise<Place[]> => {
+    if (activeRoomIdRef.current === roomId) return roomPlacesRef.current
+    return fetchRoomPlaces(roomId)
+  }, [])
+
+  /** `내 장소에서 가져오기` 모달의 `N곳 담기` — 고른 내 장소들을 지금 공유방에 복사한다 */
+  const handleImportFromMyPlaces = useCallback(
+    (roomId: string, placeIds: string[]) => {
+      const sources = placeIds
+        .map((id) => placesRef.current.find((place) => place.id === id))
+        .filter((place): place is Place => Boolean(place))
+      if (sources.length === 0) {
+        setImportOpen(false)
+        return
+      }
+      const room = roomsRef.current.find((r) => r.id === roomId)
+      const label = room ? `${room.emoji ? `${room.emoji} ` : ''}${room.name}` : '공유방'
+      sendCopiesToTarget(sources, roomId)
+      if (sources.length === 1) showToast(`「${sources[0].title}」을 ${label}에 담았어요`)
+      else showToast(`내 장소 ${sources.length}곳을 ${label}에 담았어요`)
+      setImportOpen(false)
+    },
+    [sendCopiesToTarget, showToast],
+  )
+
   const handleSavePlace = useCallback(
-    (data: PlaceFormData, existingId: string | null) => {
+    (data: PlaceFormData, existingId: string | null, chosenTargetRoomId?: string | null) => {
       const now = new Date().toISOString()
-      const roomId = activeRoomIdRef.current
+      const activeRoomIdNow = activeRoomIdRef.current
       if (existingId) {
         patchActivePlaces((prev) =>
           groupPlacesByStatus(
@@ -1429,28 +1560,56 @@ export default function App() {
         )
         showToast('장소를 저장했어요')
       } else {
-        const place: Place = {
+        // 새 장소의 저장 위치 — 선택하지 않았으면 지금 보고 있는 곳(내 장소 또는 그 공유방)
+        const targetRoomId = chosenTargetRoomId === undefined ? activeRoomIdNow : chosenTargetRoomId
+        const placeBase: Place = {
           id: newPlaceId(),
           ...data,
           revisit: false,
-          visit_logs: data.status === 'visited' ? [makeVisitLog({ date: visitDateKey(data.visited_at) || todayVisitDate() })] : [],
+          visit_logs:
+            data.status === 'visited'
+              ? [makeVisitLog({ date: visitDateKey(data.visited_at) || todayVisitDate() })]
+              : [],
           created_at: now,
           updated_at: now,
-          ...(roomId
-            ? {
-                room_id: roomId,
-                author_name: activeRoom?.my_display_name?.trim() || authUser?.email?.split('@')[0] || '나',
-                user_id: authUser?.id ?? null,
-              }
-            : {}),
         }
-        patchActivePlaces((prev) => groupPlacesByStatus([place, ...prev]))
-        showToast(roomId ? '공유방에 장소를 담았어요' : '새 장소를 담았어요')
+        if (targetRoomId === null) {
+          setPlaces((prev) => groupPlacesByStatus([placeBase, ...prev]))
+          showToast(activeRoomIdNow ? '내 장소에 장소를 담았어요' : '새 장소를 담았어요')
+        } else if (targetRoomId === activeRoomIdNow) {
+          const place: Place = {
+            ...placeBase,
+            room_id: targetRoomId,
+            author_name: authorNameForRoom(targetRoomId),
+            user_id: authUser?.id ?? null,
+          }
+          setRoomPlaces((prev) => groupPlacesByStatus([place, ...prev]))
+          showToast('공유방에 장소를 담았어요')
+        } else if (authUser && isSupabaseConfigured) {
+          // 지금 보지 않는 다른 공유방에 고른 경우 — 그 방 목록 맨 뒤에 바로 insert 한다
+          const user = authUser
+          const roomId = targetRoomId
+          const authorName = authorNameForRoom(roomId)
+          const place: Place = { ...placeBase, room_id: roomId, author_name: authorName, user_id: user.id }
+          const room = roomsRef.current.find((r) => r.id === roomId)
+          enqueueSync(async () => {
+            let startOrder = 0
+            try {
+              startOrder = (await fetchRoomPlaces(roomId)).length
+            } catch (err) {
+              console.warn('[코코플레이스] 대상 공유방 장소 수 확인 실패:', err)
+            }
+            await insertRemoteRoomPlaces(roomId, user.id, authorName, [{ place, sortOrder: startOrder }])
+          }, '공유방 동기화에 실패했어요 — 잠시 후 다시 시도해 주세요')
+          showToast(`「${room?.emoji ? `${room.emoji} ` : ''}${room?.name ?? '공유방'}」에 장소를 담았어요`)
+        } else {
+          showToast('공유방에 담으려면 로그인이 필요해요')
+        }
       }
       setModal({ open: false, place: null })
       setPendingSmartQuery(null)
     },
-    [showToast, patchActivePlaces, activeRoom, authUser],
+    [showToast, patchActivePlaces, authorNameForRoom, authUser, enqueueSync],
   )
 
   const handleDeletePlace = useCallback(
@@ -1568,6 +1727,11 @@ export default function App() {
     if (!activeRoomId && roomDetailOpen) setRoomDetailOpen(false)
   }, [activeRoomId, roomDetailOpen])
 
+  // 공유방이 바뀌거나 내 장소로 돌아가면 `내 장소 가져오기` 모달을 닫는다
+  useEffect(() => {
+    if (!activeRoomId && importOpen) setImportOpen(false)
+  }, [activeRoomId, importOpen])
+
   /** 헤더의 해/달 아이콘 빠른 전환 — 지금 보이는 테마의 반대로 바로 바꾼다 */
   const handleToggleTheme = useCallback(() => {
     setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')
@@ -1637,7 +1801,8 @@ export default function App() {
     !roomRemove &&
     !myInfoOpen &&
     !mapPreviewOpen &&
-    !coursesOpen
+    !coursesOpen &&
+    !importOpen
 
   /** 모아보기·포토맵 상단 공유방 전환 바 */
   const renderRoomBar = (variant: 'board' | 'map') => (
@@ -1674,7 +1839,7 @@ export default function App() {
       onNotify={showToast}
       roomBar={
         inRoomTab && activeRoom ? (
-          <RoomBackHeader room={activeRoom} onBack={handleBackToRoomList} />
+          <RoomBackHeader room={activeRoom} onBack={handleBackToRoomList} onImport={() => setImportOpen(true)} />
         ) : activeRoomId ? (
           renderRoomBar('board')
         ) : null
@@ -1687,6 +1852,7 @@ export default function App() {
         setCoursesOpen(true)
       }}
       onOpenRoomInfo={activeRoom ? () => openRoomModal('info') : undefined}
+      onImportFromMyPlaces={activeRoom ? () => setImportOpen(true) : undefined}
     />
   )
 
@@ -1845,6 +2011,20 @@ export default function App() {
         onNotify={showToast}
         voteStats={detailPlace && activeRoomId && voteStatsByPlace ? voteStatsByPlace.get(detailPlace.id) ?? EMPTY_VOTE_STATS : null}
         onVote={activeRoomId ? (vote) => { if (detailPlace) handleVote(detailPlace.id, vote) } : undefined}
+        rooms={rooms}
+        activeRoomId={activeRoomId}
+        loadRoomPlaces={loadRoomPlacesForSend}
+        onSendToRooms={handleSendPlaceToRooms}
+        onCopyToMyPlaces={handleCopyPlaceToMyPlaces}
+      />
+
+      <RoomImportModal
+        open={importOpen && activeRoom !== null}
+        room={activeRoom}
+        myPlaces={places}
+        roomPlaces={roomPlaces}
+        onClose={() => setImportOpen(false)}
+        onImport={handleImportFromMyPlaces}
       />
 
       <CoursesModal
@@ -1886,6 +2066,8 @@ export default function App() {
         keys={keys}
         suspended={apiKeyOpen}
         initialSmartQuery={pendingSmartQuery}
+        rooms={rooms}
+        activeRoomId={activeRoomId}
         onClose={() => {
           setModal({ open: false, place: null })
           setPendingSmartQuery(null)
