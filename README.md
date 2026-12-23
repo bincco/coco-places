@@ -46,11 +46,15 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
     - 필터·검색이 켜져 있으면 `✕` 삭제만 활성화되고 `순서 변경은 전체 보기에서 가능해요` 안내와 `전체 보기로` 버튼이 표시됩니다.
     - 상단 편집 바의 `완료` 버튼 또는 `Esc` 키로 편집 모드를 종료합니다. 편집 중에는 사진 위 원형 체크 버튼이 숨겨지고 장소 내부 링크·버튼이 비활성화되어 `✕`와 드래그만 동작합니다.
 - **포토맵 (`/map`)**
-  - `leaflet`을 React `useEffect` 안에서 직접 사용 (react-leaflet 의존성 없음) + OpenStreetMap 타일
+  - **카카오맵(Kakao Maps JS SDK)** 기반 지도 — Vercel 환경변수 `VITE_KAKAO_JS_KEY`(카카오 JavaScript 키)가 있으면 `dapi.kakao.com/v2/maps/sdk.js?appkey=…&autoload=false` 를 동적으로 불러와 카카오맵으로 그리고, 키가 없거나 SDK 로드 실패·타임아웃·해외 좌표만 있을 때는 기존 **Leaflet + CARTO** 지도로 안전하게 폴백합니다(빈 화면 없음).
+  - 카카오 `CustomOverlay` 로 기존 폴라로이드 사진 핀(`.cp-polaroid`)과 축소 시 작은 핀(`.cp-compact-pin`)을 그대로 구현 (카카오 레벨 `<= 7` 이면 폴라로이드, `> 7` 이면 작은 핀 — Leaflet 줌 13 기준과 동일)
   - `pin_rotation`(-5~5°)이 적용된 커스텀 HTML 폴라로이드 사진 핀
   - `다녀온 곳(폴라로이드)` / `가볼 곳 함께` 전환 토글, 지역 필터 칩
-  - `📌 위치 미지정 N` 서랍 → `위치 찍기` → 지도 클릭으로 `lat`/`lng` 배치·재배치
-  - 핀 클릭 시 미리보기 카드(📍 지역 지도 선택 팝업/도메인별 링크 버튼/수정/위치 다시 찍기)
+  - 나들이 코스 동선: 카카오 `Polyline`(코랄 점선 — SDK 실측상 `strokeStyle: 'dashed'` 가 둥근 점선) + 숫자 핀(1, 2, 3…) `CustomOverlay`, 코스 전체에 맞춰 자동 확대
+  - 다크 모드에서는 카카오맵 타일 이미지에만 다크 필터를 적용하고 핀·코스 동선은 원래 색 유지
+  - `📌 위치 미지정 N` 서랍 → `위치 찍기` → 지도 클릭으로 `lat`/`lng` 배치·재배치 (카카오맵은 `click` 이벤트의 `latLng` 사용)
+  - 핀 클릭 시 미리보기 카드(📍 지역 지도 선택 팝업/도메인별 링크 버튼/수정/위치 다시 찍기), 지도 빈 곳을 누르면 미리보기 카드가 닫힘
+  - 확대·축소 버튼은 카카오맵일 때 왼쪽 아래 `.kakao-zoom-control`, Leaflet일 때 Leaflet 기본 컨트롤을 사용
 - **장소 담기·수정 모달**
   - **통합 검색·등록 바(모달 맨 위)**: 입력칸 하나에 장소명·도로명/지번 주소(예: `성주순환로1길 8-3`), 링크(`https://…`), 장소 정보 JSON을 입력·붙여넣고 오른쪽 아이콘 버튼으로 실행합니다.
     - **🔍 찾기 아이콘**(또는 Enter): 입력 내용을 자동 판별해 ① JSON(`{…}`)이면 빈 칸 채우기, ② `http://`·`https://` 링크면 링크 정보 불러오기(인스타·블로그·일반 웹 링크는 `SNS · 홈페이지 링크` 칸에, 지도 도메인 링크는 `지도 링크` 칸에 반영), ③ 그 외 장소명·주소면 통합 검색(`/api/kakao-place`)을 실행합니다. 입력칸이 비어 있으면 아래 `장소명`·`지역` 값으로 검색합니다.
@@ -281,7 +285,7 @@ coco-place/
       ├─ QuickReviewModal.tsx # ✏️ 한줄평 입력 팝업(✓ 체크 토스트 버튼) — 기존 메모 기본값
       ├─ MapPicker.tsx       # 📍 지역 태그 → 지도 선택 팝업(카카오맵·네이버지도·티맵·구글지도)
       ├─ CoverFallback.tsx
-      ├─ MapPage.tsx         # leaflet 직접 사용 + 폴라로이드 핀
+      ├─ MapPage.tsx         # 카카오맵 SDK(기본) + Leaflet 폴백 + 폴라로이드 핀
       ├─ PlaceModal.tsx      # 담기/수정 + 통합 검색·등록 바(검색·링크·JSON·사진) + 자동 채우기
       └─ ApiKeyModal.tsx     # AI 설정(Vision API 키)
 ```
@@ -290,6 +294,6 @@ coco-place/
 
 - **의존성**: `react@18`, `react-dom@18`, `leaflet@1.9`, `@supabase/supabase-js@2.120`, `@types/leaflet`, `vite@6`, `typescript`, `@vitejs/plugin-react`
 - **서버리스 함수**: `api/kakao-place.ts`·`api/delete-account.ts`·`api/naver-auth.ts`·`api/og.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
-- `react-leaflet`은 React 18/19 peer dependency 충돌이 잦아 사용하지 않았고, `MapPage.tsx`의 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. (StrictMode에서도 깨지지 않게 cleanup에서 `map.remove()` 처리)
-- 지도 타일은 **CARTO Basemaps Voyager** (`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=...`)를 기본으로 사용합니다. Vercel 환경변수 `VITE_CARTO_API_KEY`(무료 키: https://carto.com/basemaps/apikey)가 없거나 워터마크 타일(HTTP 200·약 2KB)만 오면 시작 시 probe 로 감지해 **Esri World Street Map → OpenStreetMap** 순으로 자동 전환합니다(연속 `tileerror` 4회 시에도 다음 소스로 전환). CARTO raster 타일은 **z18 이 최대**라 `maxNativeZoom: 18`·`maxZoom: 20` 으로 두어 19~20 단계에서도 z18 타일을 키워 에러 없이 보여 줍니다. Leaflet 의 `detectRetina` 는 레티나 기기에서 요청 z 를 +1(z19)해 403 이 나므로 쓰지 않고, 레티나 기기에서는 Leaflet 이 URL 의 `{r}` 을 자동으로 `@2x`(512px) 로 채워 고화질 z18 타일을 받습니다.
+- **포토맵 지도 엔진**: `MapPage.tsx` 는 `VITE_KAKAO_JS_KEY` 가 있으면 카카오맵 JS SDK(`src/lib/kakaoMaps.ts` 동적 로더, `autoload=false`)로 먼저 시도하고, SDK 로드 실패(8초 타임아웃)·키 없음·국내 좌표 없음이면 기존 Leaflet/CARTO 지도를 그대로 보여 줍니다. 카카오맵은 `CustomOverlay`(폴라로이드 핀·작은 핀·코스 숫자 핀)와 `Polyline`(코스 동선 — `strokeStyle: 'dashed'` 가 이 SDK 버전에서 둥근 점선으로 렌더됨)으로 그리고, 줌 레벨은 `카카오 레벨 = 20 - Leaflet 줌` 대응(`level <= 7` → 폴라로이드 핀). 카카오 JavaScript 키는 브라우저 번들에 들어가는 공개 클라이언트 키라 `Config` 환경변수로 두며, 카카오 디벨로퍼스 [플랫폼 > Web > 사이트 도메인]에 `https://coco-places.vercel.app` 이 등록돼 있어야 합니다.
+- **지도 타일 폴백(CARTO·Esri·OSM)**: Leaflet 경로는 `react-leaflet` 없이 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. 지도 타일은 **CARTO Basemaps Voyager** (`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=...`)를 기본으로 사용합니다. Vercel 환경변수 `VITE_CARTO_API_KEY`(무료 키: https://carto.com/basemaps/apikey)가 없거나 워터마크 타일(HTTP 200·약 2KB)만 오면 시작 시 probe 로 감지해 **Esri World Street Map → OpenStreetMap** 순으로 자동 전환합니다(연속 `tileerror` 4회 시에도 다음 소스로 전환). CARTO raster 타일은 **z18 이 최대**라 `maxNativeZoom: 18`·`maxZoom: 20` 으로 두어 19~20 단계에서도 z18 타일을 키워 에러 없이 보여 줍니다. Leaflet 의 `detectRetina` 는 레티나 기기에서 요청 z 를 +1(z19)해 403 이 나므로 쓰지 않고, 레티나 기기에서는 Leaflet 이 URL 의 `{r}` 을 자동으로 `@2x`(512px) 로 채워 고화질 z18 타일을 받습니다.
 - 모든 데이터는 브라우저 `localStorage`에 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`) `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 설정돼 있고 로그인하면 같은 목록이 Supabase `public.places`에도 동기화됩니다(로그아웃해도 `localStorage` 캐시는 남음). Supabase 세션 토큰은 supabase-js 가 브라우저 `localStorage`의 `sb-<ref>-auth-token` 키에 보관합니다.
