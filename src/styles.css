@@ -6486,6 +6486,27 @@ html[data-theme='dark'] .tag.tag-distance {
   word-break: keep-all;
 }
 
+/* 단축어 두 가지(링크 공유용 · 캡처 공유용) — 설명 + 같은 버튼 스타일로 통일 */
+.myinfo-shortcut-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.myinfo-shortcut-option .myinfo-shortcut-add {
+  margin-top: 0;
+}
+
+.myinfo-shortcut-option-title {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+
 /* 원클릭 추가 CTA — 라이트 #C8431E/흰 글씨(4.9:1), 다크 #EE6A43/진한 글씨(5.7:1) */
 .myinfo-shortcut-add {
   display: flex;
@@ -6494,6 +6515,7 @@ html[data-theme='dark'] .tag.tag-distance {
   gap: 6px;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
   height: 52px;
   margin-top: 2px;
   padding: 0 14px;
@@ -6502,10 +6524,21 @@ html[data-theme='dark'] .tag.tag-distance {
   color: #FFFFFF;
   font-size: 16px;
   font-weight: 800;
+  line-height: 1.2;
   letter-spacing: -0.01em;
   white-space: nowrap;
   box-shadow: 0 8px 18px rgb(200 67 30 / 0.28);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* 360px 좁은 화면에서도 이모지 포함 버튼 이름이 한 줄에 들어오도록 조금 줄인다 */
+@media (max-width: 380px) {
+  .myinfo-shortcut-add {
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 14.5px;
+    letter-spacing: -0.03em;
+  }
 }
 
 .myinfo-shortcut-add:hover {
