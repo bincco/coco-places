@@ -1739,7 +1739,7 @@ export function PlaceModal({
                   <textarea
                     id="place-memo"
                     className="place-textarea-slim"
-                    rows={2}
+                    rows={Math.min(5, Math.max(2, draft.memo.split('\n').length))}
                     value={draft.memo}
                     onChange={(e) => update('memo', e.target.value)}
                     placeholder={'예: 주차 편함. 아이스 아메리카노 추천.'}
