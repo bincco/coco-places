@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { Place, VoteKind } from '../types'
+import type { Place, Room, VoteKind } from '../types'
 import type { VoteStats } from '../lib/votes'
+import { findSamePlace } from '../lib/placeTransfer'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { compressImageFile } from '../lib/imageCompress'
 import { normalizeTags } from '../lib/tags'
@@ -15,8 +16,11 @@ import { RegionMapButton } from './MapPicker'
 import {
   CalendarIcon,
   CameraIcon,
+  CheckIcon,
   CloseIcon,
+  HomeIcon,
   PencilIcon,
+  PeopleIcon,
   PhoneIcon,
   PinIcon,
   PlusIcon,
@@ -55,6 +59,24 @@ interface PlaceDetailModalProps {
   voteStats?: VoteStats | null
   /** 투표 토글 — 같은 버튼을 다시 누르면 취소 */
   onVote?: (vote: VoteKind) => void
+  /** 참여 중인 공유방 목록 — 있으면 내 장소 상세 창에 `공유방에 담기` 버튼을 보여 준다 */
+  rooms?: Room[]
+  /** 지금 보고 있는 공유방 id — null 이면 내 장소 맥락, 값이 있으면 `내 장소에 담기` 로 동작한다 */
+  activeRoomId?: string | null
+  /** 방별 기존 장소 조회 — `공유방에 담기` 시트에서 이미 같은 곳이 있는 방을 표시한다 */
+  loadRoomPlaces?: (roomId: string) => Promise<Place[]>
+  /** 고른 공유방들에 이 장소의 복사본을 담는다 */
+  onSendToRooms?: (place: Place, roomIds: string[]) => void
+  /** 공유방의 이 장소를 내 장소로 복사한다 */
+  onCopyToMyPlaces?: (place: Place) => void
+}
+
+type SendCheckStatus = 'loading' | 'done' | 'error'
+
+interface SendRoomCheck {
+  status: SendCheckStatus
+  /** 이미 같은 장소가 있어 건너뛸 방 */
+  duplicate: boolean
 }
 
 function formatVisitedDate(iso: string | null): string {
@@ -82,6 +104,11 @@ export function PlaceDetailModal({
   onNotify,
   voteStats = null,
   onVote,
+  rooms = [],
+  activeRoomId = null,
+  loadRoomPlaces,
+  onSendToRooms,
+  onCopyToMyPlaces,
 }: PlaceDetailModalProps) {
   const open = place !== null
   const [imgError, setImgError] = useState(false)
@@ -100,7 +127,13 @@ export function PlaceDetailModal({
   const [lightbox, setLightbox] = useState<{ logId: string; photoIndex: number } | null>(null)
   // 방문 기록 삭제 확인 중인 기록 id — 휴지통을 누르면 한 번 더 확인한 뒤 지운다
   const [confirmDeleteLogId, setConfirmDeleteLogId] = useState<string | null>(null)
+  // `공유방에 담기` 인라인 시트 — 열림 여부, 고른 방 id 들, 방별 중복 확인 상태
+  const [sendOpen, setSendOpen] = useState(false)
+  const [sendSelected, setSendSelected] = useState<string[]>([])
+  const [sendChecks, setSendChecks] = useState<Record<string, SendRoomCheck>>({})
+  const sendCheckSeqRef = useRef(0)
 
+  const inRoom = Boolean(activeRoomId)
   const placeId = place?.id ?? null
   const imageSrc = place?.image_url.trim() ?? ''
 
@@ -108,7 +141,7 @@ export function PlaceDetailModal({
     setImgError(false)
   }, [placeId, imageSrc])
 
-  // 장소가 바뀌면 본문 스크롤을 맨 위로 + 방문 입력 폼·라이트박스 초기화
+  // 장소가 바뀌면 본문 스크롤을 맨 위로 + 방문 입력 폼·라이트박스·공유방 담기 시트 초기화
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0
     setAddOpen(false)
@@ -119,14 +152,22 @@ export function PlaceDetailModal({
     setVisitError('')
     setLightbox(null)
     setConfirmDeleteLogId(null)
+    sendCheckSeqRef.current += 1
+    setSendOpen(false)
+    setSendSelected([])
+    setSendChecks({})
   }, [placeId])
 
-  // 모달이 닫히면 라이트박스·입력 폼도 함께 정리
+  // 모달이 닫히면 라이트박스·입력 폼·공유방 담기 시트도 함께 정리
   useEffect(() => {
     if (!open) {
       setLightbox(null)
       setAddOpen(false)
       setConfirmDeleteLogId(null)
+      sendCheckSeqRef.current += 1
+      setSendOpen(false)
+      setSendSelected([])
+      setSendChecks({})
     }
   }, [open])
 
@@ -151,6 +192,10 @@ export function PlaceDetailModal({
         setAddOpen(false)
         return
       }
+      if (sendOpen) {
+        setSendOpen(false)
+        return
+      }
       if (document.querySelector('.map-picker')) return
       onClose()
     }
@@ -158,7 +203,7 @@ export function PlaceDetailModal({
     return () => {
       window.removeEventListener('keydown', onKey)
     }
-  }, [open, onClose, lightbox, addOpen])
+  }, [open, onClose, lightbox, addOpen, sendOpen])
 
   if (!place) return null
 
@@ -221,6 +266,43 @@ export function PlaceDetailModal({
     setVisitPhotos([])
     setVisitError('')
     setVisitDate(todayVisitDate())
+  }
+
+  /** `공유방에 담기` — 인라인 시트를 열고 방별로 이미 같은 장소가 있는지 확인한다 */
+  const toggleSendPanel = () => {
+    if (sendOpen) {
+      setSendOpen(false)
+      return
+    }
+    setSendOpen(true)
+    setSendSelected([])
+    const seq = ++sendCheckSeqRef.current
+    const initial: Record<string, SendRoomCheck> = {}
+    rooms.forEach((room) => {
+      initial[room.id] = { status: loadRoomPlaces ? 'loading' : 'done', duplicate: false }
+    })
+    setSendChecks(initial)
+    if (!loadRoomPlaces) return
+    rooms.forEach((room) => {
+      void loadRoomPlaces(room.id)
+        .then((list) => {
+          if (sendCheckSeqRef.current !== seq) return
+          const duplicate = Boolean(findSamePlace(list ?? [], place))
+          setSendChecks((prev) => ({ ...prev, [room.id]: { status: 'done', duplicate } }))
+          if (duplicate) setSendSelected((prev) => prev.filter((id) => id !== room.id))
+        })
+        .catch(() => {
+          if (sendCheckSeqRef.current !== seq) return
+          setSendChecks((prev) => ({ ...prev, [room.id]: { status: 'error', duplicate: false } }))
+        })
+    })
+  }
+
+  const submitSendToRooms = () => {
+    if (sendSelected.length === 0) return
+    onSendToRooms?.(place, sendSelected)
+    setSendOpen(false)
+    setSendSelected([])
   }
 
   // 방문 사진 크게 보기 — 모달 시트 밖(document.body)에 포털로 띄워 항상 화면 전체를 덮는다
@@ -344,6 +426,106 @@ export function PlaceDetailModal({
               </span>
             )}
           </div>
+
+          {inRoom ? (
+            <div className="detail-send-row">
+              <button
+                type="button"
+                className="detail-send-btn"
+                data-testid="detail-copy-to-my-btn"
+                onClick={() => onCopyToMyPlaces?.(place)}
+              >
+                <HomeIcon size={14} /> 내 장소에 담기
+              </button>
+            </div>
+          ) : rooms.length > 0 ? (
+            <div className="detail-send-block">
+              <div className="detail-send-row">
+                <button
+                  type="button"
+                  className={`detail-send-btn${sendOpen ? ' is-open' : ''}`}
+                  aria-expanded={sendOpen}
+                  aria-controls="send-room-panel"
+                  data-testid="detail-send-btn"
+                  onClick={toggleSendPanel}
+                >
+                  <PeopleIcon size={14} strokeWidth={1.9} /> 공유방에 담기
+                </button>
+              </div>
+
+              {sendOpen && (
+                <div className="send-room-panel" id="send-room-panel" data-testid="send-room-panel">
+                  <div className="send-room-head">
+                    <span className="send-room-title">어느 공유방에 담을까요?</span>
+                    <span className="send-room-hint">이미 담긴 방은 건너뛰어요</span>
+                  </div>
+                  <div className="send-room-list" role="group" aria-label="공유방 선택">
+                    {rooms.map((room) => {
+                      const check: SendRoomCheck = sendChecks[room.id] ?? {
+                        status: loadRoomPlaces ? 'loading' : 'done',
+                        duplicate: false,
+                      }
+                      const checked = sendSelected.includes(room.id)
+                      const disabled = check.status === 'loading' || check.duplicate
+                      return (
+                        <button
+                          key={room.id}
+                          type="button"
+                          role="checkbox"
+                          aria-checked={checked}
+                          className="send-room-row"
+                          disabled={disabled}
+                          data-testid={`send-room-row-${room.id}`}
+                          data-duplicate={check.duplicate ? 'true' : 'false'}
+                          onClick={() =>
+                            setSendSelected((prev) =>
+                              checked ? prev.filter((id) => id !== room.id) : [...prev, room.id],
+                            )
+                          }
+                        >
+                          <span className="pick-box" aria-hidden="true">
+                            {checked && <CheckIcon size={12} strokeWidth={2.8} />}
+                          </span>
+                          <span className="send-room-emoji" aria-hidden="true">
+                            {room.emoji || '👥'}
+                          </span>
+                          <span className="send-room-name">{room.name}</span>
+                          <span className="send-room-state">
+                            {check.status === 'loading'
+                              ? '확인 중…'
+                              : check.duplicate
+                                ? '이미 담김'
+                                : check.status === 'error'
+                                  ? '확인 불가'
+                                  : ''}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="send-room-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      data-testid="send-room-cancel"
+                      onClick={() => setSendOpen(false)}
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-key btn-sm"
+                      data-testid="send-room-submit"
+                      disabled={sendSelected.length === 0}
+                      onClick={submitSendToRooms}
+                    >
+                      {sendSelected.length > 1 ? `${sendSelected.length}곳에 담기` : '담기'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
 
           <h3 className="detail-title">{title}</h3>
           {summary && <p className="detail-summary">{summary}</p>}

@@ -26,6 +26,7 @@ import {
   CloseIcon,
   CourseIcon,
   DiceIcon,
+  DownloadIcon,
   FilterIcon,
   InboxIcon,
   ListViewIcon,
@@ -65,6 +66,8 @@ interface BoardPageProps {
   onOpenCourses?: () => void
   /** 공유방 맥락일 때 히어로에 `초대·멤버` 버튼을 보여 주고, 누르면 App 의 방 정보·초대 모달(openRoomModal('info'))을 연다 */
   onOpenRoomInfo?: () => void
+  /** 공유방 맥락일 때 빈 화면에서 `내 장소 가져오기` 보조 버튼으로 연결한다 */
+  onImportFromMyPlaces?: () => void
 }
 
 export type StatusFilter = 'all' | PlaceStatus
@@ -196,6 +199,7 @@ export function BoardPage({
   onVote,
   onOpenCourses,
   onOpenRoomInfo,
+  onImportFromMyPlaces,
 }: BoardPageProps) {
   const [regionFilter, setRegionFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -1237,6 +1241,16 @@ export function BoardPage({
             {places.length > 0 && (
               <button type="button" className="btn btn-ghost" onClick={resetFilters}>
                 필터 초기화
+              </button>
+            )}
+            {places.length === 0 && roomContext && onImportFromMyPlaces && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={onImportFromMyPlaces}
+                data-testid="empty-import-btn"
+              >
+                <DownloadIcon size={15} /> 내 장소 가져오기
               </button>
             )}
             <button type="button" className="btn btn-key" onClick={onAdd}>

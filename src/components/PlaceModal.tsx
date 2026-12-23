@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
-import type { ApiKeys, ExtractedInfo, Place, PlaceStatus } from '../types'
+import type { ApiKeys, ExtractedInfo, Place, PlaceStatus, Room } from '../types'
 import { CATEGORY_SUGGESTIONS, REGION_SUGGESTIONS } from '../types'
 import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
 import { buildKakaoQuery, searchKakaoPlace, suggestCategoryFromKakao } from '../lib/kakao'
@@ -28,6 +28,7 @@ import {
   ClipboardIcon,
   CloseIcon,
   FolderIcon,
+  HomeIcon,
   KeyIcon,
   LinkIcon,
   MapTabIcon,
@@ -66,7 +67,8 @@ interface PlaceModalProps {
   /** API 키 모달이 위에 떠 있을 때 true (Esc/배경클릭으로 함께 닫히지 않게) */
   suspended?: boolean
   onClose: () => void
-  onSave: (data: PlaceFormData, existingId: string | null) => void
+  /** 저장 — 새 장소일 때 targetRoomId( null = 내 장소, 값 = 그 공유방 )가 함께 온다 */
+  onSave: (data: PlaceFormData, existingId: string | null, targetRoomId?: string | null) => void
   onDelete: (id: string) => void
   /** 키 없이 사진 자동 채우기를 하려 할 때 배너의 [AI 설정] 버튼으로 ApiKeyModal 열기 */
   onOpenApiKeys: () => void
@@ -74,6 +76,10 @@ interface PlaceModalProps {
   initialSmartQuery?: string | null
   /** 모달 위에 잠깐 뜨는 토스트 안내(클립보드 권한 거부 등) */
   onNotify?: (message: string) => void
+  /** 참여 중인 공유방 목록 — 새 장소 등록 시 `저장 위치` 칩(내 장소 + 참여한 공유방)을 보여 준다 */
+  rooms?: Room[]
+  /** 지금 보고 있는 공유방 id (null 이면 내 장소) — 저장 위치 기본값 */
+  activeRoomId?: string | null
 }
 
 interface Draft {
@@ -216,10 +222,14 @@ export function PlaceModal({
   onDelete,
   onOpenApiKeys,
   onNotify,
+  rooms = [],
+  activeRoomId = null,
 }: PlaceModalProps) {
   const [draft, setDraft] = useState<Draft>(() => draftFromPlace(place))
   const draftRef = useRef<Draft>(draft)
   draftRef.current = draft
+  // 새 장소의 저장 위치 — null 이면 내 장소, 값이 있으면 그 공유방 (기본값은 지금 보고 있는 곳)
+  const [targetRoomId, setTargetRoomId] = useState<string | null>(activeRoomId ?? null)
 
   const [formError, setFormError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -312,11 +322,12 @@ export function PlaceModal({
     setKakaoSelectedId('')
     setKakaoQueryUsed('')
     setBrokenImages({})
+    setTargetRoomId(activeRoomId ?? null)
     abortRef.current?.abort()
     abortRef.current = null
     kakaoAbortRef.current?.abort()
     kakaoAbortRef.current = null
-  }, [open, place])
+  }, [open, place, activeRoomId])
 
   // 이미지 URL 바뀌면 프리뷰 오류 초기화
   useEffect(() => {
@@ -996,6 +1007,10 @@ export function PlaceModal({
     }
   }
 
+  // 저장 위치 — 참여 중인 공유방 목록에 없는 값이면 내 장소(null)로 본다
+  const validTargetRoomId = targetRoomId && rooms.some((room) => room.id === targetRoomId) ? targetRoomId : null
+  const showTargetPicker = !place && rooms.length > 0
+
   const handleSave = () => {
     const d = draftRef.current
     const title = d.title.trim()
@@ -1056,7 +1071,7 @@ export function PlaceModal({
       pin_rotation: clampRotation(d.pin_rotation),
       tags: orderTags(d.tags),
     }
-    onSave(data, place?.id ?? null)
+    onSave(data, place?.id ?? null, place ? undefined : validTargetRoomId)
   }
 
   if (!open) return null
@@ -1100,6 +1115,39 @@ export function PlaceModal({
         </div>
 
         <div className="modal-body">
+          {showTargetPicker && (
+            <div className="place-target-row" data-testid="place-target-row">
+              <span className="place-target-label" id="place-target-label">
+                저장 위치
+              </span>
+              <div className="place-target-chips" role="radiogroup" aria-labelledby="place-target-label">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={validTargetRoomId === null}
+                  className="place-target-chip"
+                  data-testid="place-target-personal"
+                  onClick={() => setTargetRoomId(null)}
+                >
+                  <HomeIcon size={13} /> 내 장소
+                </button>
+                {rooms.map((room) => (
+                  <button
+                    key={room.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={validTargetRoomId === room.id}
+                    className="place-target-chip"
+                    data-testid={`place-target-room-${room.id}`}
+                    onClick={() => setTargetRoomId(room.id)}
+                  >
+                    <span aria-hidden="true">{room.emoji || '👥'}</span> {room.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* ============ 통합 검색·등록 바 (장소·주소·링크·JSON·캡처) ============ */}
           <section className="smart-box" aria-label="통합 검색·등록 바">
             <div className="smart-bar-row">
