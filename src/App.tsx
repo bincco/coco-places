@@ -61,6 +61,7 @@ import {
   takeShareFromLocation,
 } from './lib/share'
 import type { SharedPlace } from './lib/share'
+import { takeSharedImageRequestFromLocation } from './lib/shareTarget'
 import { copyPlaceToTarget, findSamePlace } from './lib/placeTransfer'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
 import {
@@ -327,6 +328,8 @@ export default function App() {
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
   // 아이폰 공유 단축어(?add_url=)로 넘어온 링크 — 장소 담기 모달이 열리면 입력칸에 넣고 자동 채우기를 실행한다
   const [pendingSmartQuery, setPendingSmartQuery] = useState<string | null>(null)
+  // 안드로이드(갤럭시) 이미지 공유(share_target)로 넘어온 캡처·갤러리 사진 — 장소 담기 모달이 열리면 바로 글자 인식을 시작한다
+  const [pendingCaptureFile, setPendingCaptureFile] = useState<File | null>(null)
   // 상세 보기 모달(읽기 전용)에 보여 줄 장소 id — 목록이 바뀌면(✓ 토글 등) 항상 최신 상태로 다시 그린다
   const [detailId, setDetailId] = useState<string | null>(null)
   // 내 주변의 「위치 찍기」 → 포토맵에서 이 장소를 위치 찍기 모드로 시작한다
@@ -469,6 +472,27 @@ export default function App() {
     setModal({ open: true, place: null })
     if (pathname !== '/') navigate('/')
     showToast(incoming.kind === 'text' ? '공유한 글에서 장소를 찾고 있어요' : '공유한 링크로 장소를 채우고 있어요')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 🤖 안드로이드(갤럭시) 이미지 공유 — 서비스 워커가 캐시에 넣어 둔 이미지를 꺼내 장소 담기 모달을 열고
+  //    무료 OCR(또는 AI 키가 있으면 AI 추출) → 파싱 → 카카오 검색 자동 채우기를 바로 시작한다
+  useEffect(() => {
+    const request = takeSharedImageRequestFromLocation()
+    if (!request) return
+    void request.then((file) => {
+      if (!file) {
+        showToast('공유한 이미지를 읽지 못했어요 — 갤러리에서 다시 공유해 주세요', { duration: 5000 })
+        return
+      }
+      setDetailId(null)
+      setQuickReviewId(null)
+      setPendingSmartQuery(null)
+      setPendingCaptureFile(file)
+      setModal({ open: true, place: null })
+      if (pathname !== '/') navigate('/')
+      showToast('공유한 이미지에서 장소를 찾고 있어요', { duration: 4000 })
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -684,6 +708,7 @@ export default function App() {
     setQuickReviewId(null)
     setModal({ open: false, place: null })
     setPendingSmartQuery(null)
+    setPendingCaptureFile(null)
     setStatusFilter('all')
     setRoomPlaces([])
     roomSyncedRoomRef.current = null
@@ -1208,6 +1233,7 @@ export default function App() {
       setDetailId(null)
       setModal({ open: false, place: null })
       setPendingSmartQuery(null)
+      setPendingCaptureFile(null)
       setQuickReviewId(id)
     },
     [dismissToast],
@@ -1300,6 +1326,7 @@ export default function App() {
   const handleEdit = useCallback((place: Place) => {
     setDetailId(null)
     setPendingSmartQuery(null)
+    setPendingCaptureFile(null)
     setModal({ open: true, place })
   }, [])
 
@@ -1307,6 +1334,7 @@ export default function App() {
     setDetailId(null)
     setQuickReviewId(null)
     setPendingSmartQuery(null)
+    setPendingCaptureFile(null)
     setModal({ open: true, place: null })
   }, [])
 
@@ -1622,6 +1650,7 @@ export default function App() {
       }
       setModal({ open: false, place: null })
       setPendingSmartQuery(null)
+      setPendingCaptureFile(null)
     },
     [showToast, patchActivePlaces, authorNameForRoom, authUser, enqueueSync],
   )
@@ -1639,6 +1668,7 @@ export default function App() {
         if (!isOwner && !isMine) {
           setModal({ open: false, place: null })
           setPendingSmartQuery(null)
+          setPendingCaptureFile(null)
           showToast('방장만 다른 사람이 담은 장소를 삭제할 수 있어요')
           return
         }
@@ -1646,6 +1676,7 @@ export default function App() {
       patchActivePlaces((prev) => prev.filter((p) => p.id !== id))
       setModal({ open: false, place: null })
       setPendingSmartQuery(null)
+      setPendingCaptureFile(null)
       showToast(target ? `「${target.title}」 삭제했어요` : '장소를 삭제했어요')
     },
     [authUser, showToast, patchActivePlaces],
@@ -2080,11 +2111,13 @@ export default function App() {
         keys={keys}
         suspended={apiKeyOpen}
         initialSmartQuery={pendingSmartQuery}
+        initialCaptureFile={pendingCaptureFile}
         rooms={rooms}
         activeRoomId={activeRoomId}
         onClose={() => {
           setModal({ open: false, place: null })
           setPendingSmartQuery(null)
+          setPendingCaptureFile(null)
         }}
         onSave={handleSavePlace}
         onDelete={handleDeletePlace}
