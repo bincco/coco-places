@@ -63,6 +63,7 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
     - **📲 아이폰 공유 단축어(`?add_url=`)**: `https://coco-places.vercel.app/?add_url=<인코딩된 링크>` 로 앱에 들어오면 `+ 장소 담기` 모달이 자동으로 열리고 입력칸에 링크가 들어가며 자동 채우기까지 실행됩니다. 처리 직후 `history.replaceState`로 주소창에서 `add_url` 파라미터만 지워 새로고침 시 중복 실행을 막습니다(`?url=` 별칭도 지원). `내 정보` 시트와 `⚙️` 설정 창에 iCloud 단축어「📍 코코플레이스 담기」(`https://www.icloud.com/shortcuts/daf1b5bbf0cb4d2a982bbd8b5275c408`)를 버튼 한 번으로 추가하는 `📲 아이폰 단축어 바로 추가` 버튼이 있습니다.
     - **무료 본문 자동 추출(`?add_text=` 포함)**: 입력칸(textarea, 최대 3줄 자동 높이)에 인스타·블로그 본문을 붙여넣거나 `https://coco-places.vercel.app/?add_text=<인코딩된 본문>`으로 들어오면, AI 키 없이도 `src/lib/textPlaceParser.ts` 규칙 파서가 장소명(🏷️·📍·상호/장소 라벨·주소 앞줄)·한국 도로명/지번 주소·운영시간/휴무/주차 메모·전화번호·카테고리를 뽑고, 그 값으로 `/api/kakao-place`를 자동 검색해 좌표·도로명 주소·전화번호·카테고리·지도 링크·홈페이지를 채웁니다.
     - **무료 캡처 글자 인식(OCR)**: AI 키가 없으면 📷·Ctrl+V 캡처 선택 시 브라우저에서 Tesseract.js(`kor`, 약 1.6MB 모델 — 필요할 때만 lazy-load, IndexedDB 캐시)로 글자를 읽어(다크 모드 캡처는 자동 색 반전) 같은 자유 텍스트 파서 → 카카오 검색으로 자동 채웁니다. AI 키가 있으면 기존 Gemini/OpenAI 자동 채우기를 그대로 씁니다.
+    - **🤖 안드로이드(갤럭시) 이미지 공유(`share_target`)**: `public/manifest.webmanifest`의 `share_target`은 `POST /share-target`(`multipart/form-data`, 파일 필드 `images`, `accept: image/* · .png · .jpg · .jpeg · .webp · .heic`)이라, 갤러리·캡처 이미지를 공유 시트에서 코코플레이스로 보내면 `public/sw.js`가 그 이미지만 `caches.open('coco-share-target-v1')`의 `/__shared-image__`에 Content-Type·파일명과 함께 넣어 두고 `/?shared_image=1`로 303 리다이렉트합니다. 앱(`src/lib/shareTarget.ts`)은 파라미터를 지우고 캐시에서 `File`을 꺼내(바로 삭제) `PlaceModal`을 열어 무료 OCR(또는 AI 키가 있으면 AI 추출) → 파싱 → 카카오 검색을 즉시 시작합니다. 이미지 없이 링크·텍스트만 오면 기존처럼 `/?title=…&text=…&url=…`로 보내 안드로이드 링크·텍스트 공유가 그대로 동작합니다. 그 밖의 GET·`/api/*` 요청은 서비스 워커가 전혀 가로채지 않습니다.
     - 검색 결과(장소 후보 목록, 사진 후보 최대 12장)와 캡처 미리보기·추출 결과 메시지는 바 바로 아래에만 조건부로 표시됩니다.
   - **통합 검색 결과**: 장소 후보를 클릭하면 **지도 링크(`map_url`)**, **좌표(`lat`/`lng`)**, **지역(비어 있으면 주소에서 추론)**, **메모(주소·전화, 비어 있거나 없는 항목만)**를 채웁니다. `SNS · 홈페이지 링크`(`url`) 칸은 덮어쓰지 않고 그대로 유지합니다. (후보가 1곳이면 바로 채워요)
     - 주소 형식의 검색어이거나 키워드 결과가 없으면 주소 검색 결과(좌표·도로명/지번 주소)도 함께 보여 줍니다. 주소 검색 결과에는 지도 링크가 없어 `https://map.kakao.com/link/map/…` 링크를 자동으로 만듭니다.
@@ -261,6 +262,7 @@ coco-place/
    │  ├─ vision.ts           # Gemini 3.5 Flash-Lite / GPT-4o mini 캡처 추출 + photo_box 크롭
    │  ├─ textPlaceParser.ts  # 무료 규칙 파서 — 인스타·블로그 본문/OCR 글자 → 장소명·주소·메모·전화·카테고리
    │  ├─ ocr.ts              # 무료 OCR(Tesseract.js 한국어, 다크 모드 색 반전, lazy-load)
+   │  ├─ shareTarget.ts      # 안드로이드 이미지 공유(share_target) — ?shared_image=1 확인·Cache Storage에서 File 꺼내기
    │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안
    │  ├─ category.ts         # 링크 제목·설명·가게명 힌트 기반 카테고리 자동 분류
    │  ├─ mapLinks.ts         # 지도 링크·SNS 링크 구분, 지도 4종 링크 생성, 도메인별 버튼 문구
