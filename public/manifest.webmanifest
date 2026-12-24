@@ -10,12 +10,19 @@
   "background_color": "#FAF6F0",
   "theme_color": "#D94E28",
   "share_target": {
-    "action": "/",
-    "method": "GET",
+    "action": "/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
     "params": {
       "title": "title",
       "text": "text",
-      "url": "url"
+      "url": "url",
+      "files": [
+        {
+          "name": "images",
+          "accept": ["image/*", ".png", ".jpg", ".jpeg", ".webp", ".heic"]
+        }
+      ]
     }
   },
   "icons": [
