@@ -219,7 +219,9 @@ export function MyInfoSheet({
                 <strong className="myinfo-shortcut-heading">크롬에서 홈 화면에 추가하면 공유로 바로 담아요</strong>
                 <p className="myinfo-shortcut-desc">
                   크롬에서 코코플레이스를 <strong>홈 화면에 추가(앱 설치)</strong> 해 두면, 유튜브·인스타에서{' '}
-                  <strong>공유 → 코코플레이스</strong>를 눌러 바로 담을 수 있어요.
+                  <strong>공유 → 코코플레이스</strong>를 눌러 바로 담을 수 있어요. 링크뿐 아니라{' '}
+                  <strong>캡처·갤러리 이미지</strong>를 공유해도 코코플레이스가 바로 떠서 글자를 읽어 장소를 자동으로
+                  채워요.
                 </p>
               </div>
               <ol className="myinfo-share-steps">
@@ -230,7 +232,12 @@ export function MyInfoSheet({
                   유튜브·인스타·네이버지도에서 마음에 드는 장소를 연 뒤 <b>공유</b>를 눌러요.
                 </li>
                 <li>
-                  뜨는 목록에서 <b>코코플레이스</b>를 고르면 장소 담기 화면이 저절로 열려요.
+                  링크뿐 아니라 화면을 캡처한 이미지나 갤러리 사진도 공유할 수 있어요 — 글자가 또렷한 캡처일수록 잘
+                  읽어요.
+                </li>
+                <li>
+                  뜨는 목록에서 <b>코코플레이스</b>를 고르면 장소 담기 화면이 저절로 열려요. 이미지로 공유하면 글자를
+                  읽어 장소명·주소·메모를 자동으로 채워요.
                 </li>
               </ol>
             </section>

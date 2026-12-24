@@ -77,6 +77,8 @@ interface PlaceModalProps {
   onOpenApiKeys: () => void
   /** 공유 단축어(?add_url=) 등으로 넘어온 링크/검색어 — 모달이 열리면 입력칸에 넣고 자동 채우기를 한 번 실행한다 */
   initialSmartQuery?: string | null
+  /** 안드로이드(갤럭시) 이미지 공유로 넘어온 캡처·갤러리 사진 — 모달이 열리면 바로 무료 OCR(또는 AI 추출)을 시작한다 */
+  initialCaptureFile?: File | null
   /** 모달 위에 잠깐 뜨는 토스트 안내(클립보드 권한 거부 등) */
   onNotify?: (message: string) => void
   /** 참여 중인 공유방 목록 — 새 장소 등록 시 `저장 위치` 칩(내 장소 + 참여한 공유방)을 보여 준다 */
@@ -274,6 +276,7 @@ export function PlaceModal({
   keys,
   suspended = false,
   initialSmartQuery = null,
+  initialCaptureFile = null,
   onClose,
   onSave,
   onDelete,
@@ -313,6 +316,8 @@ export function PlaceModal({
   const [captureDetails, setCaptureDetails] = useState('')
   const abortRef = useRef<AbortController | null>(null)
   const captureInputRef = useRef<HTMLInputElement | null>(null)
+  /** 이미지 공유(initialCaptureFile)로 이미 글자 인식을 시작한 파일 — 같은 파일로 두 번 실행하지 않는다 */
+  const initialCaptureHandledRef = useRef<File | null>(null)
 
   // 대표 이미지 업로드
   const [imageBusy, setImageBusy] = useState(false)
@@ -397,6 +402,18 @@ export function PlaceModal({
     kakaoAbortRef.current = null
   }, [open, place, activeRoomId])
 
+  // 안드로이드(갤럭시) 이미지 공유로 넘어온 캡처·갤러리 사진 — 모달이 열리면 바로 압축하고
+  // 무료 OCR(또는 AI 키가 있으면 AI 추출) → 파싱 → 카카오 검색 자동 채우기를 시작한다
+  useEffect(() => {
+    if (!open) return
+    const file = initialCaptureFile ?? null
+    if (!file) return
+    if (initialCaptureHandledRef.current === file) return
+    initialCaptureHandledRef.current = file
+    void acceptCaptureFile(file, { autoExtract: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialCaptureFile])
+
   // 이미지 URL 바뀌면 프리뷰 오류 초기화
   useEffect(() => {
     setImagePreviewError(false)
@@ -475,7 +492,7 @@ export function PlaceModal({
     })
   }, [])
 
-  const acceptCaptureFile = async (file: File) => {
+  const acceptCaptureFile = async (file: File, options: { autoExtract?: boolean } = {}) => {
     if (!file.type.startsWith('image/')) {
       setCaptureMsg({ kind: 'error', text: '이미지 파일만 올릴 수 있어요. (PNG, JPG, WebP 등)' })
       return
@@ -508,6 +525,9 @@ export function PlaceModal({
       // AI 키가 없으면 캡처를 고른 순간 무료 OCR 로 바로 읽어 채운다
       if (!hasAnyApiKey(keys)) {
         void runFreeOcr(ocrUrl)
+      } else if (options.autoExtract) {
+        // 이미지 공유로 들어온 캡처는 AI 키가 있으면 AI 추출까지 바로 시작한다
+        void handleExtract({ dataUrl: compressed.dataUrl, mimeType: compressed.mime })
       }
     } catch (err) {
       setCaptureMsg({ kind: 'error', text: err instanceof Error ? err.message : '이미지를 읽지 못했어요.' })
@@ -935,14 +955,16 @@ export function PlaceModal({
     }
   }
 
-  const handleExtract = async () => {
-    if (!captureDataUrl) {
+  const handleExtract = async (source?: { dataUrl: string; mimeType: string }) => {
+    const sourceDataUrl = source?.dataUrl ?? captureDataUrl
+    const sourceMime = source?.mimeType ?? captureMime
+    if (!sourceDataUrl) {
       setCaptureMsg({ kind: 'error', text: '먼저 사진 버튼으로 캡처 이미지를 선택하거나, 이 창에서 Ctrl+V 로 붙여넣어 주세요.' })
       return
     }
     if (!hasAnyApiKey(keys)) {
       // AI 키가 없으면 무료 OCR 로 읽는다
-      await runFreeOcr(captureOcrUrl || captureDataUrl)
+      await runFreeOcr(captureOcrUrl || sourceDataUrl)
       return
     }
     abortRef.current?.abort()
@@ -953,13 +975,13 @@ export function PlaceModal({
     setCaptureDetails('')
     try {
       const result = await extractFromCapture({
-        dataUrl: captureDataUrl,
-        mimeType: captureMime,
+        dataUrl: sourceDataUrl,
+        mimeType: sourceMime,
         keys,
         signal: controller.signal,
       })
       const { filled, kept, phone, address } = applyExtracted(result.info)
-      if (result.info.photo_box && !draftRef.current.image_url.trim()) { try { const cr = await cropImageByBox(captureDataUrl, result.info.photo_box); const nx = { ...draftRef.current, image_url: cr }; draftRef.current = nx; setDraft(nx); setImagePreviewError(false); filled.push('대표 이미지(캡처 크롭)'); } catch {} }
+      if (result.info.photo_box && !draftRef.current.image_url.trim()) { try { const cr = await cropImageByBox(sourceDataUrl, result.info.photo_box); const nx = { ...draftRef.current, image_url: cr }; draftRef.current = nx; setDraft(nx); setImagePreviewError(false); filled.push('대표 이미지(캡처 크롭)'); } catch {} }
       const providerLabel = result.provider === 'gemini' ? 'Gemini 3.5 Flash-Lite' : 'GPT-4o mini'
       const envNote = result.usedEnvKey ? ' (환경변수 키 사용)' : ''
       const info = result.info
