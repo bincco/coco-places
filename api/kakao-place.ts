@@ -2,6 +2,7 @@
  * 코코플레이스 — Vercel 서버리스 함수
  *
  *   GET /api/kakao-place?query=<장소명 또는 도로명·지번 주소>
+ *   GET /api/kakao-place?mode=nearby&lat=<위도>&lng=<경도>   ← 내 위치 주변 찾기
  *
  * 통합 장소 검색:
  *   - 카카오 로컬 키워드 검색(주소·좌표·전화·카카오맵 링크)
@@ -24,6 +25,14 @@
  *     naverError?: { error, message }
  *   }
  * 응답(실패): { error, message }
+ *
+ * 내 위치 주변 찾기(mode=nearby) — 같은 서버 함수 안에서 처리해 Vercel 함수 개수를 늘리지 않는다:
+ *   - 카카오 로컬 카테고리 검색(음식점 FD6 · 카페 CE7 · 관광명소 AT4 · 문화시설 CT1)을
+ *     (lng, lat) 기준 sort=distance 로 병렬 조회
+ *   - 먼저 radius=100(100m), 중복 제거 후 총 결과가 3곳 미만이면 자동으로 radius=250(250m)으로 넓혀 재조회
+ *   - 거리(distance, 미터 정수) 오름차순 상위 10곳
+ * 응답(성공 200):
+ *   { mode: 'nearby', center: { lat, lng }, radiusUsed: 100 | 250, places: [{ id, title, region, address, category, categoryGroup, lat, lng, map_url, distance, phone? }] }
  */
 
 // @vercel/node·@types/node 패키지 없이도 tsc --noEmit 이 통과하도록
@@ -43,12 +52,16 @@ interface KakaoLocalDocument {
   id?: string
   place_name?: string
   category_name?: string
+  category_group_code?: string
+  category_group_name?: string
   phone?: string
   address_name?: string
   road_address_name?: string
   x?: string
   y?: string
   place_url?: string
+  /** 카카오 카테고리 검색이 x·y 기준 직선 거리(미터)를 문자열로 돌려준다 */
+  distance?: string
 }
 
 interface KakaoAddressDocument {
@@ -111,7 +124,29 @@ interface KakaoImageResult {
   displaySitename: string
 }
 
+/** 내 위치 주변 찾기 결과 (거리 오름차순) */
+interface NearbyPlaceResult {
+  id: string
+  title: string
+  region: string
+  /** 도로명 주소(없으면 지번 주소) */
+  address: string
+  /** 카카오 카테고리 전체 경로 (예: '음식점 > 한식 > 국밥') */
+  category: string
+  /** 짧은 카테고리 이름 (음식점 · 카페 · 관광명소 · 문화시설) */
+  categoryGroup: string
+  lat: number
+  lng: number
+  map_url: string
+  /** 현재 위치에서 직선 거리(미터 정수) */
+  distance: number
+  phone?: string
+}
+
+type NearbyRadius = 100 | 250
+
 const LOCAL_KEYWORD_URL = 'https://dapi.kakao.com/v2/local/search/keyword.json'
+const LOCAL_CATEGORY_URL = 'https://dapi.kakao.com/v2/local/search/category.json'
 const LOCAL_ADDRESS_URL = 'https://dapi.kakao.com/v2/local/search/address.json'
 const IMAGE_SEARCH_URL = 'https://dapi.kakao.com/v2/search/image'
 const NAVER_LOCAL_URL = 'https://naverapihub.apigw.ntruss.com/search/v1/local'
@@ -122,6 +157,19 @@ const PLACE_RESULT_SIZE = 5
 const IMAGE_RESULT_SIZE = 6
 const NAVER_PLACE_RESULT_SIZE = 5
 const NAVER_IMAGE_RESULT_SIZE = 6
+const NEARBY_FIRST_RADIUS: NearbyRadius = 100
+const NEARBY_WIDE_RADIUS: NearbyRadius = 250
+/** 첫 반경(100m) 결과가 이 수보다 적으면 250m 로 넓혀 다시 찾는다 */
+const NEARBY_MIN_RESULTS = 3
+const NEARBY_RESULT_LIMIT = 10
+/** 카카오 카테고리 검색 1회 최대 15건 — 카테고리마다 넉넉히 받아 합친 뒤 거리순으로 자른다 */
+const NEARBY_CATEGORY_SIZE = 10
+const NEARBY_CATEGORIES: { code: string; label: string }[] = [
+  { code: 'FD6', label: '음식점' },
+  { code: 'CE7', label: '카페' },
+  { code: 'AT4', label: '관광명소' },
+  { code: 'CT1', label: '문화시설' },
+]
 
 class UpstreamError extends Error {
   status: number
@@ -483,6 +531,163 @@ function dedupeImages(images: KakaoImageResult[]): KakaoImageResult[] {
   return result
 }
 
+/** 두 좌표 사이의 대원 거리(미터) — 카카오 distance 가 비었을 때의 보정용 */
+function haversineMeters(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const dLat = toRad(bLat - aLat)
+  const dLng = toRad(bLng - aLng)
+  const h =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+function toNearbyPlaceResult(doc: KakaoLocalDocument, lat: number, lng: number, groupLabel: string): NearbyPlaceResult | null {
+  const name = (doc.place_name ?? '').trim()
+  const rawX = String(doc.x ?? '').trim()
+  const rawY = String(doc.y ?? '').trim()
+  const placeLat = Number(rawY)
+  const placeLng = Number(rawX)
+  if (!name || !rawX || !rawY || !Number.isFinite(placeLat) || !Number.isFinite(placeLng)) return null
+  if (placeLat < -90 || placeLat > 90 || placeLng < -180 || placeLng > 180) return null
+  const address = (doc.road_address_name ?? '').trim() || (doc.address_name ?? '').trim()
+  const rawDistance = Number(doc.distance)
+  const distance =
+    Number.isFinite(rawDistance) && rawDistance >= 0
+      ? Math.round(rawDistance)
+      : Math.round(haversineMeters(lat, lng, placeLat, placeLng))
+  const phone = (doc.phone ?? '').trim()
+  return {
+    id: String(doc.id ?? '').trim() || `${name}-${placeLat}-${placeLng}`,
+    title: name,
+    region: inferRegionFromAddress(address),
+    address,
+    category: (doc.category_name ?? '').trim(),
+    categoryGroup: (doc.category_group_name ?? '').trim() || groupLabel,
+    lat: placeLat,
+    lng: placeLng,
+    map_url: (doc.place_url ?? '').trim() || mapLinkFor(name, placeLat, placeLng),
+    distance,
+    ...(phone ? { phone } : {}),
+  }
+}
+
+/** 같은 장소(카카오 장소 id 또는 이름+좌표) 중복을 걸러냅니다 */
+function dedupeNearbyPlaces(places: NearbyPlaceResult[]): NearbyPlaceResult[] {
+  const seenIds = new Set<string>()
+  const seenKeys = new Set<string>()
+  const result: NearbyPlaceResult[] = []
+  for (const place of places) {
+    const key = `${normalizeText(place.title)}|${place.lat.toFixed(4)}|${place.lng.toFixed(4)}`
+    if (seenIds.has(place.id) || seenKeys.has(key)) continue
+    seenIds.add(place.id)
+    seenKeys.add(key)
+    result.push(place)
+  }
+  return result
+}
+
+function nearbyCategoryUrl(code: string, lat: number, lng: number, radius: NearbyRadius): string {
+  return `${LOCAL_CATEGORY_URL}?category_group_code=${encodeURIComponent(code)}&x=${lng}&y=${lat}&radius=${radius}&sort=distance&size=${NEARBY_CATEGORY_SIZE}`
+}
+
+/** 한 반경(100m 또는 250m)에서 음식점·카페·관광명소·문화시설을 병렬 조회해 합칩니다. */
+async function fetchNearbyAtRadius(
+  apiKey: string,
+  lat: number,
+  lng: number,
+  radius: NearbyRadius,
+): Promise<{ places: NearbyPlaceResult[]; succeeded: number; firstError: unknown }> {
+  const headers = { Authorization: `KakaoAK ${apiKey}` }
+  const settled = await Promise.allSettled(
+    NEARBY_CATEGORIES.map((category) => fetchUpstream(nearbyCategoryUrl(category.code, lat, lng, radius), headers)),
+  )
+  const places: NearbyPlaceResult[] = []
+  let succeeded = 0
+  let firstError: unknown = null
+  settled.forEach((result, index) => {
+    if (result.status === 'fulfilled') {
+      succeeded += 1
+      const label = NEARBY_CATEGORIES[index].label
+      for (const doc of extractDocuments<KakaoLocalDocument>(result.value)) {
+        const place = toNearbyPlaceResult(doc, lat, lng, label)
+        if (place) places.push(place)
+      }
+    } else if (firstError === null) {
+      firstError = result.reason
+    }
+  })
+  return { places, succeeded, firstError }
+}
+
+/**
+ * GET ?mode=nearby&lat=…&lng=… — 내 위치 주변 찾기.
+ * radius=100 으로 먼저 찾고, 중복 제거 후 3곳 미만이면 radius=250 으로 넓혀 재조회한다.
+ */
+async function handleNearbyRequest(res: ApiResponse, latRaw: string, lngRaw: string): Promise<void> {
+  const lat = Number(latRaw)
+  const lng = Number(lngRaw)
+  if (
+    !latRaw ||
+    !lngRaw ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    sendJson(res, 400, {
+      error: 'INVALID_COORDINATES',
+      message: '현재 위치 좌표(lat·lng)가 올바르지 않아요. 위치를 다시 확인해 주세요.',
+    })
+    return
+  }
+
+  const apiKey = readEnv('KAKAO_REST_API_KEY')
+  if (!apiKey) {
+    sendJson(res, 500, {
+      error: 'KAKAO_REST_API_KEY_MISSING',
+      message:
+        '카카오 REST API 키가 Vercel 환경변수 KAKAO_REST_API_KEY 에 설정되어 있지 않아요. Vercel 프로젝트 Settings → Environment Variables 에 키를 추가하고 Redeploy 해 주세요.',
+    })
+    return
+  }
+
+  const narrow = await fetchNearbyAtRadius(apiKey, lat, lng, NEARBY_FIRST_RADIUS)
+  if (narrow.succeeded === 0) {
+    const reason = narrow.firstError
+    const upstreamStatus = reason instanceof UpstreamError ? reason.status : 502
+    sendJson(res, clientStatusForUpstream(upstreamStatus), {
+      error: errorCodeForUpstream(upstreamStatus),
+      message: describeUpstreamError(upstreamStatus),
+    })
+    return
+  }
+
+  let radiusUsed: NearbyRadius = NEARBY_FIRST_RADIUS
+  let candidates = dedupeNearbyPlaces(narrow.places)
+  // 100m 안 결과가 3곳 미만이면 250m 로 넓혀 다시 찾는다 (넓힌 조회가 실패하면 100m 결과를 그대로 쓴다)
+  if (candidates.length < NEARBY_MIN_RESULTS) {
+    const wide = await fetchNearbyAtRadius(apiKey, lat, lng, NEARBY_WIDE_RADIUS)
+    if (wide.succeeded > 0) {
+      radiusUsed = NEARBY_WIDE_RADIUS
+      candidates = dedupeNearbyPlaces([...narrow.places, ...wide.places])
+    }
+  }
+
+  const places = candidates
+    .sort((a, b) => a.distance - b.distance || a.title.localeCompare(b.title))
+    .slice(0, NEARBY_RESULT_LIMIT)
+
+  sendJson(res, 200, {
+    mode: 'nearby',
+    center: { lat, lng },
+    radiusUsed,
+    places,
+  })
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   const method = (req.method ?? 'GET').toUpperCase()
   if (method !== 'GET') {
@@ -492,11 +697,22 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   }
 
   let query = ''
+  let mode = ''
+  let latRaw = ''
+  let lngRaw = ''
   try {
     const url = new URL(req.url ?? '/', 'http://localhost')
     query = (url.searchParams.get('query') ?? '').replace(/\s+/g, ' ').trim()
+    mode = (url.searchParams.get('mode') ?? '').trim().toLowerCase()
+    latRaw = (url.searchParams.get('lat') ?? '').trim()
+    lngRaw = (url.searchParams.get('lng') ?? '').trim()
   } catch {
     query = ''
+  }
+  // mode=nearby 이거나, query 없이 좌표(lat·lng)만 넘어온 경우 → 내 위치 주변 찾기
+  if (mode === 'nearby' || (mode === '' && !query && (latRaw !== '' || lngRaw !== ''))) {
+    await handleNearbyRequest(res, latRaw, lngRaw)
+    return
   }
   if (!query) {
     sendJson(res, 400, { error: 'QUERY_REQUIRED', message: '검색할 장소명이나 주소(query)를 입력해 주세요.' })
