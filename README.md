@@ -70,6 +70,11 @@ StackBlitz에서 바로 열어 실행·테스트할 수 있도록 구성했습�
     - 구버전 데이터처럼 `map_url`이 비어 있고 `url`이 지도 도메인(`map.kakao.com`, `place.map.kakao.com`, `map.naver.com`, `naver.me`, `maps.app.goo.gl`, `google.com/maps`)이면, `📍` 지도 선택 팝업에서 그 `url`을 지도 링크로 대신 활용합니다(`src/lib/mapLinks.ts`).
     - 이미지 검색 썸네일을 가로로 보여 주고, 클릭하면 대표 이미지(`image_url`)로 바로 적용됩니다. (대표 이미지가 비어 있으면 첫 번째 사진을 자동 선택)
     - 외부 API 호출은 Vercel 서버리스 함수 `/api/kakao-place`가 대신하므로 브라우저에 API 키가 노출되지 않습니다. `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`(NAVER API HUB)이 설정돼 있으면 네이버 지역·이미지 검색 결과도 함께 합쳐 보여 줍니다(없어도 카카오만으로 동작).
+  - **📍 내 위치 주변 찾기 (새 장소 추가 모드 전용 — 주변 장소 빠른 등록)**: 장소 담기 창의 검색 바 바로 아래 컴팩트한 크림·코랄 알약 버튼 **`📍 내 위치 주변 찾기`**가 있습니다(수정 모드에는 표시하지 않음).
+    - 누르면 브라우저 현재 위치(`navigator.geolocation.getCurrentPosition`)를 받아 `GET /api/kakao-place?mode=nearby&lat=…&lng=…`를 호출합니다.
+    - 서버는 카카오 로컬 카테고리 검색으로 **음식점(`FD6`) · 카페(`CE7`) · 관광명소(`AT4`) · 문화시설(`CT1`)**을 `(lng, lat)` 기준 `sort=distance`로 병렬 조회하고, 먼저 **반경 100m**로 찾은 뒤 중복을 걸러낸 결과가 **3곳 미만이면 자동으로 반경 250m**로 넓혀 다시 조회합니다. 응답의 `radiusUsed`(100|250)로 실제 반경을 알려 주고, 거리(`distance`, 미터 정수) 오름차순 **상위 10곳**의 `title`·`region`·`address`·`category`·`lat`·`lng`·`map_url`·`distance`를 돌려줍니다.
+    - 결과는 버튼 아래 목록에 **거리 배지(`📍 18m`, `📍 45m`) · 카테고리 칩(음식점·카페·관광명소·문화시설) · 주소**와 함께 표시되고, 요약줄에 `반경 100m · 8곳`(250m로 넓혔으면 `100m 안 결과가 적어 넓혀 찾았어요` 안내)을 보여 줍니다. 위치 권한 거부·API 오류 시에는 한국어 안내 배너가 뜨고 버튼으로 다시 시도할 수 있습니다.
+    - 목록에서 장소 1곳을 탭하면 기존 장소 검색 선택과 똑같이 `장소명`·`카테고리`(카카오 분류 → 맛집·카페·여행지·전시·문화)·`주소 / 지역`·`지도 링크(map_url)`·`전화번호`·좌표(`lat`·`lng`)를 채우고 대표 이미지 검색(`/api/kakao-place?query=…`)을 자동 실행해 첫 사진을 대표 이미지로 넣습니다. **추가로 방문 상태를 `다녀온 곳`(`visited`) + 방문일 오늘 날짜로 자동 설정**하며, 원하면 기존 `가볼 곳` 버튼으로 다시 바꿀 수 있습니다. 다른 주변 장소를 연달아 고르면(자동으로 넣어 둔 사진이 아닌 한) 새 장소 값으로 바뀝니다.
   - **사진 자동 채우기(핵심)**: `📷` 버튼으로 스크린샷을 올리거나 `Ctrl+V`로 붙여넣은 뒤 `✨ 자동 채우기`를 누르면
     Gemini Vision(`gemini-3.5-flash-lite`) 또는 OpenAI(`gpt-4o-mini`)가 `{ title, phone, address, region, category, summary, photo_box }`를 뽑아 **빈 칸만** 채웁니다.
     `phone`·`address`는 메모가 비어 있을 때만 `전화: … / 주소: …` 형태로 메모에 들어가고, `photo_box`가 있으면 캡처에서 대표 사진 영역을 자동으로 잘라 대표 이미지로 넣습니다.
@@ -159,6 +164,7 @@ npm run build    # 타입 체크 + 프로덕션 빌드
 `api/kakao-place.ts`는 Vercel Node 서버리스 함수입니다. `KAKAO_REST_API_KEY` 환경변수로 카카오 API를 서버에서 호출하고, `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`가 모두 있으면 NAVER API HUB(네이버 클라우드 플랫폼) 검색 API도 함께 호출합니다.
 
 - 호출: `GET /api/kakao-place?query=<장소명 또는 도로명·지번 주소>` (프론트에서는 `src/lib/kakao.ts`의 `searchKakaoPlace()`가 호출)
+- **내 위치 주변 찾기**: `GET /api/kakao-place?mode=nearby&lat=<위도>&lng=<경도>` (프론트에서는 `searchNearbyKakaoPlace()`가 호출, 새 서버 함수 파일을 만들지 않고 같은 함수 안에서 처리). 카카오 로컬 카테고리 검색 `https://dapi.kakao.com/v2/local/search/category.json?category_group_code=FD6|CE7|AT4|CT1&x=<lng>&y=<lat>&radius=100|250&sort=distance&size=10`을 카테고리별로 병렬 호출합니다. 먼저 `radius=100`으로 찾고 중복 제거 후 총 결과가 3곳 미만이면 `radius=250`으로 넓혀 재조회하며, 응답은 `{ mode: "nearby", center: { lat, lng }, radiusUsed: 100 | 250, places: [{ id, title, region, address, category, categoryGroup, lat, lng, map_url, distance, phone? }] }`(거리 오름차순 상위 10곳, `distance`는 미터 정수). 좌표가 빠지거나 범위를 벗어나면 `400 INVALID_COORDINATES`입니다.
 - 카카오 로컬 키워드 검색 `https://dapi.kakao.com/v2/local/search/keyword.json?query=…&size=5` → `places[]`의 `name`, `address`, `roadAddress`, `phone`, `placeUrl`, `lat`, `lng`, `category`, `region` (`place_url`이 없으면 `https://map.kakao.com/link/map/<이름>,<lat>,<lng>` 생성)
 - 카카오 로컬 주소 검색 `https://dapi.kakao.com/v2/local/search/address.json?query=…&size=5` → 키워드 결과가 없거나 주소 형식 질의(`성주순환로1길 8-3`, `성산리 123-4` 등)일 때 호출해 좌표·주소·지역을 보완
 - 카카오(다음) 이미지 검색 `https://dapi.kakao.com/v2/search/image?query=…&size=6` → `images[]`의 `imageUrl`, `thumbnailUrl`, `displaySitename`
@@ -252,7 +258,7 @@ coco-place/
 ├─ tsconfig.json
 ├─ .env.example
 ├─ api/
-│  ├─ kakao-place.ts         # Vercel 서버리스 함수: 카카오 키워드·주소·이미지 + (선택) 네이버 지역·이미지 검색
+│  ├─ kakao-place.ts         # Vercel 서버리스 함수: 카카오 키워드·주소·이미지·주변 찾기(mode=nearby) + (선택) 네이버 지역·이미지 검색
 │  ├─ delete-account.ts      # Vercel 서버리스 함수: 회원 탈퇴(토큰 검증 → public.places 내 행 삭제 → 계정 삭제)
 │  ├─ naver-auth.ts          # Vercel 서버리스 함수: 네이버 로그인 브리지(OAuth → Supabase magiclink 토큰)
 │  ├─ og.ts                  # Vercel 서버리스 함수: 링크 OG 메타데이터(제목·설명·대표 이미지) 추출
@@ -277,7 +283,7 @@ coco-place/
    │  ├─ textPlaceParser.ts  # 무료 규칙 파서 — 인스타·블로그 본문/OCR 글자 → 장소명·주소·메모·전화·카테고리
    │  ├─ ocr.ts              # 무료 OCR(Tesseract.js 한국어, 다크 모드 색 반전, lazy-load)
    │  ├─ shareTarget.ts      # 안드로이드 이미지 공유(share_target) — ?shared_image=1 확인·Cache Storage에서 File 꺼내기
-   │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안
+   │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안·내 위치 주변 찾기(searchNearbyKakaoPlace)
    │  ├─ category.ts         # 링크 제목·설명·가게명 힌트 기반 카테고리 자동 분류
    │  ├─ mapLinks.ts         # 지도 링크·SNS 링크 구분, 지도 4종 링크 생성, 원터치 길찾기 4종(buildNaviChoices), 도메인별 버튼 문구
    │  ├─ weather.ts          # 무료 날씨 배지 — /api/weather(기상청 단기예보 → Open-Meteo 폴백)·WMO 코드 매핑·메모리/sessionStorage 30분 캐시(coco_weather_v2)
