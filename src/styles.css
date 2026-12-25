@@ -2015,6 +2015,13 @@ html[data-theme="dark"] .map-top-layer > .map-zoom-hint {
   animation: modal-rise 180ms ease-out;
 }
 
+/* 장소 담기 창 — 본문을 위/아래로 스와이프해도 시트가 내려가거나 흔들리지 않게 고정
+   (드래그 닫기는 상단 핸들·헤더로 제한, 본문은 고무줄 바운스 없이 제자리) */
+.modal-sheet.place-modal,
+.modal-sheet.place-modal .modal-body {
+  overscroll-behavior: none;
+}
+
 /* -------- iOS 시트 느낌: 상단 그랩 핸들 바 · 아래로 쓸어내려 닫기 -------- */
 .sheet-handle {
   width: 36px;
@@ -14076,6 +14083,55 @@ html[data-theme='dark'] .cp-course-pin {
   line-height: 1.35;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* 주변 목록에서 1곳을 고르면 목록 대신 보이는 1줄 컴팩트 요약 바 — 탭하면 목록을 다시 편다 */
+.nearby-quick-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 11px 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.nearby-quick-toggle:active {
+  transform: scale(0.985);
+}
+
+.nearby-quick-toggle-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nearby-quick-toggle svg {
+  flex: 0 0 auto;
+  transition: transform 120ms ease-out;
+}
+
+.nearby-quick-toggle.is-open svg {
+  transform: rotate(180deg);
 }
 
 .nearby-quick-list {
