@@ -1,5 +1,6 @@
 import type { Course, CourseStop, Place } from '../types'
 import { buildMapChoices } from './mapLinks'
+import type { MapTarget } from './mapLinks'
 import { formatDistance, haversineMeters } from './geo'
 
 /**
@@ -123,15 +124,15 @@ export function stopMapHref(input: {
   lat: number | null
   lng: number | null
 }): string {
-  const pseudo = {
+  const target: MapTarget = {
     title: input.title,
     region: input.region ?? '',
     map_url: input.map_url ?? '',
     url: '',
     lat: input.lat,
     lng: input.lng,
-  } as unknown as Place
-  return buildMapChoices(pseudo)[0]?.href ?? ''
+  }
+  return buildMapChoices(target)[0]?.href ?? ''
 }
 
 /** 저장한 장소 → 코스에 담을 스탑 스냅샷 */
