@@ -436,7 +436,7 @@ export function PlaceDetailModal({
             )}
           </div>
 
-          {/* 🌦️ 무료 날씨 배지 — 좌표가 있으면 오늘 날씨를 Open-Meteo 에서 가져와 작게 붙인다 */}
+          {/* 🌦️ 무료 날씨 배지 — 좌표가 있으면 오늘 날씨를 /api/weather(기상청 단기예보 → Open-Meteo 폴백)에서 가져와 작게 붙인다 */}
           {weatherOk && (
             <WeatherBadge
               lat={place.lat}

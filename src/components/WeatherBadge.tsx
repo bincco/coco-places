@@ -18,8 +18,8 @@ function roundTemp(value: number | null): string {
 }
 
 /**
- * 🌦️ 무료 날씨 배지 — 좌표가 있으면 Open-Meteo 에서 오늘(또는 예정일) 날씨를 가져와
- * `☀️ 맑음 · 지금 6° · 최저 -2° · ☔ 10%` 처럼 작은 알약 배지로 보여 준다.
+ * 🌦️ 무료 날씨 배지 — 좌표가 있으면 기상청 단기예보(/api/weather, 실패 시 Open-Meteo 폴백)에서
+ * 오늘(또는 예정일) 날씨를 가져와 `☀️ 맑음 · 지금 6° · 최저 -2° · ☔ 10%` 처럼 작은 알약 배지로 보여 준다.
  * 날씨를 못 가져오면 아무것도 그리지 않는다(조용히 숨김).
  */
 export function WeatherBadge({ lat, lng, date = null, compact = false, className = '', testId }: WeatherBadgeProps) {
@@ -62,6 +62,7 @@ export function WeatherBadge({ lat, lng, date = null, compact = false, className
       className={`weather-badge${compact ? ' weather-badge--compact' : ''}${className ? ` ${className}` : ''}`}
       data-testid={testId}
       data-weather-date={info.date}
+      data-weather-source={info.source ?? ''}
       title={title}
       aria-label={title}
     >
