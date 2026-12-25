@@ -8,6 +8,8 @@ import { useEffect, useRef } from 'react'
  * - 본문(.modal-body · .detail-body · .quick-review-body)이 맨 위(scrollTop <= 0)일 때
  *   아래로 당겨도 시트가 내려온다. 입력 요소(input/textarea/select)나 이미 스크롤된 본문의
  *   스크롤은 방해하지 않는다.
+ * - options.headerOnly 를 true 로 넘기면 본문 당김은 무시하고 그랩 핸들·헤더로만 닫힌다
+ *   (내용이 짧은 창에서 본문을 스와이프해도 시트가 내려가지 않게 고정할 때 쓴다).
  * - 손을 뗐을 때 dy >= 85px 이거나 아래 방향 속도 vy > 0.45px/ms 면 슬라이드 아웃 후 onClose(),
  *   그보다 작으면 transition: transform 0.22s ease 로 제자리(0px) 복귀한다.
  * - 5px 이내 움직임은 탭으로 취급해 버튼·입력창 클릭을 그대로 둔다.
@@ -36,11 +38,22 @@ interface SheetRef {
   readonly current: HTMLElement | null
 }
 
+export interface SwipeToDismissOptions {
+  /** true 면 그랩 핸들·헤더로만 아래로 쓸어 닫기 — 본문(.modal-body) 당김은 무시한다 */
+  headerOnly?: boolean
+}
+
 type Mode = 'idle' | 'pending' | 'dragging' | 'ignored'
 
-export function useSwipeToDismiss(sheetRef: SheetRef, active: boolean, onClose: () => void): void {
+export function useSwipeToDismiss(
+  sheetRef: SheetRef,
+  active: boolean,
+  onClose: () => void,
+  options?: SwipeToDismissOptions,
+): void {
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const headerOnly = Boolean(options?.headerOnly)
 
   useEffect(() => {
     if (!active) return
@@ -104,8 +117,8 @@ export function useSwipeToDismiss(sheetRef: SheetRef, active: boolean, onClose: 
         return
       }
       if (inBody) {
-        // 본문이 맨 위일 때만 아래로 당겨 닫기를 허용 (스크롤 중이면 일반 스크롤 우선)
-        if (!scrollEl || scrollEl.scrollTop > 0) {
+        // headerOnly 면 본문에서는 시트를 끌지 않는다(내용이 짧은 창에서 스와이프해도 시트가 내려가지 않게)
+        if (headerOnly || !scrollEl || scrollEl.scrollTop > 0) {
           mode = 'idle'
           return
         }
@@ -219,5 +232,5 @@ export function useSwipeToDismiss(sheetRef: SheetRef, active: boolean, onClose: 
       sheet.classList.remove('is-dragging', 'is-snapping', 'is-dismissing')
       sheet.style.transform = ''
     }
-  }, [active, sheetRef])
+  }, [active, sheetRef, headerOnly])
 }
