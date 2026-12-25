@@ -18,6 +18,7 @@ import {
   FileIcon,
   KeyIcon,
   LogoutIcon,
+  PosterIcon,
   RefreshIcon,
   ScrollIcon,
   ShareIcon,
@@ -43,6 +44,10 @@ interface MyInfoSheetProps {
   onOpenLegal?: (tab: LegalTab) => void
   /** 이 기기에 저장된 내 장소 수 — 데이터 백업·복원 행 배지와 안내에 쓴다 */
   placeCount?: number
+  /** 방문 발자국 포스터 행 — App 의 발자국 포스터 모달을 연다 */
+  onOpenFootprint?: () => void
+  /** 다녀온 곳(VISIT) 수 — 발자국 포스터 행 배지 */
+  visitedCount?: number
   /** 데이터 백업·복원: 내 장소를 JSON 파일로 내려받기 */
   onExportData?: () => void
   /** 데이터 백업·복원: JSON 파일을 읽어 기존 장소와 합치기 */
@@ -91,6 +96,8 @@ export function MyInfoSheet({
   onDeleteAccount,
   onOpenLegal,
   placeCount = 0,
+  onOpenFootprint,
+  visitedCount = 0,
   onExportData,
   onImportData,
   suspended = false,
@@ -421,6 +428,25 @@ export function MyInfoSheet({
               </section>
 
               <nav className="myinfo-menu" aria-label="내 정보 메뉴">
+                {onOpenFootprint && (
+                  <button
+                    type="button"
+                    className="myinfo-item"
+                    onClick={() => closeThen(onOpenFootprint)}
+                    data-testid="myinfo-footprint-row"
+                  >
+                    <span className="myinfo-item-icon" aria-hidden="true">
+                      <PosterIcon size={17} />
+                    </span>
+                    <span className="myinfo-item-label">방문 발자국 포스터</span>
+                    {visitedCount > 0 && (
+                      <span className="myinfo-badge" data-testid="myinfo-footprint-count">
+                        {visitedCount}곳
+                      </span>
+                    )}
+                    <ChevronRightIcon size={14} className="myinfo-item-chevron" />
+                  </button>
+                )}
                 {isAndroid ? (
                   <button
                     type="button"

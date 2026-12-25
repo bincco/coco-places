@@ -11,7 +11,7 @@ import {
 import type { LatLng } from '../lib/geo'
 import { inferRegionFromAddress } from '../lib/kakao'
 import { CoverFallback } from './CoverFallback'
-import { PinIcon, ResetIcon } from './Icons'
+import { DiceIcon, PinIcon, ResetIcon } from './Icons'
 
 interface NearbyPageProps {
   places: Place[]
@@ -22,6 +22,8 @@ interface NearbyPageProps {
   /** 공유방을 보고 있을 때만 넘어오는 상단 방 전환 바 */
   roomBar?: ReactNode
   roomContext?: { name: string; emoji: string } | null
+  /** `🎲 룰렛` — App 의 조건 맞춤 오늘 어디 갈까? 룰렛 모달을 연다 */
+  onOpenRoulette?: () => void
 }
 
 type NearbyFilter = 'wish' | 'visited' | 'all'
@@ -87,6 +89,7 @@ export function NearbyPage({
   onAdd,
   roomBar,
   roomContext = null,
+  onOpenRoulette,
 }: NearbyPageProps) {
   const [filter, setFilter] = useState<NearbyFilter>('wish')
   const [pos, setPos] = useState<LatLng | null>(null)
@@ -152,13 +155,27 @@ export function NearbyPage({
     <section className="nearby-page" aria-label="내 주변" data-testid="nearby-page">
       {roomBar}
 
-      <div className="page-hero">
-        <h2 className="page-hero-title" data-testid="nearby-title">
-          {FILTER_TITLE[filter]}
-        </h2>
-        <p className="page-hero-sub" data-testid="nearby-sub">
-          {heroSub}
-        </p>
+      <div className="page-hero nearby-hero">
+        <div className="nearby-hero-text">
+          <h2 className="page-hero-title" data-testid="nearby-title">
+            {FILTER_TITLE[filter]}
+          </h2>
+          <p className="page-hero-sub" data-testid="nearby-sub">
+            {heroSub}
+          </p>
+        </div>
+        {onOpenRoulette && (
+          <button
+            type="button"
+            className="hero-recommend-btn nearby-roulette-btn"
+            data-testid="nearby-roulette-open"
+            aria-label="오늘 어디 갈까? 룰렛 열기"
+            title="조건 맞춤 오늘 어디 갈까? 룰렛"
+            onClick={onOpenRoulette}
+          >
+            <DiceIcon size={15} /> 룰렛
+          </button>
+        )}
       </div>
 
       <div className="nearby-filters" role="tablist" aria-label="내 주변 장소 상태">

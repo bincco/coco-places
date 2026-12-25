@@ -17,9 +17,9 @@ import { normalizeTags, orderTags } from '../lib/tags'
 import { PlaceCard } from './PlaceCard'
 import { PlaceListItem } from './PlaceListItem'
 import { PlaceAlbumItem } from './PlaceAlbumItem'
-import { RecommendModal } from './RecommendModal'
 import {
   AlbumViewIcon,
+  CameraIcon,
   CardViewIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -64,6 +64,10 @@ interface BoardPageProps {
   onVote?: (placeId: string, vote: VoteKind) => void
   /** 히어로 `나들이 코스` 버튼 — App 의 코스 모달을 연다 */
   onOpenCourses?: () => void
+  /** 히어로 `🎲 룰렛` 버튼 — App 의 조건 맞춤 오늘 어디 갈까? 룰렛 모달을 연다 */
+  onOpenRoulette?: () => void
+  /** 방문(VISIT) 영역 `발자국 포스터` — App 의 발자국 포스터 모달을 연다 */
+  onOpenFootprint?: () => void
   /** 공유방 맥락일 때 히어로에 `초대·멤버` 버튼을 보여 주고, 누르면 App 의 방 정보·초대 모달(openRoomModal('info'))을 연다 */
   onOpenRoomInfo?: () => void
   /** 공유방 맥락일 때 빈 화면에서 `내 장소 가져오기` 보조 버튼으로 연결한다 */
@@ -198,6 +202,8 @@ export function BoardPage({
   voteStats = null,
   onVote,
   onOpenCourses,
+  onOpenRoulette,
+  onOpenFootprint,
   onOpenRoomInfo,
   onImportFromMyPlaces,
 }: BoardPageProps) {
@@ -205,8 +211,6 @@ export function BoardPage({
   const [categoryFilter, setCategoryFilter] = useState('all')
   // 실용 태그 필터 — 고른 태그를 모두 가진 장소만 (여러 개 선택 가능)
   const [tagFilters, setTagFilters] = useState<string[]>([])
-  // 🎲 `오늘 어디 갈까?` 추천 뽑기 모달
-  const [recommendOpen, setRecommendOpen] = useState(false)
   const [search, setSearch] = useState('')
   // 🎛️ 필터 패널(상태 칩·지역·카테고리·가까운 순) 접기/펼치기 — 기본은 접힘(초미니멀 상단)
   const [filterOpen, setFilterOpen] = useState(false)
@@ -906,9 +910,11 @@ export function BoardPage({
             type="button"
             className="hero-recommend-btn"
             data-testid="recommend-open"
-            onClick={() => setRecommendOpen(true)}
+            aria-label="오늘 어디 갈까? 룰렛 열기"
+            title="조건 맞춤 오늘 어디 갈까? 룰렛"
+            onClick={() => onOpenRoulette?.()}
           >
-            <DiceIcon size={15} /> 오늘 어디 갈까?
+            <DiceIcon size={15} /> 룰렛
           </button>
           {onOpenCourses && (
             <button
@@ -950,6 +956,16 @@ export function BoardPage({
             <span className="nearby-active-note board-active-nearby" data-testid="popular-active-note">
               👍 인기순
             </span>
+          )}
+          {onOpenFootprint && statusFilter === 'visited' && counts.visited > 0 && (
+            <button
+              type="button"
+              className="nearby-active-note board-active-footprint"
+              data-testid="footprint-open-active"
+              onClick={onOpenFootprint}
+            >
+              <CameraIcon size={12} /> 발자국 포스터
+            </button>
           )}
           <button
             type="button"
@@ -1064,6 +1080,19 @@ export function BoardPage({
                     👍
                   </span>
                   <span>인기순</span>
+                </button>
+              )}
+
+              {onOpenFootprint && counts.visited > 0 && (
+                <button
+                  type="button"
+                  className="nearby-chip status-nearby-chip footprint-open-chip"
+                  data-testid="footprint-open"
+                  onClick={onOpenFootprint}
+                  title="다녀온 곳으로 방문 발자국 포스터 만들기"
+                >
+                  <CameraIcon size={14} />
+                  <span>발자국 포스터</span>
                 </button>
               )}
             </div>
@@ -1259,17 +1288,6 @@ export function BoardPage({
           </div>
         </div>
       )}
-
-      <RecommendModal
-        open={recommendOpen}
-        places={places}
-        onClose={() => setRecommendOpen(false)}
-        onOpenDetail={(place) => {
-          setRecommendOpen(false)
-          onOpenDetail(place)
-        }}
-        onNotify={onNotify}
-      />
     </section>
   )
 }

@@ -1205,7 +1205,7 @@ export function MapPage({
           </div>
         )}
 
-        {pickerPlace && <MapPicker place={pickerPlace} onClose={() => setPickerPlace(null)} />}
+        {pickerPlace && <MapPicker target={pickerPlace} onClose={() => setPickerPlace(null)} />}
       </div>
     </section>
   )

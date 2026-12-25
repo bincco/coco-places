@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import type { Place, Room, VoteKind } from '../types'
 import type { VoteStats } from '../lib/votes'
 import { findSamePlace } from '../lib/placeTransfer'
+import { hasCoords } from '../lib/geo'
 import { getLinkButtonInfo, getPlaceLinkUrl } from '../lib/mapLinks'
 import { compressImageFile } from '../lib/imageCompress'
 import { normalizeTags } from '../lib/tags'
@@ -13,12 +14,15 @@ import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
 import { CoverFallback } from './CoverFallback'
 import { RegionMapButton } from './MapPicker'
+import { NaviPicker } from './MapPicker'
+import { WeatherBadge } from './WeatherBadge'
 import {
   CalendarIcon,
   CameraIcon,
   CheckIcon,
   CloseIcon,
   HomeIcon,
+  NaviIcon,
   PencilIcon,
   PeopleIcon,
   PhoneIcon,
@@ -132,6 +136,8 @@ export function PlaceDetailModal({
   const [sendSelected, setSendSelected] = useState<string[]>([])
   const [sendChecks, setSendChecks] = useState<Record<string, SendRoomCheck>>({})
   const sendCheckSeqRef = useRef(0)
+  // 🧭 원터치 길찾기 시트 열림
+  const [naviOpen, setNaviOpen] = useState(false)
 
   const inRoom = Boolean(activeRoomId)
   const placeId = place?.id ?? null
@@ -156,6 +162,7 @@ export function PlaceDetailModal({
     setSendOpen(false)
     setSendSelected([])
     setSendChecks({})
+    setNaviOpen(false)
   }, [placeId])
 
   // 모달이 닫히면 라이트박스·입력 폼·공유방 담기 시트도 함께 정리
@@ -168,6 +175,7 @@ export function PlaceDetailModal({
       setSendOpen(false)
       setSendSelected([])
       setSendChecks({})
+      setNaviOpen(false)
     }
   }, [open])
 
@@ -222,6 +230,7 @@ export function PlaceDetailModal({
   const phoneLabel = (place.phone ?? '').trim()
   const phoneHref = `tel:${phoneLabel.replace(/[^\d+]/g, '')}`
   const hasPhone = phoneLabel.length > 0 && phoneHref.length > 4
+  const weatherOk = hasCoords(place)
 
   // 라이트박스에 보여 줄 사진 — 그사이 삭제됐으면 닫힌다
   const lightboxLog = lightbox ? timeline.find((item) => item.log.id === lightbox.logId)?.log ?? null : null
@@ -426,6 +435,16 @@ export function PlaceDetailModal({
               </span>
             )}
           </div>
+
+          {/* 🌦️ 무료 날씨 배지 — 좌표가 있으면 오늘 날씨를 Open-Meteo 에서 가져와 작게 붙인다 */}
+          {weatherOk && (
+            <WeatherBadge
+              lat={place.lat}
+              lng={place.lng}
+              className="detail-weather"
+              testId="detail-weather"
+            />
+          )}
 
           {inRoom ? (
             <div className="detail-send-row">
@@ -824,6 +843,15 @@ export function PlaceDetailModal({
         </div>
 
         <div className="modal-footer detail-footer">
+          <button
+            type="button"
+            className="btn btn-key detail-navi-btn"
+            data-testid="detail-navi-btn"
+            onClick={() => setNaviOpen(true)}
+            aria-haspopup="dialog"
+          >
+            <NaviIcon size={15} /> 길찾기
+          </button>
           {hasPhone && (
             <a className="btn detail-phone-btn" href={phoneHref} data-testid="detail-phone-link">
               <PhoneIcon size={15} /> {phoneLabel}
@@ -846,6 +874,7 @@ export function PlaceDetailModal({
         </div>
 
         {lightboxNode && createPortal(lightboxNode, document.body)}
+        {naviOpen && <NaviPicker target={place} onClose={() => setNaviOpen(false)} />}
       </div>
     </div>
   )

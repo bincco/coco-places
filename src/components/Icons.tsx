@@ -563,3 +563,24 @@ export function CourseIcon({ size = 15, className = '', strokeWidth = 1.8, style
     </svg>
   )
 }
+
+/** 얇은 라인 내비게이션 화살표 — 길찾기 버튼·최단 동선 정렬 */
+export function NaviIcon({ size = 15, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('navi', size, className, strokeWidth, style)}>
+      <path d="M12 3.6 19.8 20.4 12 16.2 4.2 20.4 12 3.6Z" />
+      <path d="M12 3.6v12.6" />
+    </svg>
+  )
+}
+
+/** 얇은 라인 포스터(액자+사진) — 방문 발자국 포스터 */
+export function PosterIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('poster', size, className, strokeWidth, style)}>
+      <rect x="4.2" y="4.6" width="15.6" height="14.8" rx="2.6" />
+      <circle cx="9.2" cy="9.4" r="1.5" />
+      <path d="M4.8 16.4 9.8 12l3.4 3 2.4-2 3.6 3.4" />
+    </svg>
+  )
+}

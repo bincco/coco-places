@@ -8,16 +8,22 @@ import {
   placeToStop,
   resolveCourseStops,
 } from '../lib/courses'
-import { formatDistance } from '../lib/geo'
+import { describeGeolocationError, formatDistance, getCurrentPosition } from '../lib/geo'
+import type { LatLng } from '../lib/geo'
+import type { MapTarget } from '../lib/mapLinks'
+import { optimizeStopOrder } from '../lib/routeSort'
 import { copyTextToClipboard, shareText } from '../lib/share'
 import { useBodyScrollLock } from '../lib/scrollLock'
 import { useSwipeToDismiss } from '../lib/useSwipeToDismiss'
 import { useVisualViewportFit } from '../lib/useVisualViewportFit'
+import { NaviPicker } from './MapPicker'
+import { WeatherBadge } from './WeatherBadge'
 import {
   CalendarIcon,
   ClipboardIcon,
   CloseIcon,
   CourseIcon,
+  NaviIcon,
   PencilIcon,
   PinIcon,
   PlusIcon,
@@ -65,6 +71,23 @@ interface Draft {
   roomId: string | null
 }
 
+/** 🧭 최단 동선 정렬 결과 — 정렬 전·후 총 직선 이동 거리 */
+interface SortOutcome {
+  before: number
+  after: number
+  skipped: number
+  mode: 'first' | 'current'
+}
+
+function stopHasCoords(stop: { lat: number | null; lng: number | null }): boolean {
+  return (
+    typeof stop.lat === 'number' &&
+    Number.isFinite(stop.lat) &&
+    typeof stop.lng === 'number' &&
+    Number.isFinite(stop.lng)
+  )
+}
+
 function scopeLabel(course: Course, rooms: Room[]): string {
   if (!course.room_id) return '내 코스'
   const room = rooms.find((r) => r.id === course.room_id)
@@ -97,6 +120,12 @@ export function CoursesModal({
   const [saving, setSaving] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // 🧭 원터치 길찾기 시트 대상(코스의 각 장소)
+  const [naviTarget, setNaviTarget] = useState<MapTarget | null>(null)
+  // 🧭 최단 동선 정렬 — 출발 기준 선택 패널·계산 중·정렬 전/후 결과
+  const [sortPanelOpen, setSortPanelOpen] = useState(false)
+  const [sortBusy, setSortBusy] = useState(false)
+  const [sortResult, setSortResult] = useState<SortOutcome | null>(null)
 
   // 모달을 열 때마다 목록 모드로 새로 시작한다
   useEffect(() => {
@@ -105,6 +134,10 @@ export function CoursesModal({
     setError('')
     setSaving(false)
     setConfirmDeleteId(null)
+    setNaviTarget(null)
+    setSortPanelOpen(false)
+    setSortBusy(false)
+    setSortResult(null)
   }, [open])
 
   // 공유방 목록의 코스 카드에서 열었으면 그 코스가 바로 보이게 스크롤한다
@@ -180,15 +213,21 @@ export function CoursesModal({
 
   if (!open) return null
 
+  const coordStopCount = editing ? editing.stops.filter((s) => stopHasCoords(s)).length : 0
+
   const startNew = () => {
     setError('')
     setConfirmDeleteId(null)
+    setSortPanelOpen(false)
+    setSortResult(null)
     setEditing({ id: null, title: '', date: '', stops: [], roomId: activeRoomId })
   }
 
   const startEdit = (course: Course) => {
     setError('')
     setConfirmDeleteId(null)
+    setSortPanelOpen(false)
+    setSortResult(null)
     setEditing({
       id: course.id,
       title: course.title,
@@ -196,6 +235,37 @@ export function CoursesModal({
       stops: course.stops.map((s) => ({ ...s })),
       roomId: course.room_id ?? null,
     })
+  }
+
+  /** 🧭 최단 동선 정렬 — 첫 번째 장소 출발 또는 현재 위치 출발을 기준으로 NN + 2-opt 로 재배열 */
+  const runCourseSort = async (mode: 'first' | 'current') => {
+    if (!editing || sortBusy) return
+    let currentPos: LatLng | null = null
+    if (mode === 'current') {
+      if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+        onNotify?.('이 기기에서는 현재 위치를 쓸 수 없어요 — 첫 번째 장소 출발로 정렬해 보세요')
+        return
+      }
+      setSortBusy(true)
+      try {
+        currentPos = await getCurrentPosition()
+      } catch (err) {
+        onNotify?.(describeGeolocationError(err))
+        setSortBusy(false)
+        return
+      }
+      setSortBusy(false)
+    }
+    const beforeStops = editing.stops
+    const result = optimizeStopOrder(beforeStops, { startMode: mode, currentPos })
+    setEditing((prev) => (prev ? { ...prev, stops: result.stops } : prev))
+    setSortResult({
+      before: result.beforeMeters,
+      after: result.afterMeters,
+      skipped: result.skippedCount,
+      mode,
+    })
+    setSortPanelOpen(false)
   }
 
   const toggleCandidate = (stop: CourseStop) => {
@@ -208,6 +278,7 @@ export function CoursesModal({
       return { ...prev, stops: [...prev.stops, { ...stop, memo: '' }] }
     })
     setError('')
+    setSortResult(null)
   }
 
   const moveStop = (index: number, delta: -1 | 1) => {
@@ -221,6 +292,7 @@ export function CoursesModal({
       next[target] = tmp
       return { ...prev, stops: next }
     })
+    setSortResult(null)
   }
 
   const setStopMemo = (index: number, memo: string) => {
@@ -234,6 +306,7 @@ export function CoursesModal({
 
   const removeStop = (index: number) => {
     setEditing((prev) => (prev ? { ...prev, stops: prev.stops.filter((_, i) => i !== index) } : prev))
+    setSortResult(null)
   }
 
   const handleSave = async () => {
@@ -414,6 +487,69 @@ export function CoursesModal({
                     {draftPreview.total !== null ? `직선거리 약 ${formatDistance(draftPreview.total)}` : '↑ / ↓ 로 순서를 바꿔요'}
                   </span>
                 </div>
+                {editing.stops.length >= 2 && coordStopCount >= 2 && (
+                  <div className="course-sort-tools" data-testid="course-sort-tools">
+                    <button
+                      type="button"
+                      className={`course-sort-btn${sortPanelOpen ? ' open' : ''}`}
+                      data-testid="course-sort-btn"
+                      aria-expanded={sortPanelOpen}
+                      onClick={() => setSortPanelOpen((v) => !v)}
+                      disabled={sortBusy}
+                    >
+                      <NaviIcon size={13} /> 최단 동선 정렬
+                    </button>
+                    {sortPanelOpen && (
+                      <div
+                        className="course-sort-panel"
+                        data-testid="course-sort-panel"
+                        role="group"
+                        aria-label="최단 동선 출발 기준 선택"
+                      >
+                        <span className="course-sort-panel-label">어디서 출발할까요?</span>
+                        <div className="course-sort-panel-actions">
+                          <button
+                            type="button"
+                            className="course-sort-option"
+                            data-testid="course-sort-from-first"
+                            onClick={() => void runCourseSort('first')}
+                          >
+                            <span className="course-sort-option-num" aria-hidden="true">
+                              1
+                            </span>{' '}
+                            첫 번째 장소 출발
+                          </button>
+                          <button
+                            type="button"
+                            className="course-sort-option"
+                            data-testid="course-sort-from-current"
+                            onClick={() => void runCourseSort('current')}
+                            disabled={sortBusy}
+                          >
+                            <PinIcon size={13} /> {sortBusy ? '위치 찾는 중…' : '현재 위치 출발'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {sortResult && (
+                      <p
+                        className="course-sort-result"
+                        role="status"
+                        data-testid="course-sort-result"
+                        data-before={Math.round(sortResult.before)}
+                        data-after={Math.round(sortResult.after)}
+                        data-mode={sortResult.mode}
+                      >
+                        <NaviIcon size={13} /> 정렬 전 <strong>{formatDistance(sortResult.before)}</strong> → 정렬 후{' '}
+                        <strong>{formatDistance(sortResult.after)}</strong>
+                        {sortResult.after < sortResult.before
+                          ? ` · ${formatDistance(sortResult.before - sortResult.after)} 줄었어요`
+                          : ' · 이미 짧은 순서예요'}
+                        {sortResult.skipped > 0 ? ` · 좌표 없는 ${sortResult.skipped}곳은 맨 뒤에 둬요` : ''}
+                      </p>
+                    )}
+                  </div>
+                )}
                 {editing.stops.length === 0 ? (
                   <p className="course-empty-hint">위에서 장소를 고르면 1 → 2 → 3 순서로 여기에 쌓여요.</p>
                 ) : (
@@ -427,7 +563,17 @@ export function CoursesModal({
                               {i + 1}
                             </span>
                             <div className="course-stop-edit-main">
-                              <span className="course-stop-edit-title">{draftPreview.stops[i]?.title ?? stop.title}</span>
+                              <div className="course-stop-edit-titlerow">
+                                <span className="course-stop-edit-title">{draftPreview.stops[i]?.title ?? stop.title}</span>
+                                <WeatherBadge
+                                  lat={stop.lat}
+                                  lng={stop.lng}
+                                  date={editing.date || null}
+                                  compact
+                                  className="course-edit-weather"
+                                  testId={`course-edit-stop-weather-${i}`}
+                                />
+                              </div>
                               <input
                                 type="text"
                                 className="course-stop-memo-input"
@@ -574,9 +720,37 @@ export function CoursesModal({
                                   <CalendarIcon size={12} /> {dateLabel}
                                 </span>
                               )}
+                              {(() => {
+                                const weatherStop = stops.find((s) => stopHasCoords(s))
+                                return weatherStop ? (
+                                  <WeatherBadge
+                                    lat={weatherStop.lat}
+                                    lng={weatherStop.lng}
+                                    date={course.course_date}
+                                    compact
+                                    className="course-card-weather"
+                                    testId="course-weather"
+                                  />
+                                ) : null
+                              })()}
                             </div>
                           </div>
                           <div className="course-card-tools">
+                            {stops.length >= 2 && stops.filter((s) => stopHasCoords(s)).length >= 2 && (
+                              <button
+                                type="button"
+                                className="course-tool-btn"
+                                onClick={() => {
+                                  startEdit(course)
+                                  setSortPanelOpen(true)
+                                  setSortResult(null)
+                                }}
+                                aria-label={`${course.title} 최단 동선 정렬`}
+                                data-testid="course-sort-open-btn"
+                              >
+                                <NaviIcon size={13} /> 최단 동선
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="course-tool-btn"
@@ -639,17 +813,44 @@ export function CoursesModal({
                                     <div className="course-step-main">
                                       <span className="course-step-title">{s.title}</span>
                                       {s.memo && <span className="course-step-memo">{s.memo}</span>}
+                                      <WeatherBadge
+                                        lat={s.lat}
+                                        lng={s.lng}
+                                        date={course.course_date}
+                                        compact
+                                        className="course-step-weather"
+                                        testId={`course-stop-weather-${i}`}
+                                      />
                                     </div>
-                                    <a
-                                      className="course-maplink"
-                                      href={s.mapHref}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      data-testid="course-stop-maplink"
-                                      aria-label={`${s.title} 지도 열기`}
-                                    >
-                                      <PinIcon size={12} /> 지도 열기 ↗
-                                    </a>
+                                    <div className="course-step-links">
+                                      <button
+                                        type="button"
+                                        className="course-navibtn"
+                                        data-testid={`course-stop-navi-${i}`}
+                                        aria-label={`${s.title} 길찾기`}
+                                        onClick={() =>
+                                          setNaviTarget({
+                                            title: s.title,
+                                            region: s.region,
+                                            map_url: s.stop.map_url,
+                                            lat: s.lat,
+                                            lng: s.lng,
+                                          })
+                                        }
+                                      >
+                                        <NaviIcon size={12} /> 길찾기
+                                      </button>
+                                      <a
+                                        className="course-maplink"
+                                        href={s.mapHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        data-testid="course-stop-maplink"
+                                        aria-label={`${s.title} 지도 열기`}
+                                      >
+                                        <PinIcon size={12} /> 지도 열기 ↗
+                                      </a>
+                                    </div>
                                   </div>
                                   {leg && (
                                     <div className="course-leg" data-testid={`course-leg-${i}`}>
@@ -716,6 +917,7 @@ export function CoursesModal({
             </>
           )}
         </div>
+        {naviTarget && <NaviPicker target={naviTarget} onClose={() => setNaviTarget(null)} />}
       </div>
     </div>
   )
