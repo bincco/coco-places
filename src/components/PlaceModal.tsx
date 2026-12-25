@@ -3,9 +3,16 @@ import type { ChangeEvent, ClipboardEvent as ReactClipboardEvent, KeyboardEvent 
 import type { ApiKeys, ExtractedInfo, Place, PlaceStatus, Room } from '../types'
 import { CATEGORY_SUGGESTIONS, REGION_SUGGESTIONS } from '../types'
 import { MissingOgEndpointError, fetchLinkMeta } from '../lib/og'
-import { buildKakaoQuery, searchKakaoPlace, suggestCategoryFromKakao } from '../lib/kakao'
+import {
+  KakaoPlaceSearchError,
+  buildKakaoQuery,
+  searchKakaoPlace,
+  searchNearbyKakaoPlace,
+  suggestCategoryFromKakao,
+} from '../lib/kakao'
+import type { KakaoImage, KakaoPlace, NearbyPlace } from '../lib/kakao'
+import { describeGeolocationError, formatDistance, getCurrentPosition } from '../lib/geo'
 import { suggestCategoryFromText } from '../lib/category'
-import type { KakaoImage, KakaoPlace } from '../lib/kakao'
 import { describeParsedPlace, parsePlaceText } from '../lib/textPlaceParser'
 import type { ParsedPlaceText } from '../lib/textPlaceParser'
 import { recognizeTextLocally } from '../lib/ocr'
@@ -347,12 +354,24 @@ export function PlaceModal({
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({})
   const kakaoAbortRef = useRef<AbortController | null>(null)
   const sheetRef = useRef<HTMLDivElement | null>(null)
+  /** 자동으로 대표 이미지에 넣어 둔 URL — 사용자가 직접 고른 사진이 아니면 다른 장소를 골랐을 때 바꿔 준다 */
+  const autoImageUrlRef = useRef('')
+
+  // 📍 내 위치 주변 찾기 (새 장소 추가 모드) — 현재 위치 주변 장소를 거리순으로 가져와 한 번에 담기
+  const [nearbyBusy, setNearbyBusy] = useState(false)
+  const [nearbyPhase, setNearbyPhase] = useState<'locating' | 'searching'>('locating')
+  const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>([])
+  const [nearbyRadius, setNearbyRadius] = useState<number | null>(null)
+  const [nearbyNotice, setNearbyNotice] = useState<Banner | null>(null)
+  const [nearbySelectedId, setNearbySelectedId] = useState('')
+  const nearbyAbortRef = useRef<AbortController | null>(null)
 
   // 모달 열림/대상 변경 시 초기화
   useEffect(() => {
     if (!open) {
       abortRef.current?.abort()
       kakaoAbortRef.current?.abort()
+      nearbyAbortRef.current?.abort()
       return
     }
     const next = draftFromPlace(place)
@@ -395,11 +414,20 @@ export function PlaceModal({
     setKakaoSelectedId('')
     setKakaoQueryUsed('')
     setBrokenImages({})
+    autoImageUrlRef.current = ''
+    setNearbyBusy(false)
+    setNearbyPhase('locating')
+    setNearbyPlaces([])
+    setNearbyRadius(null)
+    setNearbyNotice(null)
+    setNearbySelectedId('')
     setTargetRoomId(activeRoomId ?? null)
     abortRef.current?.abort()
     abortRef.current = null
     kakaoAbortRef.current?.abort()
     kakaoAbortRef.current = null
+    nearbyAbortRef.current?.abort()
+    nearbyAbortRef.current = null
   }, [open, place, activeRoomId])
 
   // 안드로이드(갤럭시) 이미지 공유로 넘어온 캡처·갤러리 사진 — 모달이 열리면 바로 압축하고
@@ -480,6 +508,7 @@ export function PlaceModal({
     return () => {
       abortRef.current?.abort()
       kakaoAbortRef.current?.abort()
+      nearbyAbortRef.current?.abort()
       if (pasteTimerRef.current !== null) window.clearTimeout(pasteTimerRef.current)
     }
   }, [])
@@ -556,6 +585,7 @@ export function PlaceModal({
     try {
       // 긴 변 720px·WebP(미지원 시 JPEG) 품질 0.72 로 자동 초경량 압축 — Supabase 500MB 무료 용량 절약
       const compressed = await compressImageFile(file, { maxEdge: 720, quality: 0.72 })
+      autoImageUrlRef.current = ''
       update('image_url', compressed.dataUrl)
       setImageCompressNote(
         `${compressed.width}×${compressed.height}px · ${compressed.mime === 'image/webp' ? 'WebP' : 'JPEG'} · ${formatBytes(compressed.bytes)}로 자동 압축했어요 (원본 ${formatBytes(compressed.originalBytes)}${compressed.squeezed ? ' · 품질 조정' : ''})`,
@@ -576,6 +606,7 @@ export function PlaceModal({
     draftRef.current = next
     setDraft(next)
     setImagePreviewError(false)
+    autoImageUrlRef.current = first.imageUrl
     return '대표 이미지가 비어 있어 첫 번째 사진을 자동으로 넣었어요(다른 사진을 누르면 바뀌어요).'
   }
 
@@ -583,9 +614,11 @@ export function PlaceModal({
    * 장소 후보를 골랐을 때 지도 링크·좌표·지역·전화번호·메모(주소)를 채웁니다.
    * SNS·홈페이지 링크(url)는 이미 값이 있으면 그대로 두고, 비어 있을 때만 후보의 homepageUrl 로 채웁니다.
    * preferParsed: 자유 텍스트 파서가 채운 장소명·주소를 카카오 공식 이름·도로명 주소로 다듬는다.
+   * overwrite: 📍 내 위치 주변 찾기에서 고른 장소로 장소명·카테고리·주소·전화번호를 그대로 덮어쓴다(다른 주변 장소를 연달아 고를 때도 값이 바뀌도록).
    */
-  const applyKakaoPlace = (candidate: KakaoPlace, note = '', options?: { preferParsed?: boolean }) => {
+  const applyKakaoPlace = (candidate: KakaoPlace, note = '', options?: { preferParsed?: boolean; overwrite?: boolean }) => {
     const preferParsed = Boolean(options?.preferParsed)
+    const overwrite = Boolean(options?.overwrite)
     const prev = draftRef.current
     const next: Draft = { ...prev }
     const filled: string[] = []
@@ -603,14 +636,21 @@ export function PlaceModal({
       kept.push('SNS · 홈페이지 링크')
     }
     const candidatePhone = candidate.phone.trim()
-    if (candidatePhone && !prev.phone.trim()) {
-      next.phone = candidatePhone
-      filled.push('전화번호')
+    if (candidatePhone && (overwrite || !prev.phone.trim())) {
+      if (next.phone.trim() !== candidatePhone) {
+        next.phone = candidatePhone
+        filled.push('전화번호')
+      }
     } else if (candidatePhone && prev.phone.trim() !== candidatePhone) {
       kept.push('전화번호')
     }
     if (candidate.name) {
-      if (preferParsed && autoTitleRef.current) {
+      if (overwrite) {
+        if (next.title.trim() !== candidate.name) {
+          next.title = candidate.name
+          filled.push('장소명')
+        }
+      } else if (preferParsed && autoTitleRef.current) {
         if (next.title.trim() !== candidate.name) {
           next.title = candidate.name
           filled.push('장소명(카카오 공식 이름)')
@@ -621,7 +661,14 @@ export function PlaceModal({
       }
     }
     const prevCategory = next.category.trim()
-    if (!prevCategory || categoryAutoRef.current) {
+    if (overwrite) {
+      const suggested = suggestCategoryFromKakao(candidate.category)
+      if (suggested && suggested !== prevCategory) {
+        next.category = suggested
+        categoryAutoRef.current = true
+        filled.push('카테고리')
+      }
+    } else if (!prevCategory || categoryAutoRef.current) {
       const suggested = suggestCategoryFromKakao(candidate.category)
       if (suggested && suggested !== prevCategory) {
         next.category = suggested
@@ -634,7 +681,13 @@ export function PlaceModal({
     const detailedAddress = (candidate.roadAddress || candidate.address).trim()
     const preferCandidateAddress =
       preferParsed && autoRegionRef.current && detailedAddress && isSimilarAddress(prev.region, detailedAddress)
-    if (preferCandidateAddress) {
+    if (overwrite) {
+      const regionValue = (detailedAddress || candidate.region).trim()
+      if (regionValue && next.region.trim() !== regionValue) {
+        next.region = regionValue
+        filled.push(detailedAddress ? '주소 / 지역(주소)' : '지역')
+      }
+    } else if (preferCandidateAddress) {
       if (next.region.trim() !== detailedAddress) {
         next.region = detailedAddress
         filled.push('주소 / 지역(도로명)')
@@ -676,6 +729,7 @@ export function PlaceModal({
   }
 
   const applyKakaoImage = (image: KakaoImage) => {
+    autoImageUrlRef.current = ''
     const next = { ...draftRef.current, image_url: image.imageUrl }
     draftRef.current = next
     setDraft(next)
@@ -759,6 +813,118 @@ export function PlaceModal({
         setKakaoBusy(false)
       }
     }
+  }
+
+  /** 📍 내 위치 주변 찾기 — 현재 위치를 받아 주변 음식점·카페·관광명소·문화시설을 거리순으로 가져온다 */
+  const handleNearbySearch = async () => {
+    if (nearbyBusy) return
+    nearbyAbortRef.current?.abort()
+    const controller = new AbortController()
+    nearbyAbortRef.current = controller
+    setNearbyBusy(true)
+    setNearbyPhase('locating')
+    setNearbyNotice(null)
+    setNearbySelectedId('')
+    try {
+      const pos = await getCurrentPosition()
+      if (controller.signal.aborted) return
+      setNearbyPhase('searching')
+      const result = await searchNearbyKakaoPlace(pos.lat, pos.lng, controller.signal)
+      if (controller.signal.aborted) return
+      setNearbyRadius(result.radiusUsed)
+      setNearbyPlaces(result.places)
+      if (result.places.length === 0) {
+        setNearbyNotice({
+          kind: 'warn',
+          text: `현재 위치 주변 ${result.radiusUsed}m 안에 음식점·카페·관광명소·문화시설이 없어요.`,
+        })
+      }
+    } catch (err) {
+      if ((err instanceof DOMException && err.name === 'AbortError') || controller.signal.aborted) return
+      setNearbyPlaces([])
+      setNearbyRadius(null)
+      setNearbyNotice({
+        kind: 'error',
+        text: err instanceof KakaoPlaceSearchError ? err.message : describeGeolocationError(err),
+      })
+    } finally {
+      if (nearbyAbortRef.current === controller) {
+        nearbyAbortRef.current = null
+        setNearbyBusy(false)
+      }
+    }
+  }
+
+  /** 주변 목록에서 고른 장소의 대표 이미지 후보를 기존 장소 검색처럼 찾는다(실패해도 장소 채우기는 그대로 둔다) */
+  const searchNearbyImages = async (candidate: KakaoPlace) => {
+    const query = buildKakaoQuery(candidate.name, candidate.region)
+    if (!query) return
+    kakaoAbortRef.current?.abort()
+    const controller = new AbortController()
+    kakaoAbortRef.current = controller
+    setKakaoBusy(true)
+    setKakaoPlaces([])
+    setKakaoImages([])
+    setKakaoQueryUsed(query)
+    setBrokenImages({})
+    try {
+      const result = await searchKakaoPlace(query, controller.signal)
+      if (kakaoAbortRef.current !== controller) return
+      setKakaoImages(result.images)
+      const autoNote = autoPickFirstImageIfEmpty(result.images)
+      if (autoNote) {
+        setBarMsg((prevMsg) =>
+          prevMsg ? { ...prevMsg, text: `${prevMsg.text} 대표 사진을 자동으로 넣었어요.` } : prevMsg,
+        )
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      // 대표 사진 검색이 실패해도 장소 채우기는 그대로 둔다
+    } finally {
+      if (kakaoAbortRef.current === controller) {
+        kakaoAbortRef.current = null
+        setKakaoBusy(false)
+      }
+    }
+  }
+
+  /**
+   * 📍 내 위치 주변 찾기 목록에서 장소 1곳을 탭했을 때 —
+   * 기존 장소 검색 선택처럼 title·region(address)·category·lat·lng·map_url 을 채우고 대표 이미지 검색을 실행하며,
+   * 추가로 방문 상태를 '다녀온 곳'(visited) + 오늘 날짜로 자동 설정한다(원하면 '가볼 곳'으로 다시 바꿀 수 있다).
+   */
+  const handleNearbyPick = (item: NearbyPlace) => {
+    const today = todayLocalDate()
+    // 이전 선택 때 자동으로 넣어 둔 사진이면 새 장소의 사진 후보로 바꿀 수 있게 비워 둔다(사용자가 고른 사진은 유지)
+    if (autoImageUrlRef.current && draftRef.current.image_url.trim() === autoImageUrlRef.current) {
+      const cleared: Draft = { ...draftRef.current, image_url: '' }
+      draftRef.current = cleared
+      setDraft(cleared)
+    }
+    const candidate: KakaoPlace = {
+      id: item.id,
+      name: item.title,
+      address: item.address,
+      roadAddress: item.address,
+      phone: item.phone,
+      placeUrl: item.mapUrl,
+      lat: item.lat,
+      lng: item.lng,
+      category: item.category,
+      region: item.region,
+    }
+    const note = `📍 현재 위치에서 ${formatDistance(item.distance)} · 방문 상태를 '다녀온 곳'(${today})으로 표시했어요 — 원하면 '가볼 곳'으로 바꿀 수 있어요.`
+    applyKakaoPlace(candidate, note, { overwrite: true })
+
+    // 다녀온 곳 + 오늘 날짜 자동 설정
+    const visited: Draft = { ...draftRef.current, status: 'visited', visited_date: today }
+    draftRef.current = visited
+    setDraft(visited)
+    setNearbySelectedId(item.id)
+    autoTitleRef.current = false
+    autoRegionRef.current = false
+
+    void searchNearbyImages(candidate)
   }
 
   /** 자동 채우기로 찾은 정보를 '빈 칸'에만 채웁니다. phone 은 전화번호 칸에, address 는 주소 / 지역 칸에 넣습니다(메모에는 넣지 않음). */
@@ -1538,6 +1704,76 @@ export function PlaceModal({
               </div>
               <input ref={captureInputRef} type="file" accept="image/*" onChange={handleCaptureInput} hidden />
             </div>
+
+            {/* ============ 📍 내 위치 주변 찾기 (새 장소 추가 모드 전용 — 현재 위치 주변을 거리순으로 빠른 등록) ============ */}
+            {!place && (
+              <div className="nearby-quick" data-testid="nearby-quick">
+                <div className="nearby-quick-head">
+                  <button
+                    type="button"
+                    className="nearby-quick-btn"
+                    data-testid="nearby-quick-btn"
+                    onClick={() => void handleNearbySearch()}
+                    disabled={nearbyBusy}
+                    aria-label="내 위치 주변 찾기"
+                    aria-busy={nearbyBusy}
+                  >
+                    <span aria-hidden="true">📍</span>{' '}
+                    {nearbyBusy
+                      ? nearbyPhase === 'locating'
+                        ? '위치 찾는 중…'
+                        : '주변 찾는 중…'
+                      : '내 위치 주변 찾기'}
+                  </button>
+                  {nearbyRadius !== null && !nearbyBusy && nearbyPlaces.length > 0 && (
+                    <span className="nearby-quick-summary" data-testid="nearby-quick-status">
+                      반경 {nearbyRadius}m · {nearbyPlaces.length}곳
+                      {nearbyRadius > 100 ? ' · 100m 안 결과가 적어 넓혀 찾았어요' : ''}
+                    </span>
+                  )}
+                </div>
+
+                {nearbyNotice && (
+                  <div
+                    className={`info-banner ${nearbyNotice.kind}`}
+                    role={nearbyNotice.kind === 'error' ? 'alert' : 'status'}
+                    data-testid="nearby-quick-notice"
+                  >
+                    {nearbyNotice.text}
+                  </div>
+                )}
+
+                {nearbyPlaces.length > 0 && (
+                  <ul className="nearby-quick-list" aria-label="내 위치 주변 장소" data-testid="nearby-quick-list">
+                    {nearbyPlaces.map((p) => (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          className={`nearby-quick-item${nearbySelectedId === p.id ? ' active' : ''}`}
+                          data-testid="nearby-quick-item"
+                          data-place-id={p.id}
+                          data-place-title={p.title}
+                          data-distance={p.distance}
+                          aria-pressed={nearbySelectedId === p.id}
+                          onClick={() => handleNearbyPick(p)}
+                        >
+                          <span className="nearby-quick-top">
+                            <span className="nearby-quick-name">{p.title}</span>
+                            <span className="nearby-quick-dist" data-testid="nearby-quick-distance">
+                              📍 {formatDistance(p.distance)}
+                            </span>
+                          </span>
+                          <span className="nearby-quick-meta">
+                            {p.categoryGroup && <span className="nearby-quick-cat">{p.categoryGroup}</span>}
+                            <span className="nearby-quick-addr">{p.address || p.region || '주소 정보 없음'}</span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             {captureDataUrl && (
               <div className="smart-capture-row">
