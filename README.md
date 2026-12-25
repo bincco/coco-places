@@ -228,6 +228,19 @@ npm run build    # 타입 체크 + 프로덕션 빌드
 - 함수가 없거나 호출이 실패하면, `링크 확인`은 **수동 입력 안내 배너**를 보여 주고 앱은 그대로 정상 동작합니다. (직접 입력·사진 자동 채우기는 영향 없음)
 - **카테고리 자동 분류 (`src/lib/category.ts`)**: `handleCheckLink`(붙여넣기·`?add_url=`·`[링크 확인]` 공통)는 카테고리 칸이 비어 있을 때 링크 제목·설명·가게명 힌트에서 키워드를 가중치로 매칭해 실제 카테고리 옵션(카페·맛집·여행지·숙소·전시·문화·쇼핑·체험) 중 가장 알맞은 값을 채웁니다. 단서가 없으면 비워 두고, 사용자가 이미 입력한 카테고리는 덮어쓰지 않습니다(링크로 자동 분류된 값은 뒤에 카카오 장소 후보를 고르면 더 정확한 값으로 바뀔 수 있음). 유튜브 배너에도 `카테고리`가 함께 채워졌다고 안내합니다.
 
+## 🌦️ `날씨` (`/api/weather`) 동작
+
+- 서버리스 함수 **`GET /api/weather?lat=<위도>&lng=<경도>&date=<YYYY-MM-DD, 선택>`** 가 날씨를 돌려줍니다. `date` 가 없거나 비면 오늘(Asia/Seoul)입니다.
+- **국내 좌표**(`32.5 <= lat <= 39.0`, `124.0 <= lng <= 132.5`)이고 요청 날짜가 **오늘~+3일**(단기예보 범위)이면 **기상청 단기예보 조회서비스**(`apis.data.go.kr/1360000/VilageFcstInfoService_2.0`)를 씁니다.
+  - 기상청 공식 LCC 격자 변환(`RE=6371.00877, GRID=5.0, SLAT1=30.0, SLAT2=60.0, OLON=126.0, OLAT=38.0, XO=43, YO=136`)으로 `(nx, ny)` 를 계산합니다(성주읍 `35.9246, 128.2802` → `83, 92`).
+  - 발표시각 `base_time` 은 `0200·0500·0800·1100·1400·1700·2000·2300` 중 현재 시각 기준 최신 확정 발표(발표 + 10분 뒤, 새벽 02:10 이전이면 전날 `2300`)를 고릅니다. 결과가 NODATA면 직전 발표시각으로 한 번 더 시도합니다.
+  - `getVilageFcst` 에서 최고(`TMX`)·최저(`TMN`, 없으면 당일 `TMP` min/max)·강수확률(`POP` max)·하늘상태(`SKY`)·강수형태(`PTY`), 오늘이면 `getUltraSrtNcst`(초단기실황, 매시 40분경부터 조회 가능)에서 현재 기온(`T1H`)·강수형태(`PTY`)를 함께 읽습니다.
+- **기상청 키 미등록·오류·데이터 없음, 4~16일 뒤 예보, 해외 좌표**는 서버에서 즉시 **Open-Meteo**(`api.open-meteo.com/v1/forecast`, 키 없음)로 자동 폴백합니다.
+- 두 경로 모두 같은 JSON 스키마로 답합니다: `{ source: 'kma' | 'open-meteo', date, isToday, temp(현재 기온·오늘만), tempMin, tempMax, precipProb, condition, emoji, code, kma?: { nx, ny, baseDate, baseTime, ncstBaseDate?, ncstBaseTime? }, fallbackReason?, fetchedAt }`.
+- 응답 헤더는 `Cache-Control: public, s-maxage=900, stale-while-revalidate=1800`(15분 CDN 캐시, 오류는 `no-store`)입니다.
+- Vercel 환경변수 **`KMA_API_KEY`** = 공공데이터포털 `기상청_단기예보 조회서비스` 일반 인증키(Decoding). 키가 없거나 미등록이어도 Open-Meteo 로 계속 동작합니다(응답 `source: 'open-meteo'`, `fallbackReason: 'KMA_API_KEY_MISSING'` 등).
+- 브라우저(`src/lib/weather.ts`)는 `/api/weather` 를 먼저 호출하고, 서버 함수 자체가 실패(네트워크·5xx·비JSON — 예: `npm run dev` 로 `/api` 없이 실행)할 때만 Open-Meteo 를 직접 호출합니다. 캐시는 좌표 반올림(≈1.1km)·날짜 키로 메모리 + sessionStorage 30분(`coco_weather_v2:`).
+
 ## 📁 프로젝트 구조
 
 ```
@@ -242,7 +255,8 @@ coco-place/
 │  ├─ kakao-place.ts         # Vercel 서버리스 함수: 카카오 키워드·주소·이미지 + (선택) 네이버 지역·이미지 검색
 │  ├─ delete-account.ts      # Vercel 서버리스 함수: 회원 탈퇴(토큰 검증 → public.places 내 행 삭제 → 계정 삭제)
 │  ├─ naver-auth.ts          # Vercel 서버리스 함수: 네이버 로그인 브리지(OAuth → Supabase magiclink 토큰)
-│  └─ og.ts                  # Vercel 서버리스 함수: 링크 OG 메타데이터(제목·설명·대표 이미지) 추출
+│  ├─ og.ts                  # Vercel 서버리스 함수: 링크 OG 메타데이터(제목·설명·대표 이미지) 추출
+│  └─ weather.ts             # Vercel 서버리스 함수: 기상청 단기예보(동네예보)·초단기실황 → Open-Meteo 자동 폴백
 ├─ supabase/
 │  └─ schema.sql             # public.places · rooms · room_members + RLS · RPC · Realtime (SQL Editor 에 붙여넣고 실행)
 ├─ public/covers/            # 샘플 카드용 SVG 커버 6종
@@ -266,7 +280,7 @@ coco-place/
    │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안
    │  ├─ category.ts         # 링크 제목·설명·가게명 힌트 기반 카테고리 자동 분류
    │  ├─ mapLinks.ts         # 지도 링크·SNS 링크 구분, 지도 4종 링크 생성, 원터치 길찾기 4종(buildNaviChoices), 도메인별 버튼 문구
-   │  ├─ weather.ts          # 무료 날씨 배지 — Open-Meteo(키 없음)·WMO 코드 매핑·메모리/sessionStorage 30분 캐시
+   │  ├─ weather.ts          # 무료 날씨 배지 — /api/weather(기상청 단기예보 → Open-Meteo 폴백)·WMO 코드 매핑·메모리/sessionStorage 30분 캐시(coco_weather_v2)
    │  ├─ footprint.ts        # 📸 발자국 포스터 — 방문 통계·커버 거리·콜라주 슬롯·1080×1350 canvas 그리기·PNG Blob
    │  ├─ routeSort.ts        # 🧭 최단 동선 — Haversine Nearest-Neighbor + 2-opt(첫 장소 출발/현재 위치 출발)
    │  ├─ og.ts               # 링크 OG 메타데이터 (기본 /api/og, VITE_OG_FUNCTION_URL 로 교체 가능)
@@ -305,7 +319,7 @@ coco-place/
 ## 🧪 기술 메모
 
 - **의존성**: `react@18`, `react-dom@18`, `leaflet@1.9`, `@supabase/supabase-js@2.120`, `@types/leaflet`, `vite@6`, `typescript`, `@vitejs/plugin-react`
-- **서버리스 함수**: `api/kakao-place.ts`·`api/delete-account.ts`·`api/naver-auth.ts`·`api/og.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
+- **서버리스 함수**: `api/kakao-place.ts`·`api/delete-account.ts`·`api/naver-auth.ts`·`api/og.ts`·`api/weather.ts`는 `@vercel/node` 없이 Vercel Node 런타임의 `(req, res)` 시그니처와 최소 타입으로 작성했습니다. `tsconfig.json`의 `include`에 `api`가 포함되어 `tsc --noEmit`이 함께 검사합니다. 키는 `KAKAO_REST_API_KEY`, `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_LOGIN_CLIENT_ID`, `NAVER_LOGIN_CLIENT_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `KMA_API_KEY`(서버 환경변수)에만 있고 프론트 번들에는 들어가지 않습니다.
 - **포토맵 지도 엔진**: `MapPage.tsx` 는 `VITE_KAKAO_JS_KEY` 가 있으면 카카오맵 JS SDK(`src/lib/kakaoMaps.ts` 동적 로더, `autoload=false`)로 먼저 시도하고, SDK 로드 실패(8초 타임아웃)·키 없음·국내 좌표 없음이면 기존 Leaflet/CARTO 지도를 그대로 보여 줍니다. 카카오맵은 `CustomOverlay`(폴라로이드 핀·작은 핀·코스 숫자 핀)와 `Polyline`(코스 동선 — `strokeStyle: 'dashed'` 가 이 SDK 버전에서 둥근 점선으로 렌더됨)으로 그리고, 줌 레벨은 `카카오 레벨 = 20 - Leaflet 줌` 대응(`level <= 7` → 폴라로이드 핀). 카카오 JavaScript 키는 브라우저 번들에 들어가는 공개 클라이언트 키라 `Config` 환경변수로 두며, 카카오 디벨로퍼스 [플랫폼 > Web > 사이트 도메인]에 `https://coco-places.vercel.app` 이 등록돼 있어야 합니다.
 - **지도 타일 폴백(CARTO·Esri·OSM)**: Leaflet 경로는 `react-leaflet` 없이 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. 지도 타일은 **CARTO Basemaps Voyager** (`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=...`)를 기본으로 사용합니다. Vercel 환경변수 `VITE_CARTO_API_KEY`(무료 키: https://carto.com/basemaps/apikey)가 없거나 워터마크 타일(HTTP 200·약 2KB)만 오면 시작 시 probe 로 감지해 **Esri World Street Map → OpenStreetMap** 순으로 자동 전환합니다(연속 `tileerror` 4회 시에도 다음 소스로 전환). CARTO raster 타일은 **z18 이 최대**라 `maxNativeZoom: 18`·`maxZoom: 20` 으로 두어 19~20 단계에서도 z18 타일을 키워 에러 없이 보여 줍니다. Leaflet 의 `detectRetina` 는 레티나 기기에서 요청 z 를 +1(z19)해 403 이 나므로 쓰지 않고, 레티나 기기에서는 Leaflet 이 URL 의 `{r}` 을 자동으로 `@2x`(512px) 로 채워 고화질 z18 타일을 받습니다.
 - 모든 데이터는 브라우저 `localStorage`에 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`) `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 설정돼 있고 로그인하면 같은 목록이 Supabase `public.places`에도 동기화됩니다(로그아웃해도 `localStorage` 캐시는 남음). Supabase 세션 토큰은 supabase-js 가 브라우저 `localStorage`의 `sb-<ref>-auth-token` 키에 보관합니다.
@@ -323,7 +337,7 @@ coco-place/
   - 1080×1350 canvas 포스터: `YYYY 나의 발자국` 제목·연도, 방문 장소 수·총 방문 횟수·커버 거리(km — 방문 순서대로 이은 직선 합), 베스트 사진 최대 4컷 폴라로이드 콜라주(방문 사진 → 장소 대표 사진 → 폴백 카드), 다녀온 곳 이름, `coco-places` 워터마크.
   - 외부 이미지는 `crossOrigin="anonymous"` 로 시도하고 CORS·실패 시 크림·코랄 폴백 카드 그래픽으로 그려 캔버스가 오염되지 않으므로 `PNG 저장`(파일 다운로드)과 `공유`(Web Share API, 파일 공유 미지원 시 다운로드)가 항상 동작합니다.
 - **🌦️ 무료 날씨 배지 + 🧭 원터치 길찾기 (`src/lib/weather.ts`, `src/components/WeatherBadge.tsx`, `src/lib/mapLinks.ts`, `src/components/MapPicker.tsx`)**
-  - Open-Meteo(`api.open-meteo.com/v1/forecast`, API 키 불필요)로 좌표의 오늘/예정일(최대 16일) 날씨를 가져와 상세 보기(`오늘 날씨`)와 나들이 코스 카드·각 장소(`코스 예정일`)에 `☁️ 흐림 지금 6° 최저 -6° ☔ 100%` 형태로 표시합니다. 좌표 반올림(≈1.1km) 키로 메모리 + sessionStorage 30분 캐시하고, 실패·지난 날짜·예보 범위 밖이면 배지만 조용히 숨깁니다.
+  - 서버 함수 `/api/weather` 가 국내 좌표·오늘~+3일이면 **기상청 단기예보(동네예보)+초단기실황**으로, 4~16일 뒤·해외·기상청 오류면 **Open-Meteo 폴백**으로 좌표의 오늘/예정일(최대 16일) 날씨를 돌려주고, 상세 보기(`오늘 날씨`)와 나들이 코스 카드·각 장소(`코스 예정일`)에 `☁️ 흐림 지금 6° 최저 -6° ☔ 100%` 형태로 표시합니다. 배지에는 `data-weather-source="kma|open-meteo"` 가 붙습니다. 좌표 반올림(≈1.1km)·날짜 키로 메모리 + sessionStorage 30분 캐시(`coco_weather_v2:`)하고, 실패·지난 날짜·예보 범위 밖이면 배지만 조용히 숨깁니다.
   - `길찾기` 버튼(상세 보기 하단 · 코스 각 장소 · 룰렛 결과) → 카카오맵(`map.kakao.com/link/to/이름,위도,경도`) · 네이버지도(`map.naver.com/p/directions/-/경도,위도,이름,,/-/car`) · 티맵(`tmap://route?goalname=…&goalx=경도&goaly=위도`) · 구글지도(`google.com/maps/dir/?api=1&destination=위도,경도`) 4종 시트(`NaviPicker`). 좌표가 없으면 장소명 검색으로 엽니다.
 - **🧭 나들이 코스 최단 동선 자동 정렬 (`src/lib/routeSort.ts`, `src/components/CoursesModal.tsx`)**
   - 코스 편집 `코스 순서`의 `최단 동선 정렬` 버튼(좌표 있는 장소 2곳 이상일 때), 코스 카드의 `최단 동선` 버튼으로 편집과 함께 열기.
