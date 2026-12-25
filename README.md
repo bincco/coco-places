@@ -265,7 +265,10 @@ coco-place/
    │  ├─ shareTarget.ts      # 안드로이드 이미지 공유(share_target) — ?shared_image=1 확인·Cache Storage에서 File 꺼내기
    │  ├─ kakao.ts            # /api/kakao-place 호출·지역 추론·카테고리 제안
    │  ├─ category.ts         # 링크 제목·설명·가게명 힌트 기반 카테고리 자동 분류
-   │  ├─ mapLinks.ts         # 지도 링크·SNS 링크 구분, 지도 4종 링크 생성, 도메인별 버튼 문구
+   │  ├─ mapLinks.ts         # 지도 링크·SNS 링크 구분, 지도 4종 링크 생성, 원터치 길찾기 4종(buildNaviChoices), 도메인별 버튼 문구
+   │  ├─ weather.ts          # 무료 날씨 배지 — Open-Meteo(키 없음)·WMO 코드 매핑·메모리/sessionStorage 30분 캐시
+   │  ├─ footprint.ts        # 📸 발자국 포스터 — 방문 통계·커버 거리·콜라주 슬롯·1080×1350 canvas 그리기·PNG Blob
+   │  ├─ routeSort.ts        # 🧭 최단 동선 — Haversine Nearest-Neighbor + 2-opt(첫 장소 출발/현재 위치 출발)
    │  ├─ og.ts               # 링크 OG 메타데이터 (기본 /api/og, VITE_OG_FUNCTION_URL 로 교체 가능)
    │  ├─ geo.ts              # Haversine 거리 계산·거리 배지 문구·Geolocation Promise 유틸
    │  ├─ imageCompress.ts    # 사진 Canvas 초경량 압축(720px·WebP/JPEG 0.72, 90KB 초과 시 적응 조정)
@@ -289,7 +292,10 @@ coco-place/
       ├─ PlaceAlbumItem.tsx  # ▦ 앨범 보기 정사각 타일
       ├─ PlaceDetailModal.tsx # 🔍 장소 상세 보기 모달(읽기 전용) + 우상단 ✏️ 수정
       ├─ QuickReviewModal.tsx # ✏️ 한줄평 입력 팝업(✓ 체크 토스트 버튼) — 기존 메모 기본값
-      ├─ MapPicker.tsx       # 📍 지역 태그 → 지도 선택 팝업(카카오맵·네이버지도·티맵·구글지도)
+      ├─ MapPicker.tsx       # 📍 지역 태그 → 지도 선택 팝업(카카오맵·네이버지도·티맵·구글지도) + 🧭 NaviPicker(원터치 길찾기)
+      ├─ RecommendModal.tsx  # 🎲 조건 맞춤 `오늘 어디 갈까?` 룰렛(거리·방문 여부·태그·슬롯 애니메이션·길찾기)
+      ├─ WeatherBadge.tsx    # 🌦️ 무료 날씨 배지(상세 보기·코스 카드·코스 장소)
+      ├─ FootprintPosterModal.tsx # 📸 방문 발자국 포스터 미리보기·PNG 저장·공유
       ├─ CoverFallback.tsx
       ├─ MapPage.tsx         # 카카오맵 SDK(기본) + Leaflet 폴백 + 폴라로이드 핀
       ├─ PlaceModal.tsx      # 담기/수정 + 통합 검색·등록 바(검색·링크·JSON·사진) + 자동 채우기
@@ -303,3 +309,22 @@ coco-place/
 - **포토맵 지도 엔진**: `MapPage.tsx` 는 `VITE_KAKAO_JS_KEY` 가 있으면 카카오맵 JS SDK(`src/lib/kakaoMaps.ts` 동적 로더, `autoload=false`)로 먼저 시도하고, SDK 로드 실패(8초 타임아웃)·키 없음·국내 좌표 없음이면 기존 Leaflet/CARTO 지도를 그대로 보여 줍니다. 카카오맵은 `CustomOverlay`(폴라로이드 핀·작은 핀·코스 숫자 핀)와 `Polyline`(코스 동선 — `strokeStyle: 'dashed'` 가 이 SDK 버전에서 둥근 점선으로 렌더됨)으로 그리고, 줌 레벨은 `카카오 레벨 = 20 - Leaflet 줌` 대응(`level <= 7` → 폴라로이드 핀). 카카오 JavaScript 키는 브라우저 번들에 들어가는 공개 클라이언트 키라 `Config` 환경변수로 두며, 카카오 디벨로퍼스 [플랫폼 > Web > 사이트 도메인]에 `https://coco-places.vercel.app` 이 등록돼 있어야 합니다.
 - **지도 타일 폴백(CARTO·Esri·OSM)**: Leaflet 경로는 `react-leaflet` 없이 `useEffect`에서 `L.map` / `L.tileLayer` / `L.marker(L.divIcon(...))`를 직접 다룹니다. 지도 타일은 **CARTO Basemaps Voyager** (`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=...`)를 기본으로 사용합니다. Vercel 환경변수 `VITE_CARTO_API_KEY`(무료 키: https://carto.com/basemaps/apikey)가 없거나 워터마크 타일(HTTP 200·약 2KB)만 오면 시작 시 probe 로 감지해 **Esri World Street Map → OpenStreetMap** 순으로 자동 전환합니다(연속 `tileerror` 4회 시에도 다음 소스로 전환). CARTO raster 타일은 **z18 이 최대**라 `maxNativeZoom: 18`·`maxZoom: 20` 으로 두어 19~20 단계에서도 z18 타일을 키워 에러 없이 보여 줍니다. Leaflet 의 `detectRetina` 는 레티나 기기에서 요청 z 를 +1(z19)해 403 이 나므로 쓰지 않고, 레티나 기기에서는 Leaflet 이 URL 의 `{r}` 을 자동으로 `@2x`(512px) 로 채워 고화질 z18 타일을 받습니다.
 - 모든 데이터는 브라우저 `localStorage`에 저장됩니다. (`coco_place_v1` = 장소 목록, `coco_place_api_keys_v1` = API 키, `coco_place_view_v1` = 마지막 모아보기 보기 방식 `card`·`list`·`album`) `VITE_SUPABASE_URL`·`VITE_SUPABASE_ANON_KEY`가 설정돼 있고 로그인하면 같은 목록이 Supabase `public.places`에도 동기화됩니다(로그아웃해도 `localStorage` 캐시는 남음). Supabase 세션 토큰은 supabase-js 가 브라우저 `localStorage`의 `sb-<ref>-auth-token` 키에 보관합니다.
+
+## ✨ 무료 4대 기능 (2026-12-25)
+
+추가 과금 없이(무료 API·브라우저 기능만) 동작하는 네 가지 기능입니다.
+
+- **🎲 조건 맞춤 `오늘 어디 갈까?` 룰렛 (`src/components/RecommendModal.tsx`)**
+  - 진입점: 모아보기·공유방(방 화면) 히어로의 `🎲 룰렛` 버튼(`data-testid="recommend-open"`), `내 주변` 히어로의 `🎲 룰렛` 버튼(`nearby-roulette-open`).
+  - 조건: **방문 여부** `전체` / `미방문만` / `재방문 희망`(`revisit`), **거리** `전체` / `10km 이내` / `30km 이내`(현재 위치 기준 Haversine, 좌표 없는 곳은 제외 안내), **태그**(지금 장소들에 붙은 실용 태그, 여러 개면 모두 가진 곳). 조건을 바꿀 때마다 `조건에 맞는 장소 N곳` 후보 수를 실시간 표시.
+  - `룰렛 돌리기` → 폴라로이드 카드 릴이 슬롯처럼 넘어가는 2.3초 애니메이션(`prefers-reduced-motion` 이면 생략) 끝에 1곳 당첨. 결과 카드에서 `다시 돌리기`(직전 당첨 제외) · `길찾기`(4종 시트) · `상세 보기`.
+- **📸 VISIT 도장 `발자국 포스터` (`src/lib/footprint.ts`, `src/components/FootprintPosterModal.tsx`)**
+  - 진입점: `내 정보` 시트의 `방문 발자국 포스터` 행(다녀온 곳 수 배지), 모아보기 필터 패널의 `발자국 포스터` 칩(다녀온 곳이 있을 때), `다녀온 곳` 탭 활성 줄의 칩.
+  - 1080×1350 canvas 포스터: `YYYY 나의 발자국` 제목·연도, 방문 장소 수·총 방문 횟수·커버 거리(km — 방문 순서대로 이은 직선 합), 베스트 사진 최대 4컷 폴라로이드 콜라주(방문 사진 → 장소 대표 사진 → 폴백 카드), 다녀온 곳 이름, `coco-places` 워터마크.
+  - 외부 이미지는 `crossOrigin="anonymous"` 로 시도하고 CORS·실패 시 크림·코랄 폴백 카드 그래픽으로 그려 캔버스가 오염되지 않으므로 `PNG 저장`(파일 다운로드)과 `공유`(Web Share API, 파일 공유 미지원 시 다운로드)가 항상 동작합니다.
+- **🌦️ 무료 날씨 배지 + 🧭 원터치 길찾기 (`src/lib/weather.ts`, `src/components/WeatherBadge.tsx`, `src/lib/mapLinks.ts`, `src/components/MapPicker.tsx`)**
+  - Open-Meteo(`api.open-meteo.com/v1/forecast`, API 키 불필요)로 좌표의 오늘/예정일(최대 16일) 날씨를 가져와 상세 보기(`오늘 날씨`)와 나들이 코스 카드·각 장소(`코스 예정일`)에 `☁️ 흐림 지금 6° 최저 -6° ☔ 100%` 형태로 표시합니다. 좌표 반올림(≈1.1km) 키로 메모리 + sessionStorage 30분 캐시하고, 실패·지난 날짜·예보 범위 밖이면 배지만 조용히 숨깁니다.
+  - `길찾기` 버튼(상세 보기 하단 · 코스 각 장소 · 룰렛 결과) → 카카오맵(`map.kakao.com/link/to/이름,위도,경도`) · 네이버지도(`map.naver.com/p/directions/-/경도,위도,이름,,/-/car`) · 티맵(`tmap://route?goalname=…&goalx=경도&goaly=위도`) · 구글지도(`google.com/maps/dir/?api=1&destination=위도,경도`) 4종 시트(`NaviPicker`). 좌표가 없으면 장소명 검색으로 엽니다.
+- **🧭 나들이 코스 최단 동선 자동 정렬 (`src/lib/routeSort.ts`, `src/components/CoursesModal.tsx`)**
+  - 코스 편집 `코스 순서`의 `최단 동선 정렬` 버튼(좌표 있는 장소 2곳 이상일 때), 코스 카드의 `최단 동선` 버튼으로 편집과 함께 열기.
+  - 출발 기준 선택(`첫 번째 장소 출발` — 첫 장소 고정 / `현재 위치 출발`) 후 하버사인 거리 기반 Nearest-Neighbor + 2-opt 로 재배열하고 `정렬 전 → 정렬 후` 총 직선 이동 거리와 줄어든 거리를 안내합니다. 좌표 없는 장소는 맨 뒤에 둡니다.
