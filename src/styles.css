@@ -13393,3 +13393,617 @@ html[data-theme='dark'] .cp-course-pin {
 .room-import-footer {
   justify-content: flex-end;
 }
+
+/* ============================================================
+   ✨ 2026-12-25 — 무료 4대 기능: 오늘 어디 갈까? 룰렛 · 발자국 포스터 ·
+   무료 날씨 배지 + 원터치 길찾기 · 나들이 코스 최단 동선 정렬
+   ============================================================ */
+
+/* -------- 🌦️ 무료 날씨 배지 (Open-Meteo · API 키 없음) -------- */
+.weather-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.weather-emoji {
+  flex-shrink: 0;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.weather-label {
+  flex-shrink: 0;
+  color: var(--text);
+  font-weight: 800;
+}
+
+.weather-temp {
+  color: var(--key);
+  font-weight: 800;
+}
+
+.weather-range,
+.weather-pop {
+  color: var(--quiet);
+  font-weight: 700;
+}
+
+.weather-badge--compact {
+  min-height: 24px;
+  padding: 2px 8px;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.weather-badge--compact .weather-emoji {
+  font-size: 12px;
+}
+
+.weather-badge--compact .weather-temp {
+  font-size: 11.5px;
+}
+
+.detail-weather {
+  font-size: 12.5px;
+}
+
+/* -------- 🧭 원터치 길찾기 버튼 -------- */
+.detail-navi-btn {
+  height: 40px;
+  gap: 5px;
+  font-weight: 800;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.detail-footer .btn {
+  min-width: 0;
+}
+
+.map-picker--navi .map-picker-badge {
+  color: var(--key);
+}
+
+/* -------- 🎲 조건 맞춤 '오늘 어디 갈까?' 룰렛 -------- */
+.roulette-sheet {
+  max-width: min(520px, 100%);
+}
+
+.roulette-title-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-left: 2px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  vertical-align: middle;
+}
+
+.roulette-body {
+  gap: 11px;
+}
+
+.roulette-pos-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--quiet);
+}
+
+.roulette-pos-note svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.roulette-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.roulette-window {
+  position: relative;
+  height: 178px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  overflow: hidden;
+}
+
+/* 양쪽 끝 페이드 — 릴 카드가 창 밖으로 나가는 느낌을 부드럽게 가린다 */
+.roulette-window::before,
+.roulette-window::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 32px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.roulette-window::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--fill), transparent);
+}
+
+.roulette-window::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--fill), transparent);
+}
+
+/* left:50% 기준 + translateX(px) 라서 창 너비와 무관하게 당첨 카드가 항상 가운데에 선다 */
+.roulette-reel {
+  position: absolute;
+  top: 13px;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  gap: 10px;
+  will-change: transform;
+}
+
+.roulette-card {
+  flex: 0 0 124px;
+  width: 124px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 7px 8px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+.roulette-card-photo {
+  flex-shrink: 0;
+  width: 100%;
+  height: 104px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--fill);
+}
+
+.roulette-card-photo img,
+.roulette-card-fallback {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.roulette-card-title {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.roulette-marker {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 50%;
+  z-index: 4;
+  width: 132px;
+  transform: translateX(-50%);
+  border-radius: 18px;
+  border: 2.5px solid var(--key);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--key) 16%, transparent);
+  pointer-events: none;
+}
+
+.roulette-marker::before,
+.roulette-marker::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+}
+
+.roulette-marker::before {
+  top: -2px;
+  border-top: 9px solid var(--key);
+}
+
+.roulette-marker::after {
+  bottom: -2px;
+  border-bottom: 9px solid var(--key);
+}
+
+.roulette-spinning-text {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--quiet);
+  text-align: center;
+}
+
+.roulette-footer .recommend-actions .btn {
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 13.5px;
+}
+
+.roulette-footer .recommend-actions .recommend-navi-btn {
+  flex: 0.82 1 0;
+}
+
+@media (max-width: 380px) {
+  .roulette-footer .recommend-actions .btn {
+    padding: 0 6px;
+    gap: 3px;
+    font-size: 12.5px;
+  }
+
+  .roulette-footer .recommend-actions .btn svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+/* -------- 📸 방문 발자국 포스터 모달 -------- */
+.footprint-sheet {
+  max-width: min(520px, 100%);
+}
+
+.footprint-body {
+  gap: 10px;
+  padding: 4px 16px 14px;
+}
+
+.footprint-preview {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--ground-2);
+  box-shadow: var(--shadow-soft);
+}
+
+.footprint-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1080 / 1350;
+  background: #FAF6F0;
+}
+
+.footprint-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: color-mix(in srgb, var(--ground) 84%, transparent);
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.footprint-loading--error {
+  color: var(--red);
+}
+
+.footprint-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--quiet);
+  text-align: center;
+}
+
+.footprint-empty {
+  min-height: 200px;
+}
+
+.footprint-footer {
+  justify-content: space-between;
+}
+
+.footprint-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.footprint-footer .btn {
+  min-height: 42px;
+}
+
+.footprint-save-btn,
+.footprint-share-btn {
+  min-width: 92px;
+}
+
+/* -------- 모아보기 방문(VISIT) 영역의 발자국 포스터 진입점 -------- */
+.footprint-open-chip {
+  color: var(--key);
+}
+
+.footprint-open-chip svg {
+  display: block;
+}
+
+.board-active-footprint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: var(--accent-soft);
+  color: var(--key);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board-active-footprint svg {
+  display: block;
+}
+
+.board-active-footprint:active {
+  transform: scale(0.97);
+}
+
+/* -------- 내 주변 히어로의 🎲 룰렛 버튼 -------- */
+.nearby-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nearby-hero-text {
+  min-width: 0;
+}
+
+.nearby-roulette-btn {
+  flex-shrink: 0;
+  margin-bottom: 2px;
+}
+
+/* -------- 🧭 나들이 코스: 장소별 길찾기 · 최단 동선 정렬 -------- */
+.course-step-links {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.course-navibtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--accent-soft);
+  color: var(--key);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.course-navibtn svg {
+  display: block;
+}
+
+.course-navibtn:hover {
+  border-color: var(--accent);
+}
+
+.course-navibtn:active {
+  transform: scale(0.96);
+}
+
+.course-step-weather,
+.course-edit-weather {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.course-stop-edit-titlerow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.course-sort-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.course-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--card);
+  color: var(--key);
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.course-sort-btn svg {
+  display: block;
+}
+
+.course-sort-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.course-sort-btn.open {
+  background: var(--ui-active-bg);
+  border-color: var(--ui-active-border);
+  color: var(--ui-active-fg);
+  box-shadow: var(--ui-active-shadow);
+}
+
+.course-sort-btn:disabled {
+  opacity: 0.6;
+}
+
+.course-sort-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  min-width: 0;
+  animation: recommend-pop 180ms ease-out;
+}
+
+.course-sort-panel-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--quiet);
+}
+
+.course-sort-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.course-sort-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.course-sort-option:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.course-sort-option:disabled {
+  opacity: 0.6;
+}
+
+.course-sort-option-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.course-sort-result {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.course-sort-result strong {
+  color: var(--key);
+  font-weight: 800;
+}
+
+.course-sort-result svg {
+  display: block;
+  flex-shrink: 0;
+  color: var(--key);
+}
+
+@media (max-width: 390px) {
+  .course-tool-btn {
+    padding: 0 7px;
+    gap: 3px;
+    font-size: 11px;
+  }
+
+  .course-step-links {
+    gap: 3px;
+  }
+
+  .course-navibtn,
+  .course-maplink {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+}

@@ -18,6 +18,8 @@ import { PlaceDetailModal } from './components/PlaceDetailModal'
 import { RoomImportModal } from './components/RoomImportModal'
 import { CoursesModal } from './components/CoursesModal'
 import type { CourseSaveInput } from './components/CoursesModal'
+import { RecommendModal } from './components/RecommendModal'
+import { FootprintPosterModal } from './components/FootprintPosterModal'
 import { ShareCardModal } from './components/ShareCardModal'
 import { QuickReviewModal } from './components/QuickReviewModal'
 import { ApiKeyModal } from './components/ApiKeyModal'
@@ -324,6 +326,11 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   // 상단 사람 아이콘의 「내 정보」 시트 — 계정·화면 모드·단축어·백업·약관
   const [myInfoOpen, setMyInfoOpen] = useState(false)
+  // 🎲 조건 맞춤 `오늘 어디 갈까?` 룰렛 모달 (모아보기·공유방·내 주변에서 연다)
+  const [rouletteOpen, setRouletteOpen] = useState(false)
+  // 📸 VISIT 도장 `발자국 포스터` 모달 (내 정보·모아보기 방문 영역에서 연다)
+  const [footprintOpen, setFootprintOpen] = useState(false)
+  const visitedCount = useMemo(() => places.filter((p) => p.status === 'visited').length, [places])
   const [keys, setKeys] = useState<ApiKeys>(() => loadApiKeys())
   const [modal, setModal] = useState<ModalState>({ open: false, place: null })
   // 아이폰 공유 단축어(?add_url=)로 넘어온 링크 — 장소 담기 모달이 열리면 입력칸에 넣고 자동 채우기를 실행한다
@@ -1845,6 +1852,8 @@ export default function App() {
     !roomModal.open &&
     !roomRemove &&
     !myInfoOpen &&
+    !rouletteOpen &&
+    !footprintOpen &&
     !mapPreviewOpen &&
     !coursesOpen &&
     !importOpen
@@ -1896,6 +1905,8 @@ export default function App() {
         setCourseFocusId(null)
         setCoursesOpen(true)
       }}
+      onOpenRoulette={() => setRouletteOpen(true)}
+      onOpenFootprint={() => setFootprintOpen(true)}
       onOpenRoomInfo={activeRoom ? () => openRoomModal('info') : undefined}
       onImportFromMyPlaces={activeRoom ? () => setImportOpen(true) : undefined}
     />
@@ -1942,6 +1953,8 @@ export default function App() {
         onDeleteAccount={() => setDeleteAccountOpen(true)}
         onOpenLegal={setLegalTab}
         placeCount={places.length}
+        onOpenFootprint={() => setFootprintOpen(true)}
+        visitedCount={visitedCount}
         onExportData={handleExportPlaces}
         onImportData={handleImportPlaces}
         suspended={legalTab !== null || passwordModal.open || deleteAccountOpen}
@@ -2018,6 +2031,7 @@ export default function App() {
             onAdd={handleAdd}
             roomBar={activeRoomId ? renderRoomBar('board') : null}
             roomContext={activeRoom ? { name: activeRoom.name, emoji: activeRoom.emoji } : null}
+            onOpenRoulette={() => setRouletteOpen(true)}
           />
         ) : pathname === '/rooms' ? (
           roomDetailOpen && activeRoom ? (
@@ -2097,6 +2111,24 @@ export default function App() {
         onClose={() => setSharedPlace(null)}
         onImport={handleImportShared}
         onOpenExisting={handleOpenSharedExisting}
+      />
+
+      <RecommendModal
+        open={rouletteOpen}
+        places={activePlaces}
+        onClose={() => setRouletteOpen(false)}
+        onOpenDetail={(place) => {
+          setRouletteOpen(false)
+          handleOpenDetail(place)
+        }}
+        onNotify={showToast}
+      />
+
+      <FootprintPosterModal
+        open={footprintOpen}
+        places={places}
+        onClose={() => setFootprintOpen(false)}
+        onNotify={showToast}
       />
 
       <QuickReviewModal
