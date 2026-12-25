@@ -13,7 +13,7 @@ import {
 import type { KakaoImage, KakaoPlace, NearbyPlace } from '../lib/kakao'
 import { describeGeolocationError, formatDistance, getCurrentPosition } from '../lib/geo'
 import { suggestCategoryFromText } from '../lib/category'
-import { describeParsedPlace, parsePlaceText } from '../lib/textPlaceParser'
+import { parsePlaceText } from '../lib/textPlaceParser'
 import type { ParsedPlaceText } from '../lib/textPlaceParser'
 import { recognizeTextLocally } from '../lib/ocr'
 import { isMapUrl } from '../lib/mapLinks'
@@ -364,6 +364,8 @@ export function PlaceModal({
   const [nearbyRadius, setNearbyRadius] = useState<number | null>(null)
   const [nearbyNotice, setNearbyNotice] = useState<Banner | null>(null)
   const [nearbySelectedId, setNearbySelectedId] = useState('')
+  /** 주변 목록에서 1곳을 고르면 목록을 접어 1줄 요약 바로 줄인다 — 다시 탭하면 펼침 */
+  const [nearbyCollapsed, setNearbyCollapsed] = useState(false)
   const nearbyAbortRef = useRef<AbortController | null>(null)
 
   // 모달 열림/대상 변경 시 초기화
@@ -421,6 +423,7 @@ export function PlaceModal({
     setNearbyRadius(null)
     setNearbyNotice(null)
     setNearbySelectedId('')
+    setNearbyCollapsed(false)
     setTargetRoomId(activeRoomId ?? null)
     abortRef.current?.abort()
     abortRef.current = null
@@ -464,10 +467,85 @@ export function PlaceModal({
 
   // iOS Safari 뒷페이지 스크롤 완전 잠금 (참조 카운트 — 모달 전환 시 스크롤 위치 유지)
   useBodyScrollLock(open)
-  // 헤더·그랩 핸들(또는 맨 위 본문)에서 아래로 쓸어내리면 닫기
-  useSwipeToDismiss(sheetRef, open, onClose)
+  // 헤더·그랩 핸들에서만 아래로 쓸어내리면 닫기 — 본문 스와이프로는 시트가 내려가지 않게 고정
+  useSwipeToDismiss(sheetRef, open, onClose, { headerOnly: true })
   // iOS 키보드가 올라와도 입력칸이 가려지지 않게 보이는 영역에 맞춘다 (+ 포커스 시 입력칸을 가운데로)
   useVisualViewportFit(open, sheetRef)
+
+  // 장소 담기 창 — 본문을 위/아래로 스와이프해도 시트가 흔들리거나 내려가지 않게 고정한다(iOS 고무줄 바운스 차단).
+  // · 내용이 짧아 스크롤할 곳이 없으면 본문 터치 이동을 막고
+  // · 스크롤되는 영역도 맨 위에서 더 당기거나 맨 아래에서 더 밀어 올리는 바운스만 막는다(입력칸·일반 스크롤은 그대로).
+  useEffect(() => {
+    if (!open) return
+    const sheet = sheetRef.current
+    if (!sheet) return
+
+    let tracking = false
+    let startX = 0
+    let startY = 0
+
+    const findScroller = (target: Element): HTMLElement | null => {
+      let el: Element | null = target
+      while (el && el !== sheet) {
+        if (el instanceof HTMLElement) {
+          const oy = window.getComputedStyle(el).overflowY
+          if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) return el
+        }
+        el = el.parentElement
+      }
+      return null
+    }
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        tracking = false
+        return
+      }
+      const t = e.touches[0]
+      startX = t.clientX
+      startY = t.clientY
+      tracking = e.target instanceof Element && e.target.closest('.modal-body') !== null
+    }
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!tracking || e.touches.length !== 1) return
+      const target = e.target
+      if (!(target instanceof Element)) return
+      // 여러 줄 입력칸처럼 안에서 세로로 스크롤할 내용이 있는 입력 요소는 그 스크롤을 허용한다
+      const inputEl = target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+      if (inputEl instanceof HTMLElement) {
+        const oy = window.getComputedStyle(inputEl).overflowY
+        if ((oy === 'auto' || oy === 'scroll') && inputEl.scrollHeight > inputEl.clientHeight + 1) return
+      }
+      const t = e.touches[0]
+      const dx = t.clientX - startX
+      const dy = t.clientY - startY
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return
+      if (Math.abs(dy) <= Math.abs(dx)) return
+      const scroller = findScroller(target)
+      if (scroller) {
+        const atTop = scroller.scrollTop <= 0
+        const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1
+        if ((dy > 0 && !atTop) || (dy < 0 && !atBottom)) return
+      }
+      if (e.cancelable) e.preventDefault()
+    }
+
+    const onTouchEnd = () => {
+      tracking = false
+    }
+
+    sheet.addEventListener('touchstart', onTouchStart, { passive: true })
+    sheet.addEventListener('touchmove', onTouchMove, { passive: false })
+    sheet.addEventListener('touchend', onTouchEnd, { passive: true })
+    sheet.addEventListener('touchcancel', onTouchEnd, { passive: true })
+    return () => {
+      sheet.removeEventListener('touchstart', onTouchStart)
+      sheet.removeEventListener('touchmove', onTouchMove)
+      sheet.removeEventListener('touchend', onTouchEnd)
+      sheet.removeEventListener('touchcancel', onTouchEnd)
+    }
+  }, [open])
 
   // Esc 닫기
   useEffect(() => {
@@ -616,7 +694,7 @@ export function PlaceModal({
    * preferParsed: 자유 텍스트 파서가 채운 장소명·주소를 카카오 공식 이름·도로명 주소로 다듬는다.
    * overwrite: 📍 내 위치 주변 찾기에서 고른 장소로 장소명·카테고리·주소·전화번호를 그대로 덮어쓴다(다른 주변 장소를 연달아 고를 때도 값이 바뀌도록).
    */
-  const applyKakaoPlace = (candidate: KakaoPlace, note = '', options?: { preferParsed?: boolean; overwrite?: boolean }) => {
+  const applyKakaoPlace = (candidate: KakaoPlace, options?: { preferParsed?: boolean; overwrite?: boolean }) => {
     const preferParsed = Boolean(options?.preferParsed)
     const overwrite = Boolean(options?.overwrite)
     const prev = draftRef.current
@@ -715,17 +793,15 @@ export function PlaceModal({
     setDraft(next)
     setKakaoSelectedId(candidate.id)
 
-    const parts = [`「${candidate.name}」 정보를 채웠어요`]
-    parts.push(filled.length > 0 ? `채운 항목: ${filled.join(', ')}` : '새로 채운 항목은 없어요')
-    if (kept.length > 0) parts.push(`이미 내용이 있어 유지: ${kept.join(', ')}`)
-    setBarMsg({ kind: 'ok', text: `${parts.join(' — ')}.${note ? ` ${note}` : ''}` })
+    // 채운 내용은 입력칸에 바로 보이므로 긴 초록색 완료 배너는 띄우지 않는다(오류·경고 배너만 남긴다).
+    // 이전 검색의 오류·안내가 남아 있으면 지운다.
+    setBarMsg(null)
   }
 
   const handleKakaoPlaceClick = (candidate: KakaoPlace) => {
-    const autoNote = autoPickFirstImageIfEmpty(kakaoImages)
-    const note = autoNote || (kakaoImages.length > 0 ? '사진을 누르면 대표 이미지가 바뀌어요.' : '')
+    autoPickFirstImageIfEmpty(kakaoImages)
     // 자유 텍스트 파서가 채운 값이면 다른 후보를 골라도 이름·주소를 함께 바꿔 준다
-    applyKakaoPlace(candidate, note, { preferParsed: autoTitleRef.current || autoRegionRef.current })
+    applyKakaoPlace(candidate, { preferParsed: autoTitleRef.current || autoRegionRef.current })
   }
 
   const applyKakaoImage = (image: KakaoImage) => {
@@ -734,15 +810,12 @@ export function PlaceModal({
     draftRef.current = next
     setDraft(next)
     setImagePreviewError(false)
-    setBarMsg({
-      kind: 'ok',
-      text: `대표 이미지로 적용했어요${image.displaySitename ? ` (출처: ${image.displaySitename})` : ''}. 아래 미리보기에서 확인해 주세요.`,
-    })
+    // 미리보기로 바로 보이므로 완료 배너는 띄우지 않는다
+    setBarMsg(null)
   }
 
   const handleKakaoSearch = async (
     queryOverride?: string,
-    contextNote = '',
     options?: { autoPickParsed?: ParsedPlaceText },
   ) => {
     const query = (queryOverride ?? '').trim() || buildKakaoQuery(draftRef.current.title, draftRef.current.region)
@@ -750,7 +823,6 @@ export function PlaceModal({
       setBarMsg({ kind: 'error', text: '먼저 장소명이나 도로명·지번 주소(또는 지역)를 입력해 주세요.' })
       return
     }
-    const ctx = contextNote.trim()
     kakaoAbortRef.current?.abort()
     const controller = new AbortController()
     kakaoAbortRef.current = controller
@@ -770,9 +842,7 @@ export function PlaceModal({
         const detail = result.imageError ? ` (사진 검색: ${result.imageError.message})` : ''
         setBarMsg({
           kind: 'warn',
-          text: [ctx, `'${query}' 에 해당하는 장소·주소를 찾지 못했어요. 장소명이나 도로명·지번 주소(예: 성주순환로1길 8-3)를 조금 더 정확히 적어 다시 시도해 주세요.${detail}`]
-            .filter(Boolean)
-            .join(' '),
+          text: `'${query}' 에 해당하는 장소·주소를 찾지 못했어요. 장소명이나 도로명·지번 주소(예: 성주순환로1길 8-3)를 조금 더 정확히 적어 다시 시도해 주세요.${detail}`,
         })
         return
       }
@@ -780,18 +850,25 @@ export function PlaceModal({
       const autoNote = autoPickFirstImageIfEmpty(result.images)
       const imageNote = autoNote || (result.images.length > 0 ? '마음에 드는 사진을 누르면 대표 이미지가 바뀌어요.' : '')
       const imageErrNote = result.imageError ? ` 사진 검색 일부가 실패했어요: ${result.imageError.message}` : ''
+      const showImageError = () => {
+        if (result.imageError) {
+          setBarMsg({ kind: 'warn', text: `사진 검색 일부가 실패했어요: ${result.imageError.message}` })
+        }
+      }
 
       // 자유 텍스트(인스타·블로그 본문·OCR)에서 찾은 장소명·주소와 일치하는 후보가 있으면 바로 채운다
       if (options?.autoPickParsed && result.places.length > 0) {
         const best = pickBestParsedCandidate(result.places, options.autoPickParsed)
         if (best) {
-          applyKakaoPlace(best, [imageNote, imageErrNote, ctx].filter(Boolean).join(' '), { preferParsed: true })
+          applyKakaoPlace(best, { preferParsed: true })
+          showImageError()
           return
         }
       }
 
       if (result.places.length === 1) {
-        applyKakaoPlace(result.places[0], [imageNote, imageErrNote, ctx].filter(Boolean).join(' '))
+        applyKakaoPlace(result.places[0])
+        showImageError()
         return
       }
 
@@ -801,12 +878,12 @@ export function PlaceModal({
           : '장소 후보는 없고 사진 후보만 찾았어요.'
       setBarMsg({
         kind: result.places.length > 0 ? 'info' : 'warn',
-        text: [ctx, head, imageNote, imageErrNote].filter(Boolean).join(' '),
+        text: [head, imageNote, imageErrNote].filter(Boolean).join(' '),
       })
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       const msg = err instanceof Error ? err.message : String(err)
-      setBarMsg({ kind: 'error', text: [ctx, `검색 실패: ${msg}`].filter(Boolean).join(' ') })
+      setBarMsg({ kind: 'error', text: `검색 실패: ${msg}` })
     } finally {
       if (kakaoAbortRef.current === controller) {
         kakaoAbortRef.current = null
@@ -825,6 +902,7 @@ export function PlaceModal({
     setNearbyPhase('locating')
     setNearbyNotice(null)
     setNearbySelectedId('')
+    setNearbyCollapsed(false)
     try {
       const pos = await getCurrentPosition()
       if (controller.signal.aborted) return
@@ -913,14 +991,15 @@ export function PlaceModal({
       category: item.category,
       region: item.region,
     }
-    const note = `📍 현재 위치에서 ${formatDistance(item.distance)} · 방문 상태를 '다녀온 곳'(${today})으로 표시했어요 — 원하면 '가볼 곳'으로 바꿀 수 있어요.`
-    applyKakaoPlace(candidate, note, { overwrite: true })
+    applyKakaoPlace(candidate, { overwrite: true })
 
     // 다녀온 곳 + 오늘 날짜 자동 설정
     const visited: Draft = { ...draftRef.current, status: 'visited', visited_date: today }
     draftRef.current = visited
     setDraft(visited)
     setNearbySelectedId(item.id)
+    // 장소를 고르면 주변 목록을 접어 아래 입력칸·담기 버튼이 한 화면에 가깝게 들어오게 한다
+    setNearbyCollapsed(true)
     autoTitleRef.current = false
     autoRegionRef.current = false
 
@@ -1045,15 +1124,15 @@ export function PlaceModal({
   const runParsedTextSearch = async (parsed: ParsedPlaceText, prefixNote = ''): Promise<boolean> => {
     if (!parsed.hasInfo) return false
     const { filled, kept } = applyParsedTextInfo(parsed)
-    const parts: string[] = []
-    if (filled.length > 0) parts.push(`빈 칸에 채움: ${filled.join(', ')}`)
-    if (kept.length > 0) parts.push(`이미 내용이 있어 유지: ${kept.join(', ')}`)
-    const parseNote = `${prefixNote ? `${prefixNote} ` : ''}${parts.length > 0 ? parts.join(' / ') : '새로 채운 칸은 없어요'}.`
+    // 채워진 내용은 입력칸에 바로 보이므로 완료 배너는 띄우지 않는다. 아무 칸도 못 채웠을 때만 안내한다.
     const query = queryForParsed(parsed)
     if (query) {
-      await handleKakaoSearch(query, parseNote, { autoPickParsed: parsed })
-    } else {
-      setBarMsg({ kind: filled.length > 0 ? 'ok' : 'warn', text: parseNote })
+      await handleKakaoSearch(query, { autoPickParsed: parsed })
+    } else if (filled.length === 0 && kept.length === 0) {
+      setBarMsg({
+        kind: 'warn',
+        text: `${prefixNote ? `${prefixNote} ` : ''}글에서 채울 장소 정보를 찾지 못했어요. 장소명을 직접 입력해 찾아 주세요.`,
+      })
     }
     return true
   }
@@ -1104,10 +1183,8 @@ export function PlaceModal({
       setSmartText(parsed.title || parsed.address || text)
       await runParsedTextSearch(parsed, '무료 글자 인식으로 읽은 글에서 찾았어요.')
       if (abortRef.current !== controller) return
-      setCaptureMsg({
-        kind: 'ok',
-        text: `무료 글자 인식 완료 — 캡처에서 ${describeParsedPlace(parsed)} 정보를 찾아 자동으로 채웠어요.`,
-      })
+      // 채운 내용은 입력칸에 보이므로 완료 배너는 띄우지 않고, 진행 중 안내만 지운다
+      setCaptureMsg((prev) => (prev?.kind === 'info' ? null : prev))
     } catch (err) {
       if ((err instanceof DOMException && err.name === 'AbortError') || controller.signal.aborted) return
       const msg = err instanceof Error ? err.message : String(err)
@@ -1165,12 +1242,8 @@ export function PlaceModal({
           kind: 'warn',
           text: `${providerLabel}${envNote} 가 이미지에서 장소 정보를 찾지 못했어요. 다른 캡처로 다시 시도하거나, 위 입력창에 장소 정보 JSON 을 붙여넣고 찾기를 눌러 주세요.`,
         })
-      } else {
-        const parts: string[] = []
-        if (filled.length > 0) parts.push(`빈 칸에 채움: ${filled.join(', ')}`)
-        if (kept.length > 0) parts.push(`이미 내용이 있어 유지: ${kept.join(', ')}`)
-        setCaptureMsg({ kind: 'ok', text: `${providerLabel}${envNote} 자동 채우기 완료 — ${parts.join(' / ')}` })
       }
+      // 채운 내용은 입력칸에 바로 보이므로 긴 완료 배너는 띄우지 않는다
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       if (err instanceof NoApiKeyError) {
@@ -1196,7 +1269,7 @@ export function PlaceModal({
       const next: Draft = { ...draftRef.current, map_url: url }
       draftRef.current = next
       setDraft(next)
-      setMsg({ kind: 'ok', text: '입력한 주소가 지도 링크라서 지도 링크 칸에 넣었어요. 지역 버튼에서 카카오맵으로 열려요.' })
+      setMsg(null)
       return
     }
     setLinkBusy(true)
@@ -1211,66 +1284,39 @@ export function PlaceModal({
     }
     try {
       const meta = await fetchLinkMeta(url)
-      const isYouTube = /(?:youtube\.com|youtu\.be)/i.test(url)
       const prev = draftRef.current
       const next: Draft = { ...prev }
-      const filled: string[] = []
-      const kept: string[] = []
-      if (linkFilled) filled.push('링크')
 
       const hadTitle = Boolean(prev.title.trim())
-      const ytBits: string[] = []
 
       // YouTube 설명란에서 찾은 가게 이름 힌트가 있으면 영상 제목보다 장소명으로 먼저 쓴다.
       if (meta.placeHint && !hadTitle) {
         next.title = meta.placeHint
-        filled.push('장소명')
-        ytBits.push('가게명')
       } else if (meta.title && !next.title.trim()) {
         next.title = meta.title
-        filled.push('장소명')
-      } else if (hadTitle) {
-        kept.push('장소명')
       }
 
       if (meta.description && !next.summary.trim()) {
         next.summary = meta.description
-        filled.push('요약')
       } else if (!next.summary.trim() && meta.placeHint && meta.title && meta.title !== meta.placeHint) {
         // 설명글 요약이 없으면 영상 제목을 요약 칸에 남겨 참고가 되게 한다
         next.summary = meta.title
-        filled.push('요약(영상 제목)')
-      } else if (next.summary.trim()) {
-        kept.push('요약')
       }
 
       if (meta.image && !next.image_url.trim()) {
         next.image_url = meta.image
-        filled.push('대표 이미지')
-      } else if (next.image_url.trim()) {
-        kept.push('대표 이미지')
       }
 
       // 유튜브 설명란의 지도 링크·주소도 빈 칸에 채운다.
-      if (meta.mapUrl) {
-        ytBits.push('지도 링크')
-        if (!next.map_url.trim()) {
-          next.map_url = meta.mapUrl
-          filled.push('지도 링크')
-        } else {
-          kept.push('지도 링크')
-        }
+      if (meta.mapUrl && !next.map_url.trim()) {
+        next.map_url = meta.mapUrl
       }
 
       if (meta.address) {
-        ytBits.push('주소')
         const addr = meta.address.trim()
         // 상세 주소는 주소 / 지역 칸에 그대로 채우고, 내 메모에는 주소를 넣지 않는다.
         if (addr && !next.region.trim()) {
           next.region = addr
-          filled.push('주소 / 지역(주소)')
-        } else if (addr) {
-          kept.push('주소 / 지역')
         }
       }
 
@@ -1283,23 +1329,13 @@ export function PlaceModal({
         if (suggestedCategory) {
           next.category = suggestedCategory
           categoryAutoRef.current = true
-          filled.push('카테고리')
-          if (isYouTube) ytBits.push('카테고리')
         }
       }
 
       draftRef.current = next
       setDraft(next)
-
-      const ytNote = ytBits.length > 0 ? `유튜브 설명란에서 가게 정보(${ytBits.join('·')})를 함께 찾았어요. ` : ''
-      const summaryText =
-        filled.length > 0
-          ? `링크 정보를 확인해 빈 칸에 채웠어요: ${filled.join(', ')}${
-              kept.length > 0 ? ` (이미 내용이 있어 유지: ${kept.join(', ')})` : ''
-            }`
-          : '링크 정보를 확인했어요. 새로 채울 빈 칸은 없었어요.'
-      const finalText = `${ytNote}${summaryText}`
-      setMsg({ kind: 'ok', text: finalText })
+      // 채운 내용은 입력칸에 바로 보이므로 긴 완료 배너는 띄우지 않는다
+      setMsg(null)
 
       // 주소나 가게명 힌트가 있는데 좌표가 비어 있으면 내장 장소 검색으로 한 번 더 찾아
       // 후보를 띄우거나 좌표·지도 링크를 바로 채운다.
@@ -1308,7 +1344,7 @@ export function PlaceModal({
         ? ''
         : meta.address?.trim() || (meta.placeHint?.trim() ? buildKakaoQuery(meta.placeHint, next.region) : '')
       if (searchQuery) {
-        await handleKakaoSearch(searchQuery, finalText)
+        await handleKakaoSearch(searchQuery)
       }
     } catch (err) {
       if (err instanceof MissingOgEndpointError) {
@@ -1336,13 +1372,9 @@ export function PlaceModal({
     }
     try {
       const info = parseExtractedJson(text)
-      const { filled, kept } = applyExtracted(info)
-      setBarMsg({
-        kind: 'ok',
-        text: `JSON 에서 빈 칸에 채운 항목: ${filled.join(', ') || '없음'}${
-          kept.length > 0 ? ` / 이미 내용이 있어 유지: ${kept.join(', ')}` : ''
-        }`,
-      })
+      applyExtracted(info)
+      // 채운 내용은 입력칸에 바로 보이므로 완료 배너는 띄우지 않는다
+      setBarMsg(null)
     } catch (err) {
       setBarMsg({ kind: 'error', text: `JSON 을 해석하지 못했어요: ${err instanceof Error ? err.message : String(err)}` })
     }
@@ -1577,6 +1609,8 @@ export function PlaceModal({
     draft.image_url.trim(),
     draft.tags.length > 0 ? 'tags' : '',
   ].filter(Boolean).length
+  // 📍 주변 장소 목록에서 고른 항목(접었을 때 1줄 요약 바에 표시할 이름)
+  const selectedNearby = nearbyPlaces.find((p) => p.id === nearbySelectedId) ?? null
 
   return (
     <div
@@ -1743,8 +1777,30 @@ export function PlaceModal({
                   </div>
                 )}
 
-                {nearbyPlaces.length > 0 && (
-                  <ul className="nearby-quick-list" aria-label="내 위치 주변 장소" data-testid="nearby-quick-list">
+                {nearbyPlaces.length > 0 && selectedNearby && (
+                  <button
+                    type="button"
+                    className={`nearby-quick-toggle${nearbyCollapsed ? '' : ' is-open'}`}
+                    data-testid="nearby-quick-toggle"
+                    aria-expanded={!nearbyCollapsed}
+                    aria-controls="nearby-quick-list"
+                    onClick={() => setNearbyCollapsed((v) => !v)}
+                  >
+                    <span className="nearby-quick-toggle-text">
+                      <span aria-hidden="true">📍</span> {selectedNearby.title} 선택됨 ·{' '}
+                      {nearbyCollapsed ? '다른 주변 장소 보기' : '주변 목록 접기'}
+                    </span>
+                    <ChevronDownIcon size={14} />
+                  </button>
+                )}
+
+                {nearbyPlaces.length > 0 && !nearbyCollapsed && (
+                  <ul
+                    className="nearby-quick-list"
+                    id="nearby-quick-list"
+                    aria-label="내 위치 주변 장소"
+                    data-testid="nearby-quick-list"
+                  >
                     {nearbyPlaces.map((p) => (
                       <li key={p.id}>
                         <button
