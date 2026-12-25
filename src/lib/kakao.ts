@@ -35,6 +35,32 @@ export interface KakaoPlaceSearchResult {
   naverError?: { error: string; message: string }
 }
 
+/** 📍 내 위치 주변 찾기 결과 한 곳 (거리 오름차순으로 내려온다) */
+export interface NearbyPlace {
+  id: string
+  title: string
+  /** 서버가 주소에서 추론한 짧은 지역명 (예: '성주') */
+  region: string
+  /** 도로명 주소(없으면 지번 주소) */
+  address: string
+  /** 카카오 카테고리 전체 경로 (예: '음식점 > 한식 > 국밥') */
+  category: string
+  /** 짧은 카테고리 이름 (음식점 · 카페 · 관광명소 · 문화시설) */
+  categoryGroup: string
+  lat: number
+  lng: number
+  mapUrl: string
+  /** 현재 위치에서 직선 거리(미터 정수) */
+  distance: number
+  phone: string
+}
+
+export interface NearbyPlaceSearchResult {
+  /** 실제 사용된 반경(m) — 100 또는 250 (100m 안 결과가 적어 넓혔을 때 250) */
+  radiusUsed: number
+  places: NearbyPlace[]
+}
+
 export class KakaoPlaceSearchError extends Error {
   code: string
 
@@ -95,6 +121,31 @@ function toKakaoPlace(raw: unknown): KakaoPlace | null {
   }
 }
 
+function toNearbyPlace(raw: unknown): NearbyPlace | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const title = asString(o.title) || asString(o.name)
+  const lat = Number(o.lat)
+  const lng = Number(o.lng)
+  const distance = Number(o.distance)
+  if (!title || !Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(distance)) return null
+  const address = asString(o.address) || asString(o.roadAddress)
+  const region = asString(o.region) || inferRegionFromAddress(address)
+  return {
+    id: asString(o.id) || `${title}-${lat}-${lng}`,
+    title,
+    region,
+    address,
+    category: asString(o.category),
+    categoryGroup: asString(o.categoryGroup) || asString(o.categoryGroupName),
+    lat,
+    lng,
+    mapUrl: asString(o.map_url) || asString(o.mapUrl) || asString(o.placeUrl),
+    distance: Math.max(0, Math.round(distance)),
+    phone: asString(o.phone),
+  }
+}
+
 function toKakaoImage(raw: unknown): KakaoImage | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
@@ -152,14 +203,11 @@ function errorMessageForCode(code: string, status: number): string {
   return `카카오 검색 API가 오류(${status})를 돌려줬어요. 잠시 뒤 다시 시도해 주세요.`
 }
 
-/** `/api/kakao-place?query=…` 를 호출해 장소 후보와 이미지 후보를 가져옵니다. */
-export async function searchKakaoPlace(query: string, signal?: AbortSignal): Promise<KakaoPlaceSearchResult> {
-  const q = query.trim()
-  if (!q) throw new KakaoPlaceSearchError('QUERY_REQUIRED', '먼저 장소명이나 도로명·지번 주소를 입력해 주세요.')
-
+/** `/api/kakao-place?…` 를 호출해 JSON 응답을 돌려줍니다. 실패는 KakaoPlaceSearchError 로 던집니다. */
+async function fetchKakaoPlacePayload(queryString: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
   let res: Response
   try {
-    res = await fetch(`${KAKAO_PLACE_ENDPOINT}?query=${encodeURIComponent(q)}`, {
+    res = await fetch(`${KAKAO_PLACE_ENDPOINT}?${queryString}`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       signal,
@@ -200,6 +248,16 @@ export async function searchKakaoPlace(query: string, signal?: AbortSignal): Pro
     throw new KakaoPlaceSearchError(code, message)
   }
 
+  return payload
+}
+
+/** `/api/kakao-place?query=…` 를 호출해 장소 후보와 이미지 후보를 가져옵니다. */
+export async function searchKakaoPlace(query: string, signal?: AbortSignal): Promise<KakaoPlaceSearchResult> {
+  const q = query.trim()
+  if (!q) throw new KakaoPlaceSearchError('QUERY_REQUIRED', '먼저 장소명이나 도로명·지번 주소를 입력해 주세요.')
+
+  const payload = await fetchKakaoPlacePayload(`query=${encodeURIComponent(q)}`, signal)
+
   const rawPlaces = Array.isArray(payload.places) ? payload.places : []
   const rawImages = Array.isArray(payload.images) ? payload.images : []
   const rawImageError = payload.imageError
@@ -233,4 +291,27 @@ export async function searchKakaoPlace(query: string, signal?: AbortSignal): Pro
     ...(imageError ? { imageError } : {}),
     ...(naverError ? { naverError } : {}),
   }
+}
+
+/**
+ * `/api/kakao-place?mode=nearby&lat=…&lng=…` — 현재 위치 주변의 음식점·카페·관광명소·문화시설을
+ * 거리순으로 가져옵니다. 서버가 100m → (결과가 3곳 미만이면) 250m 로 넓혀 찾고 radiusUsed 로 알려 줍니다.
+ */
+export async function searchNearbyKakaoPlace(
+  lat: number,
+  lng: number,
+  signal?: AbortSignal,
+): Promise<NearbyPlaceSearchResult> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    throw new KakaoPlaceSearchError('INVALID_COORDINATES', '현재 위치를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  }
+  const payload = await fetchKakaoPlacePayload(
+    `mode=nearby&lat=${encodeURIComponent(lat.toFixed(6))}&lng=${encodeURIComponent(lng.toFixed(6))}`,
+    signal,
+  )
+  const rawPlaces = Array.isArray(payload.places) ? payload.places : []
+  const places = rawPlaces.map(toNearbyPlace).filter((place): place is NearbyPlace => place !== null)
+  const rawRadius = Number(payload.radiusUsed)
+  const radiusUsed = Number.isFinite(rawRadius) && rawRadius > 0 ? rawRadius : 100
+  return { radiusUsed, places }
 }
