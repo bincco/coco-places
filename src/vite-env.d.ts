@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly VITE_CARTO_API_KEY?: string
   /** 카카오맵 JavaScript 키 — 있으면 카카오맵 SDK 로 포토맵을 띄우고, 없거나 실패하면 Leaflet/CARTO 로 폴백 */
   readonly VITE_KAKAO_JS_KEY?: string
+  /** 웹 푸시 VAPID 공개키 — 없으면 /api/push-config 에서 받아 온다 (비밀키는 서버 전용) */
+  readonly VITE_VAPID_PUBLIC_KEY?: string
 }
 
 interface ImportMeta {

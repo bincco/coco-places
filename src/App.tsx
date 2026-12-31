@@ -107,6 +107,8 @@ import {
   insertRemoteCourse,
   updateRemoteCourse,
 } from './lib/courseSync'
+import { detachPushForUser, notifyRoomMembers } from './lib/push'
+import { usePushNotifications } from './lib/usePush'
 
 interface ModalState {
   open: boolean
@@ -228,6 +230,24 @@ function takeAddInputFromLocation(): { value: string; kind: 'url' | 'text' } | n
 }
 
 /**
+ * 알림을 눌러 들어온 딥링크(?room=<roomId>)를 읽어 옵니다. 읽은 뒤 room 파라미터만 주소창에서 지우고
+ * 나머지 쿼리·해시는 그대로 둡니다. (로그인 전이면 로그인 후 그 방을 바로 엽니다)
+ */
+function takeRoomFromLocation(): string | null {
+  const params = new URLSearchParams(window.location.search)
+  const raw = (params.get('room') ?? '').trim()
+  if (!raw) return null
+  params.delete('room')
+  const search = params.toString()
+  window.history.replaceState(
+    window.history.state,
+    '',
+    window.location.pathname + (search ? `?${search}` : '') + window.location.hash,
+  )
+  return raw.slice(0, 64)
+}
+
+/**
  * 초대 링크(?join=CODE)를 읽어 옵니다. 읽은 뒤 join 파라미터만 주소창에서 지우고
  * 나머지 쿼리·해시는 그대로 둡니다.
  */
@@ -257,6 +277,10 @@ export default function App() {
   // ---------------- 공유방(모임별 같이 보기) 상태 ----------------
   // 내가 참여 중인 공유방 목록 — 🏠 내 장소와 달리 localStorage 에 저장하지 않고 Supabase 에서 불러온다
   const [rooms, setRooms] = useState<Room[]>([])
+  // 공유방 목록을 한 번이라도 불러왔는지 — 알림 딥링크(?room=…)를 방 목록이 준비된 뒤에 처리한다
+  const [roomsLoaded, setRoomsLoaded] = useState(false)
+  // 알림을 눌러 들어온 공유방 id — 방 목록에 있으면 그 방을 열고, 없으면 안내한다
+  const [pendingPushRoomId, setPendingPushRoomId] = useState<string | null>(null)
   // null 이면 🏠 내 장소(개인), 값이 있으면 그 공유방의 장소만 보여 준다 — 둘은 절대 섞이지 않는다
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null)
   // `/rooms` 안에서 공유방 목록(RoomsPage, false)과 그 방의 모아보기(BoardPage, true) 중 어느 화면인지
@@ -412,6 +436,13 @@ export default function App() {
       toastTimer.current = null
     }, options?.duration ?? 3000)
   }, [])
+
+  // 🔔 공유방 웹 푸시 알림 상태 — 내 정보 시트의 `공유방 알림` 스위치와 공유방 화면의 작은 종이 함께 쓴다
+  const push = usePushNotifications({
+    userId: authUser?.id ?? null,
+    onRequireLogin: () => setLoginOpen(true),
+    onNotify: showToast,
+  })
 
   // 저장 실패 알림을 연달아 띄우지 않기 위한 표시
   const saveFailureNotifiedRef = useRef(false)
@@ -691,6 +722,7 @@ export default function App() {
   const refreshRooms = useCallback(async () => {
     if (!isSupabaseConfigured || !authUser) {
       setRooms([])
+      setRoomsLoaded(false)
       return
     }
     try {
@@ -701,10 +733,12 @@ export default function App() {
       const normalized = normalizeRoomOrder(sorted, savedOrder)
       if (normalized.join('\u0001') !== savedOrder.join('\u0001')) saveRoomOrder(normalized)
       setRooms(sorted)
+      setRoomsLoaded(true)
       // 내가 나갔거나 삭제된 방을 보고 있었다면 🏠 내 장소로 돌아간다
       setActiveRoomId((prev) => (prev && !list.some((room) => room.id === prev) ? null : prev))
     } catch (err) {
       console.warn('[코코플레이스] 공유방 목록 불러오기 실패:', err)
+      setRoomsLoaded(true)
     }
   }, [authUser])
 
@@ -819,6 +853,7 @@ export default function App() {
   useEffect(() => {
     if (!isSupabaseConfigured || !authUser) {
       setRooms([])
+      setRoomsLoaded(false)
       setActiveRoomId(null)
       setRoomPlaces([])
       roomSyncedRoomRef.current = null
@@ -865,6 +900,58 @@ export default function App() {
     if (!isSupabaseConfigured || authUser || !pendingJoinCode) return
     setLoginOpen(true)
   }, [authUser, pendingJoinCode])
+
+  // 🔔 알림을 눌러 들어온 딥링크(?room=<방 id>)를 읽어 두고 주소창을 정리한다
+  useEffect(() => {
+    const roomId = takeRoomFromLocation()
+    if (roomId) setPendingPushRoomId(roomId)
+  }, [])
+
+  // 알림으로 들어온 방 id — 로그인해 방 목록이 준비되면 그 공유방을 바로 연다
+  useEffect(() => {
+    if (!pendingPushRoomId || !roomsLoaded) return
+    const id = pendingPushRoomId
+    const exists = roomsRef.current.some((room) => room.id === id)
+    if (!exists) {
+      if (authUser) {
+        setPendingPushRoomId(null)
+        showToast('알림의 공유방을 찾을 수 없어요 — 이미 나가거나 삭제된 방이에요')
+      }
+      return
+    }
+    setPendingPushRoomId(null)
+    handleSelectRoom(id)
+    setRoomDetailOpen(true)
+    navigate('/rooms')
+  }, [pendingPushRoomId, roomsLoaded, authUser, handleSelectRoom, navigate, showToast])
+
+  // 앱이 열려 있을 때 알림을 누르면 서비스 워커가 보내는 메시지로 그 공유방을 바로 연다
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+    const onServiceWorkerMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; roomId?: string } | null
+      if (!data || data.type !== 'coco-push-open') return
+      const port = event.ports && event.ports[0]
+      const roomId = typeof data.roomId === 'string' ? data.roomId : ''
+      if (roomId) {
+        if (authUser && roomsRef.current.some((room) => room.id === roomId)) {
+          handleSelectRoom(roomId)
+          setRoomDetailOpen(true)
+          navigate('/rooms')
+        } else {
+          if (!authUser) setLoginOpen(true)
+          setPendingPushRoomId(roomId)
+        }
+      }
+      try {
+        port?.postMessage({ ok: true })
+      } catch {
+        // 응답 포트가 이미 닫혔으면 무시
+      }
+    }
+    navigator.serviceWorker.addEventListener('message', onServiceWorkerMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onServiceWorkerMessage)
+  }, [authUser, handleSelectRoom, navigate])
 
   // 공유방을 보고 있으면: 그 방 장소·투표를 불러오고, Realtime + 탭 포커스 시 다시 불러와 최신으로 맞춘다
   useEffect(() => {
@@ -1042,6 +1129,13 @@ export default function App() {
         async () => {
           try {
             await upsertVote(row)
+            // 같은 방 다른 멤버들에게 `여기 갈래?` 새 투표 알림 (fire-and-forget — 실패해도 투표 저장은 그대로)
+            void notifyRoomMembers({
+              roomId,
+              kind: 'vote',
+              itemTitle: place?.title ?? '장소',
+              vote,
+            })
           } catch (err) {
             try {
               setRoomVotes(await fetchRoomVotes(roomId))
@@ -1087,7 +1181,18 @@ export default function App() {
       if (user && isSupabaseConfigured) {
         try {
           if (existing) await updateRemoteCourse(next)
-          else await insertRemoteCourse(next, user.id)
+          else {
+            await insertRemoteCourse(next, user.id)
+            // 공유방에 새 나들이 코스가 올라오면 같은 방 다른 멤버들에게 알린다 (수정은 알리지 않음)
+            if (next.room_id) {
+              void notifyRoomMembers({
+                roomId: next.room_id,
+                kind: 'course',
+                itemTitle: next.title,
+                stopCount: next.stops.length,
+              })
+            }
+          }
         } catch (err) {
           console.warn('[코코플레이스] 코스 클라우드 저장 실패:', err)
           showToast('코스를 클라우드에 저장하지 못했어요 — 이 기기에는 저장돼요')
@@ -1137,6 +1242,14 @@ export default function App() {
   }, [])
 
   const handleLogout = useCallback(async () => {
+    // 로그아웃하면 이 기기의 푸시 구독을 이 계정에서 떼어 낸다 — 로그아웃한 계정으로 알림이 계속 가지 않게
+    if (authUser) {
+      try {
+        await detachPushForUser(authUser.id)
+      } catch {
+        // 실패해도 로그아웃은 그대로 진행
+      }
+    }
     const { error } = await signOut()
     if (error) {
       showToast('로그아웃에 실패했어요')
@@ -1148,7 +1261,7 @@ export default function App() {
     setAuthUser(null)
     setSyncStatus('idle')
     showToast('로그아웃했어요 — 이 기기의 장소는 그대로 남아 있어요')
-  }, [showToast])
+  }, [authUser, showToast])
 
   const handleSyncNow = useCallback(() => {
     if (!authUser) return
@@ -1481,6 +1594,8 @@ export default function App() {
       const copies = sources.map((source) =>
         copyPlaceToTarget(source, { roomId, userId: user?.id ?? null, authorName }),
       )
+      // 알림 문구용 — 여러 곳을 한꺼번에 담으면 한 번만 알린다
+      const summaryTitle = copies.length > 1 ? `${copies[0].title} 외 ${copies.length - 1}곳` : copies[0].title
       if (activeRoomIdRef.current === roomId) {
         setRoomPlaces((prev) => groupPlacesByStatus([...copies, ...prev]))
         // 방을 막 열어 초기 목록을 불러오기 전이면 상태가 덮일 수 있어 한 번 더 직접 올려 둔다
@@ -1493,6 +1608,10 @@ export default function App() {
               copies.map((place, i) => ({ place, sortOrder: i })),
             )
           }, '공유방 동기화에 실패했어요 — 잠시 후 다시 시도해 주세요')
+        }
+        if (user && isSupabaseConfigured) {
+          // 같은 방 다른 멤버들에게 새 장소 알림 (fire-and-forget — 실패해도 담기는 그대로)
+          void notifyRoomMembers({ roomId, kind: 'place', itemTitle: summaryTitle })
         }
         return copies.length
       }
@@ -1513,6 +1632,8 @@ export default function App() {
           authorName,
           copies.map((place, i) => ({ place, sortOrder: startOrder + i })),
         )
+        // 다른 공유방에 담겼을 때도 그 방 멤버들에게 새 장소 알림
+        void notifyRoomMembers({ roomId, kind: 'place', itemTitle: summaryTitle })
       }, '공유방 동기화에 실패했어요 — 잠시 후 다시 시도해 주세요')
       return copies.length
     },
@@ -1633,6 +1754,10 @@ export default function App() {
             user_id: authUser?.id ?? null,
           }
           setRoomPlaces((prev) => groupPlacesByStatus([place, ...prev]))
+          if (authUser && isSupabaseConfigured) {
+            // 같은 방 다른 멤버들에게 새 장소 알림 (fire-and-forget — 실패해도 저장은 그대로)
+            void notifyRoomMembers({ roomId: targetRoomId, kind: 'place', itemTitle: place.title })
+          }
           showToast('공유방에 장소를 담았어요')
         } else if (authUser && isSupabaseConfigured) {
           // 지금 보지 않는 다른 공유방에 고른 경우 — 그 방 목록 맨 뒤에 바로 insert 한다
@@ -1649,6 +1774,8 @@ export default function App() {
               console.warn('[코코플레이스] 대상 공유방 장소 수 확인 실패:', err)
             }
             await insertRemoteRoomPlaces(roomId, user.id, authorName, [{ place, sortOrder: startOrder }])
+            // 그 방 멤버들에게도 새 장소 알림
+            void notifyRoomMembers({ roomId, kind: 'place', itemTitle: place.title })
           }, '공유방 동기화에 실패했어요 — 잠시 후 다시 시도해 주세요')
           showToast(`「${room?.emoji ? `${room.emoji} ` : ''}${room?.name ?? '공유방'}」에 장소를 담았어요`)
         } else {
@@ -1958,6 +2085,8 @@ export default function App() {
         onExportData={handleExportPlaces}
         onImportData={handleImportPlaces}
         suspended={legalTab !== null || passwordModal.open || deleteAccountOpen}
+        push={push}
+        onTogglePush={push.toggle}
       />
 
       <LoginModal
@@ -2050,6 +2179,8 @@ export default function App() {
               onRequestRemoveRoom={requestRoomRemove}
               roomCourses={roomCourses}
               onOpenCourse={handleOpenRoomCourse}
+              push={push}
+              onTogglePush={push.toggle}
             />
           )
         ) : (

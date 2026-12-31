@@ -14258,3 +14258,131 @@ html[data-theme='dark'] .nearby-quick-btn,
 html[data-theme='dark'] .nearby-quick-item {
   box-shadow: none;
 }
+
+/* ============================================================
+   🔔 공유방 웹 푸시 알림 (2026-12-31) — 내 정보 `공유방 알림` 스위치 · 공유방 화면 작은 종
+   ============================================================ */
+.myinfo-push-row {
+  gap: 10px;
+}
+
+.push-switch-state {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+
+.myinfo-push-row[aria-checked='true'] .push-switch-state {
+  color: var(--accent);
+}
+
+.push-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--line);
+  transition: background 160ms ease-out;
+}
+
+.push-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgb(45 36 30 / 0.25);
+  transition: transform 160ms ease-out;
+}
+
+.push-switch.is-on {
+  background: var(--accent);
+}
+
+.push-switch.is-on .push-switch-knob {
+  transform: translateX(16px);
+}
+
+html[data-theme='dark'] .push-switch-knob {
+  background: #F5EFE6;
+}
+
+.myinfo-push-hint {
+  margin: 2px 4px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--quiet);
+  word-break: keep-all;
+}
+
+.rooms-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rooms-hero-text {
+  min-width: 0;
+}
+
+.rooms-push-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 34px;
+  margin-top: 2px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out,
+    transform 80ms ease-out;
+}
+
+.rooms-push-btn:active {
+  transform: scale(0.97);
+}
+
+.rooms-push-btn:focus-visible {
+  outline: 2px solid var(--key);
+  outline-offset: 2px;
+}
+
+.rooms-push-btn.is-on {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.rooms-push-btn:disabled {
+  opacity: 0.6;
+}
+
+.rooms-push-hint {
+  margin: -4px 4px 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--quiet);
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 600;
+  word-break: keep-all;
+}
