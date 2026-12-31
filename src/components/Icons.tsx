@@ -584,3 +584,13 @@ export function PosterIcon({ size = 16, className = '', strokeWidth = 1.8, style
     </svg>
   )
 }
+
+/** 얇은 라인 종(알림) — 공유방 알림 켜기/끄기 토글 · 공유방 벨 */
+export function BellIcon({ size = 16, className = '', strokeWidth = 1.8, style }: IconProps) {
+  return (
+    <svg {...svgProps('bell', size, className, strokeWidth, style)}>
+      <path d="M18 8.4a6 6 0 0 0-12 0c0 6.6-2.8 7.6-2.8 7.6h17.6S18 15 18 8.4Z" />
+      <path d="M10.2 19.6a2.1 2.1 0 0 0 3.6 0" />
+    </svg>
+  )
+}

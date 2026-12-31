@@ -5,7 +5,7 @@ import { fetchRoomStats, isRoomOwner } from '../lib/roomSync'
 import type { RoomStats } from '../lib/roomSync'
 import { fetchRoomNews } from '../lib/roomNews'
 import type { RoomNewsItem } from '../lib/roomNews'
-import { ChevronRightIcon, CourseIcon, PeopleIcon, PlusIcon, SparklesIcon, TrashIcon } from './Icons'
+import { BellIcon, ChevronRightIcon, CourseIcon, PeopleIcon, PlusIcon, SparklesIcon, TrashIcon } from './Icons'
 
 interface RoomsPageProps {
   rooms: Room[]
@@ -27,6 +27,10 @@ interface RoomsPageProps {
   roomCourses: Course[]
   /** 코스 카드 → 그 공유방 맥락으로 나들이 코스 모달을 바로 연다 */
   onOpenCourse: (course: Course) => void
+  /** 공유방 웹 푸시 알림 상태 — 히어로 오른쪽의 작은 종 버튼이 따른다 (이미 켜졌으면 조용히 켜진 표시만) */
+  push?: { enabled: boolean; busy: boolean; iosNeedsInstall: boolean; supported: boolean }
+  /** 종 버튼 — App 의 usePushNotifications.toggle */
+  onTogglePush?: () => void
 }
 
 /** 꾹 누르기로 순서 변경을 시작하는 시간(ms) */
@@ -95,6 +99,8 @@ export function RoomsPage({
   onRequestRemoveRoom,
   roomCourses,
   onOpenCourse,
+  push,
+  onTogglePush,
 }: RoomsPageProps) {
   const [stats, setStats] = useState<Record<string, RoomStats | 'error'>>({})
   const [news, setNews] = useState<RoomNewsItem[]>([])
@@ -472,10 +478,34 @@ export function RoomsPage({
 
   return (
     <section className="rooms-page" aria-label="공유방" data-testid="rooms-page">
-      <div className="page-hero">
-        <h2 className="page-hero-title">공유방</h2>
-        <p className="page-hero-sub">모임별로 장소를 함께 담고 봐요</p>
+      <div className="page-hero rooms-hero">
+        <div className="rooms-hero-text">
+          <h2 className="page-hero-title">공유방</h2>
+          <p className="page-hero-sub">모임별로 장소를 함께 담고 봐요</p>
+        </div>
+        {isLoggedIn && isSupabaseConfigured && onTogglePush && push?.supported && (
+          <button
+            type="button"
+            className={`rooms-push-btn${push.enabled ? ' is-on' : ''}`}
+            role="switch"
+            aria-checked={push.enabled ? true : false}
+            aria-label={push.enabled ? '공유방 알림 끄기' : '공유방 알림 켜기'}
+            title={push.enabled ? '공유방 알림 켜짐' : '공유방 알림 켜기'}
+            onClick={onTogglePush}
+            disabled={push.busy}
+            data-testid="rooms-push-toggle"
+            data-push-enabled={push.enabled ? 'true' : 'false'}
+          >
+            <BellIcon size={18} />
+            <span className="rooms-push-btn-label">{push.enabled ? '알림 켜짐' : '알림'}</span>
+          </button>
+        )}
       </div>
+      {isLoggedIn && isSupabaseConfigured && push?.iosNeedsInstall && (
+        <p className="rooms-push-hint" data-testid="rooms-push-ios-hint">
+          홈 화면에 추가한 앱에서 알림을 받을 수 있어요
+        </p>
+      )}
 
       {!isSupabaseConfigured ? (
         <div className="empty-card">

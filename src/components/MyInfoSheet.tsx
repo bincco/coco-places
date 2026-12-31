@@ -11,6 +11,7 @@ import { ThemeSegmented } from './ThemeControl'
 import {
   AlertIcon,
   ArchiveIcon,
+  BellIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
@@ -54,6 +55,10 @@ interface MyInfoSheetProps {
   onImportData?: (file: File) => Promise<{ ok: boolean; message: string }>
   /** 위에 다른 모달(약관·비밀번호·탈퇴 확인 등)이 열려 있을 때는 Esc·배경 클릭으로 닫지 않는다 */
   suspended?: boolean
+  /** 공유방 웹 푸시 알림 상태 — 내 정보의 `공유방 알림` 스위치가 따른다 */
+  push?: { enabled: boolean; busy: boolean; iosNeedsInstall: boolean; supported: boolean }
+  /** `공유방 알림` 스위치를 누르면 — App 의 usePushNotifications.toggle */
+  onTogglePush?: () => void
 }
 
 interface UserMeta {
@@ -101,6 +106,8 @@ export function MyInfoSheet({
   onExportData,
   onImportData,
   suspended = false,
+  push,
+  onTogglePush,
 }: MyInfoSheetProps) {
   useBodyScrollLock(open)
   const sheetRef = useRef<HTMLDivElement | null>(null)
@@ -428,6 +435,36 @@ export function MyInfoSheet({
               </section>
 
               <nav className="myinfo-menu" aria-label="내 정보 메뉴">
+                {onTogglePush && (
+                  <>
+                    <button
+                      type="button"
+                      className="myinfo-item myinfo-push-row"
+                      role="switch"
+                      aria-checked={push?.enabled ? true : false}
+                      aria-label="공유방 알림"
+                      onClick={onTogglePush}
+                      disabled={push?.busy}
+                      data-testid="myinfo-push-toggle"
+                    >
+                      <span className="myinfo-item-icon myinfo-item-icon--accent" aria-hidden="true">
+                        <BellIcon size={17} />
+                      </span>
+                      <span className="myinfo-item-label">공유방 알림</span>
+                      <span className="push-switch-state" data-testid="myinfo-push-state">
+                        {push?.busy ? '…' : push?.enabled ? '켜짐' : '꺼짐'}
+                      </span>
+                      <span className={`push-switch${push?.enabled ? ' is-on' : ''}`} aria-hidden="true">
+                        <span className="push-switch-knob" />
+                      </span>
+                    </button>
+                    {push?.iosNeedsInstall && (
+                      <p className="myinfo-push-hint" data-testid="myinfo-push-ios-hint">
+                        아이폰은 홈 화면에 추가한 앱에서 알림을 받을 수 있어요.
+                      </p>
+                    )}
+                  </>
+                )}
                 {onOpenFootprint && (
                   <button
                     type="button"
