@@ -53,7 +53,31 @@ const INFO_LABEL_RE =
 
 /** 라벨 없이도 실용 정보로 보이는 줄 */
 const INFO_KEYWORD_RE =
-  /정기\s*휴무|휴무일?|휴관일?|무료\s*주차|주차\s*(?:가능|불가|무료|유료)|입장\s*마감|브레이크\s*타임/u
+  /정기\s*휴무|휴무일?|휴관일?|무료\s*주차|주차\s*(?:가능|불가|무료|유료)|포장\s*(?:가능|불가)|입장\s*마감|브레이크\s*타임/u
+
+/** 네이버·카카오 플레이스 화면의 버튼·링크 글자 — 한 줄 전체가 버튼 조합일 때만 노이즈로 본다 */
+const UI_NOISE_TOKENS = new Set([
+  '전화', '전화걸기', '전화하기', '전화번호', '전화번호보기', '보기',
+  '길찾기', '공유', '공유하기', '배달', '배달주문', '저장', '저장하기',
+  '예약', '예약하기', '지도', '내비게이션', '거리뷰', '로드뷰',
+  '방문자', '알림받기', '알림', '쿠폰', '블로그', '리뷰', '사진', '영상',
+  '메뉴', '홈', '검색', '주변', '더보기', '목록', '뒤로', '닫기', '신고',
+  '수정', '삭제', '찜', '좋아요', '팔로우', '톡톡', '채팅', '문의하기', '입점문의',
+])
+
+/** 플레이스 메타 줄(업종·별점·리뷰)에 자주 나오는 업종 단서 */
+const PLACE_CATEGORY_HINT_RE =
+  /전문|맛집|카페|음식점|베이커리|제과|빵집|디저트|분식|식당|고깃집|호프|주점|미용실|네일|피부과|치과|병원|약국|학원|스터디카페|마트|편의점|은행|꽃집|세탁|부동산|헬스|필라테스|요가|주유소|숙박|호텔|펜션|모텔|글램핑/
+
+/** '영업 중 · 20:10에 라스트오더', '곧 영업 종료', '휴무일 · 01/03' 같은 영업 상태 줄 */
+const BUSINESS_INFO_RE =
+  /영업\s*(?:중|종료|준비\s*중|시작|마감|전)|곧\s*영업|라스트\s*오더|라스트오더|브레이크\s*타임|정기\s*휴무|임시\s*휴무|휴무일|오늘\s*휴무/u
+
+/** 편의시설 요약 줄 — '남/녀 화장실 구분, 단체 이용 가능, 주차, 포장, 무선 인터넷…' */
+const AMENITY_RE =
+  /화장실|주차|포장|무선\s*인터넷|와이파이|단체\s*이용|반려동물|유아\s*의자|수유실|예약\s*가능|대관|케이터링|노키즈|금연|콘센트|충전\s*(?:가능|코드)|테이크아웃|픽업/u
+const AMENITY_STRONG_RE =
+  /화장실|무선\s*인터넷|와이파이|단체\s*이용|반려동물|유아\s*의자|수유실|대관|케이터링|노키즈|콘센트|테이크아웃|픽업/u
 
 const PHONE_RE = /(?:0\d{1,2}[-.\s]\d{3,4}[-.\s]\d{4})/
 
@@ -89,9 +113,10 @@ function shortRegionOf(address: string | null): string {
 
 /** 장소명 후보에서 #해시태그·글머리 기호·이모지·문장부호를 다듬는다 */
 export function cleanTitleCandidate(raw: string, address: string | null = null): string {
-  let t = raw.replace(/#[^\s#]+/g, ' ').replace(/\s+/g, ' ').trim()
-  t = t.replace(/^[\s\-–—•·*>»:：,.'"“”‘’|]+/u, '')
+  let t = stripTrailingIconNoise(raw.replace(/#[^\s#]+/g, ' ').replace(/\s+/g, ' ').trim())
+  t = t.replace(/^[\s\-–—•·*>»:：,.'"“”‘’|&%@+^~=\\[\]{}_]+/u, '')
   t = t.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\u20E3]+\s*/u, '')
+  t = stripTrailingIconNoise(t)
   t = t.replace(/[\s\-–—•·<>.,;:!?~"“”'‘’|_]+$/u, '')
   t = t.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+$/u, '').trim()
 
@@ -120,17 +145,152 @@ function isUsableTitle(t: string): boolean {
 }
 
 function isInfoLine(cleaned: string): boolean {
-  return INFO_LABEL_RE.test(cleaned) || INFO_KEYWORD_RE.test(cleaned)
+  return (
+    INFO_LABEL_RE.test(cleaned) ||
+    INFO_KEYWORD_RE.test(cleaned) ||
+    (BUSINESS_INFO_RE.test(cleaned) && cleaned.length <= 60) ||
+    isAmenitySummary(cleaned)
+  )
+}
+
+/**
+ * 줄 끝에 붙은 아이콘·화살표·괄호 OCR 잡음을 떼어낸다.
+ * 예: '인프루트 ~' → '인프루트', '휴무일 ㆍ01/03 <)' → '휴무일 ㆍ01/03', '전화번호 보기 1)' → '전화번호 보기'
+ */
+function stripTrailingIconNoise(input: string): string {
+  let t = input.replace(/[ \t]+$/u, '')
+  for (let pass = 0; pass < 4; pass += 1) {
+    const before = t
+    t = t.replace(/\s*[☆★⭐]+$/u, '')
+    t = t.replace(/\s+[vV∨›»~&|\\]+$/u, '')
+    t = t.replace(/([가-힣])[vV∨›»]+$/u, '$1')
+    // 괄호 안에 한글·영문이 없는 '<)', '(.)', '(1)' 같은 아이콘 잡음만 제거한다
+    t = t.replace(/[(<[〔【]\s*[.)\d]{0,3}\s*[)\]>〕】]?$/u, (m) => (/[가-힣A-Za-z]/.test(m) ? m : ''))
+    t = t.replace(/\s+\d{1,2}[)\]}]$/u, '')
+    t = t.replace(/[\s~&|\\]+$/u, '')
+    if (t === before) break
+  }
+  return t.trim()
+}
+
+function isUiNoiseToken(token: string): boolean {
+  if (UI_NOISE_TOKENS.has(token)) return true
+  for (const word of UI_NOISE_TOKENS) {
+    if (word.length >= 2 && token.length > word.length && token.length <= word.length + 1 && token.endsWith(word)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * 플레이스 화면의 버튼·링크 줄인지 판별한다.
+ * '전화', '길찾기 · 공유 · 배달', '지도 · 내비게이션 · 거리뷰', '전화번호 보기' 처럼
+ * 한 줄 전체가 버튼 글자 조합일 때만 노이즈로 본다. (전화번호가 든 정보 줄은 제외)
+ */
+function isUiNoiseLine(raw: string): boolean {
+  const cleaned = stripTrailingIconNoise(cleanSpaces(raw))
+  if (!cleaned) return false
+  if (PHONE_RE.test(cleaned)) return false
+  if ((cleaned.match(/\d/g) ?? []).length >= 5) return false
+
+  const normalized = cleaned
+    .replace(/[^가-힣A-Za-z0-9\s·ㆍ•,/|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!normalized) return false
+  if (UI_NOISE_TOKENS.has(normalized.replace(/\s+/g, ''))) return true
+  const tokens = normalized
+    .split(/[\s·ㆍ•,/|]+/)
+    .map((t) => t.replace(/[^가-힣A-Za-z0-9]/g, ''))
+    .filter((t) => t.length >= 2 && !/^\d+$/.test(t))
+  if (tokens.length === 0) return false
+  return tokens.every(isUiNoiseToken)
+}
+
+/** 플레이스 상단 메타 줄 — '케이크전문 · ★4.57 · 리뷰 187', '리뷰 187', '카페 · 4.5' */
+function isPlaceMetaLine(raw: string): boolean {
+  const cleaned = cleanSpaces(stripTrailingIconNoise(raw))
+  if (!cleaned || cleaned.length > 48) return false
+  if (/(?:리뷰|별점|평점)\s*[\d,]+/.test(cleaned)) return true
+  if (/[★☆⭐]/.test(cleaned)) return true
+  const hasSep = /[·ㆍ•|]/.test(cleaned)
+  if (hasSep && /\d(?:\.\d+)?/.test(cleaned) && PLACE_CATEGORY_HINT_RE.test(cleaned)) return true
+  return false
+}
+
+/** 편의시설 요약 줄인지 판별한다 (화장실·주차·포장·무선 인터넷 등이 두 가지 이상 나열) */
+function isAmenitySummary(cleaned: string): boolean {
+  if (!cleaned || cleaned.length > 100) return false
+  const count = cleaned.match(new RegExp(AMENITY_RE.source, 'gu'))?.length ?? 0
+  if (count >= 2) return true
+  return count >= 1 && AMENITY_STRONG_RE.test(cleaned)
+}
+
+/**
+ * 라벨·마커 없이 한 줄만 있는 장소명 후보 (플레이스 화면 맨 위 제목 등).
+ * 버튼 줄·메타 줄·영업 정보 줄·주소·해시태그·너무 긴 줄은 후보에서 뺀다.
+ */
+function plainTitleCandidate(raw: string, address: string | null, maxLen = 24): string | null {
+  const bulletless = stripBullets(raw)
+  if (!bulletless) return null
+  if (ADDRESS_LABEL_RE.test(bulletless) || KOREAN_ADDRESS_RE.test(bulletless)) return null
+  if (isUiNoiseLine(raw) || isPlaceMetaLine(raw)) return null
+  if (/^#/.test(bulletless)) return null
+  const cleaned = cleanMemoLine(raw)
+  if (!cleaned || cleaned.length > maxLen) return null
+  if (isInfoLine(cleaned)) return null
+  if (cleaned.split(/\s+/).length > 5) return null
+  const t = cleanTitleCandidate(bulletless, address)
+  if (!t || !isUsableTitle(t) || t.length > maxLen) return null
+  const letters = (t.match(/[가-힣A-Za-z]/g) ?? []).length
+  if (letters < 2) return null
+  if (letters / t.replace(/\s/g, '').length < 0.5) return null
+  return t
+}
+
+function isBuildingOrFloorToken(token: string): boolean {
+  if (/\S*(?:빌딩|타워|상가|플라자|센터|아파트|오피스텔|몰)$/.test(token)) return true
+  if (/^(?:지하\s*)?\d+\s*층$/.test(token)) return true
+  if (/^[A-Za-z]?\d{2,4}\s*호$/.test(token)) return true
+  if (/^\d+-\d+$/.test(token)) return true
+  return false
+}
+
+/**
+ * 주소 줄 끝에 남은 건물·층 표기 뒤의 가게명 — 예: '… 평장길 42 MS빌딩 1층 인프루트' → '인프루트'.
+ * OCR 로 맨 위 제목이 깨졌을 때의 보조 후보.
+ */
+function titleFromAddressTail(rawLine: string, address: string | null): string | null {
+  if (!address) return null
+  const m = rawLine.match(KOREAN_ADDRESS_RE)
+  if (!m || m.index === undefined) return null
+  const tail = stripTrailingIconNoise(rawLine.slice(m.index + m[0].length)).trim()
+  if (!tail) return null
+  const tokens = tail.split(/\s+/).filter(Boolean)
+  let lastTitleIndex = -1
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (!isBuildingOrFloorToken(tokens[i])) lastTitleIndex = i
+  }
+  if (lastTitleIndex < 0) return null
+  const rest = tokens.slice(0, lastTitleIndex + 1).filter((tok) => !isBuildingOrFloorToken(tok))
+  const t = cleanTitleCandidate(rest.join(' '), address)
+  if (!t || !isUsableTitle(t) || t.length > 24) return null
+  if (isUiNoiseLine(t) || isPlaceMetaLine(t)) return null
+  return t
 }
 
 function cleanMemoLine(line: string): string {
   let t = cleanSpaces(line)
   t = t.replace(/^[-–—•·*▪︎▶▷>»]+\s*/u, '')
   t = t.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\u20E3]+\s*/u, '')
+  t = stripTrailingIconNoise(t)
   // '운영시간 : 09:30' → '운영시간: 09:30' (시각 09:30 의 콜론은 공백이 없어 그대로 둔다)
   t = t.replace(/\s*:\s+/g, ': ').replace(/\s+:\s*/g, ': ')
+  // OCR 이 'ㆍ' 나 '•' 로 읽은 가운뎃점을 ' · ' 로 통일
+  t = t.replace(/\s*[ㆍ•∙⋅]\s*/g, ' · ')
   t = t.replace(/\s+/g, ' ').trim()
-  t = t.replace(/^[-–—•·<>.,;:!?~"“”'‘’]+|[-–—•·<>.,;~"“”'‘’]+$/gu, '').trim()
+  t = t.replace(/^[-–—•·<>.,;:!?~"“”'‘’]+|[-–—•·<>.,;:~"“”'‘’]+$/gu, '').trim()
   return t
 }
 
@@ -158,6 +318,22 @@ function extractAddress(lines: string[]): { address: string | null; lineIndex: n
 
 function extractTitle(lines: string[], address: string | null, addressLineIndex: number): string | null {
   const candidates: { text: string; score: number }[] = []
+  const tailTitle = addressLineIndex >= 0 ? titleFromAddressTail(lines[addressLineIndex], address) : null
+
+  // 0) 플레이스 화면 상단 헤더 — 짧은 줄 바로 아래(1~2줄 안)에 업종·별점·리뷰 메타 줄이 오면 그 위 줄을 장소명으로 본다
+  const headerLimit = Math.min(lines.length, 8)
+  for (let i = 1; i < headerLimit; i += 1) {
+    if (!isPlaceMetaLine(lines[i])) continue
+    for (let step = 1; step <= 2; step += 1) {
+      const idx = i - step
+      if (idx < 0) break
+      const t = plainTitleCandidate(lines[idx], address)
+      if (!t) continue
+      // 상단 제목이 한두 글자 잡음으로만 읽혔고 주소 줄 끝에 더 그럴듯한 가게명이 있으면 그쪽을 믿는다
+      if (tailTitle && t !== tailTitle && t.length <= 2 && tailTitle.length > t.length && !tailTitle.includes(t)) continue
+      candidates.push({ text: t, score: 85 - (step - 1) * 12 })
+    }
+  }
 
   for (let i = 0; i < lines.length; i += 1) {
     const raw = lines[i]
@@ -192,12 +368,14 @@ function extractTitle(lines: string[], address: string | null, addressLineIndex:
   }
 
   // 4) 주소 바로 앞 줄 — '주소' 라벨이나 주소가 있는 줄의 위쪽 1~2줄 중 제목처럼 생긴 줄
+  //    (버튼 줄·메타 줄·영업 정보 줄·해시태그는 건너뛴다)
   if (addressLineIndex > 0) {
     for (let step = 1; step <= 2 && addressLineIndex - step >= 0; step += 1) {
       const raw = lines[addressLineIndex - step]
       const cleaned = cleanMemoLine(raw)
       const bulletless = stripBullets(raw)
       if (!bulletless || isInfoLine(cleaned)) continue
+      if (isUiNoiseLine(raw) || isPlaceMetaLine(raw)) continue
       if (ADDRESS_LABEL_RE.test(bulletless) || KOREAN_ADDRESS_RE.test(bulletless)) continue
       if (/^#/.test(bulletless)) continue
       if (/[!?~]$/.test(cleaned) || cleaned.length > 40) continue
@@ -206,6 +384,9 @@ function extractTitle(lines: string[], address: string | null, addressLineIndex:
       break
     }
   }
+
+  // 5) 주소 줄 끝 가게명 보조 후보 — 상단 제목이 OCR 로 깨졌을 때 (예: '… 42 MS빌딩 1층 인프루트')
+  if (tailTitle) candidates.push({ text: tailTitle, score: 50 })
 
   if (candidates.length === 0) return null
   candidates.sort((a, b) => b.score - a.score)
@@ -223,6 +404,7 @@ function extractMemo(lines: string[], addressLineIndex: number, title: string | 
     if (!cleaned) continue
     if (title && cleanTitleCandidate(raw) === title) continue
     if (ADDRESS_LABEL_RE.test(cleaned) || KOREAN_ADDRESS_RE.test(cleaned)) continue
+    if (isUiNoiseLine(raw)) continue
 
     let practical = false
     const label = cleaned.match(INFO_LABEL_RE)
@@ -230,10 +412,17 @@ function extractMemo(lines: string[], addressLineIndex: number, title: string | 
       const hasColon = cleaned.includes(':')
       // '입장료 부담 없고…' 같은 서술 문장은 구체적인 숫자·무료/가능 표시가 있을 때만 넣는다
       const concrete = /\d|무료|유료|가능|불가|원/.test(cleaned)
-      if (!hasColon && !concrete) practical = false
-      else if (cleaned.length > 80) practical = false
-      else practical = true
+      if (cleaned.length > 80) practical = false
+      else if (hasColon || concrete) practical = true
+      // 날짜 없이 '휴무일' 처럼만 읽힌 줄도 키워드가 맞으면 남긴다
+      else practical = INFO_KEYWORD_RE.test(cleaned) || (BUSINESS_INFO_RE.test(cleaned) && cleaned.length <= 60)
     } else if (INFO_KEYWORD_RE.test(cleaned) && cleaned.length <= 60) {
+      practical = true
+    } else if (BUSINESS_INFO_RE.test(cleaned) && cleaned.length <= 60) {
+      // '영업 중 · 20:10에 라스트오더', '곧 영업 종료', '휴무일 · 01/03'
+      practical = true
+    } else if (isAmenitySummary(cleaned)) {
+      // '남/녀 화장실 구분, 단체 이용 가능, 주차, 포장, 무선 인터넷'
       practical = true
     }
     if (!practical) continue

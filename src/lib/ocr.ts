@@ -5,7 +5,9 @@
  * Tesseract.js(한국어 LSTM 모델)를 '필요할 때만' 동적으로 불러와 사용합니다.
  * - 메인 번들은 가볍게 두고, 캡처를 실제로 읽을 때만 별도 청크(tesseract.js)를 내려받습니다.
  * - 한국어 모델(약 1.6MB)과 WASM 엔진은 jsDelivr CDN 에서 한 번 받아 브라우저(IndexedDB)에 캐시됩니다.
- * - 인스타 다크 모드 캡처(어두운 배경 + 흰 글씨)는 자동으로 색을 반전해 흰 배경 + 검은 글씨로 만든 뒤 읽습니다.
+ * - 인스타 다크 모드 캡처(어두운 배경 + 흰 글씨)는 자동으로 색을 반전하고, 이어서 그레이스케일 +
+ *   완만한 대비 보정(양 끝 1% 잘라내기, 이진화 없음)으로 사진·회색 배경 노이즈를 줄여 '흰 배경 + 검은 글씨'에
+ *   가깝게 만든 뒤 읽습니다.
  */
 
 export interface OcrProgress {
@@ -30,8 +32,9 @@ function loadImage(dataUrl: string): Promise<HTMLImageElement> {
 }
 
 /**
- * OCR 전처리: 긴 변 1600px 이하로 맞춰 다시 그리고, 어두운 캡처면 색을 반전해
- * '흰 배경 + 검은 글씨'로 만듭니다. (Tesseract 는 밝은 배경의 어두운 글씨에서 가장 정확)
+ * OCR 전처리: 긴 변 1600px 이하로 맞춰 다시 그리고, 어두운 캡처면 색을 반전한 뒤
+ * 그레이스케일 + 완만한 대비 보정으로 '흰 배경 + 검은 글씨'에 가깝게 만듭니다.
+ * (Tesseract 는 밝은 배경의 어두운 글씨에서 가장 정확하고, 큰 사진 영역의 색 노이즈는 글자 인식을 방해)
  */
 export async function preprocessImageForOcr(dataUrl: string, maxEdge = 1600): Promise<string> {
   const img = await loadImage(dataUrl)
@@ -63,14 +66,60 @@ export async function preprocessImageForOcr(dataUrl: string, maxEdge = 1600): Pr
     count += 1
   }
   const mean = count > 0 ? sum / count : 255
-  if (mean < 120) {
-    for (let i = 0; i < d.length; i += 4) {
-      d[i] = 255 - d[i]
-      d[i + 1] = 255 - d[i + 1]
-      d[i + 2] = 255 - d[i + 2]
+  const invert = mean < 120
+
+  // 그레이스케일 변환(다크 모드 캡처는 색 반전) + 히스토그램
+  const pixels = w * h
+  const gray = new Uint8ClampedArray(pixels)
+  const hist = new Uint32Array(256)
+  for (let p = 0, i = 0; p < pixels; p += 1, i += 4) {
+    let r = d[i]
+    let g = d[i + 1]
+    let b = d[i + 2]
+    if (invert) {
+      r = 255 - r
+      g = 255 - g
+      b = 255 - b
     }
-    ctx.putImageData(imageData, 0, 0)
+    const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b)
+    gray[p] = lum
+    hist[lum] += 1
   }
+
+  // 양 끝 1% 를 잘라내는 부드러운 대비 보정 — 회색 배경·사진 영역은 밝게, 글자는 진하게.
+  // 이진화(threshold)는 하지 않는다: 한글 얇은 획이 뭉개지고 회색 아이콘·얇은 글씨가 사라지기 때문.
+  const tail = Math.max(1, Math.floor(pixels * 0.01))
+  let lo = 0
+  let acc = 0
+  for (let v = 0; v < 256; v += 1) {
+    acc += hist[v]
+    if (acc >= tail) {
+      lo = v
+      break
+    }
+  }
+  let hi = 255
+  acc = 0
+  for (let v = 255; v >= 0; v -= 1) {
+    acc += hist[v]
+    if (acc >= tail) {
+      hi = v
+      break
+    }
+  }
+  const range = hi - lo
+  // 대비가 이미 충분하거나(255) 거의 없는 그림(range<32)이면 원래 밝기를 그대로 둔다
+  const stretch = range >= 32 && range < 255
+  const gain = stretch ? 255 / range : 1
+  for (let p = 0, i = 0; p < pixels; p += 1, i += 4) {
+    let v = gray[p]
+    if (stretch) v = Math.max(0, Math.min(255, Math.round((v - lo) * gain)))
+    d[i] = v
+    d[i + 1] = v
+    d[i + 2] = v
+    d[i + 3] = 255
+  }
+  ctx.putImageData(imageData, 0, 0)
   return canvas.toDataURL('image/png')
 }
 
