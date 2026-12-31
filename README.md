@@ -350,3 +350,23 @@ coco-place/
 - **🧭 나들이 코스 최단 동선 자동 정렬 (`src/lib/routeSort.ts`, `src/components/CoursesModal.tsx`)**
   - 코스 편집 `코스 순서`의 `최단 동선 정렬` 버튼(좌표 있는 장소 2곳 이상일 때), 코스 카드의 `최단 동선` 버튼으로 편집과 함께 열기.
   - 출발 기준 선택(`첫 번째 장소 출발` — 첫 장소 고정 / `현재 위치 출발`) 후 하버사인 거리 기반 Nearest-Neighbor + 2-opt 로 재배열하고 `정렬 전 → 정렬 후` 총 직선 이동 거리와 줄어든 거리를 안내합니다. 좌표 없는 장소는 맨 뒤에 둡니다.
+
+## 🔔 공유방 웹 푸시 알림 (2026-12-31)
+
+추가 비용 없이(Web Push + VAPID, 무료) 공유방에 새 소식이 올라오면 **같은 방의 다른 멤버들 기기**로 알림을 보냅니다.
+
+- **알림 대상 (작성자 본인 제외 · 같은 방 멤버 중 알림이 켜진 기기에만)**
+  1. 공유방에 **새 장소**가 담길 때 — 새 장소 담기, 내 장소→공유방 담기·가져오기, 다른 방으로 전달 (`kind: 'place'`)
+  2. 공유방 장소에 **`여기 갈래?` 투표**(가고 싶어요/패스)를 새로 누르거나 바꿀 때 — 표 취소는 알리지 않음 (`kind: 'vote'`)
+  3. 공유방에 **나들이 코스**를 새로 저장할 때 — 수정은 알리지 않음 (`kind: 'course'`)
+- **알림 문구**는 서버가 만듭니다: 제목 `📍 🧸 키즈모임 · 새 장소`, 본문 `영준님이 「성주 카페 봄」을 담았어요`. 탭하면 `/?room=<방 id>` 로 들어와 그 공유방이 바로 열립니다(이미 앱이 열려 있으면 서비스 워커 메시지로 그 방을 엽니다).
+- **켜고 끄기 (2026-12-31 추가)**: `내 정보` 시트의 `공유방 알림` 스위치(`myinfo-push-toggle`), `공유방` 화면 히어로 오른쪽의 작은 종(`rooms-push-toggle`). 알림 권한은 이 스위치·종을 누를 때만 묻습니다.
+  - **아이폰**: iOS 16.4+ 에서 **Safari 공유 → 홈 화면에 추가**한 앱(PWA)에서 `공유방 알림`을 켜야 합니다. 일반 Safari 탭에서는 종 대신 "홈 화면에 추가한 앱에서 알림을 받을 수 있어요" 한 줄만 보입니다.
+  - 로그아웃하면 그 계정에서 이 기기의 구독을 떼어 내고(알림이 로그아웃한 계정으로 가지 않음), 다시 로그인하면 그대로 다시 연결됩니다.
+- **DB (`supabase/schema.sql` 13절)**: `public.push_subscriptions`(`id`, `user_id → auth.users`, `endpoint unique`, `p256dh`, `auth`, `user_agent`, `created_at`, `updated_at`) + RLS 4개(본인 행만 조회·수정·삭제) + `save_push_subscription(p_endpoint, p_p256dh, p_auth, p_user_agent)` RPC(SECURITY DEFINER — 같은 기기에서 다른 계정이 로그인해도 endpoint 행을 안전하게 넘겨받음). `grant select, insert, update, delete … to authenticated, service_role`.
+- **서버 함수**
+  - `POST /api/push-notify` (`api/push-notify.ts`): `Authorization: Bearer <access_token>` 검증(401) → `room_members` 로 요청자가 그 방 멤버인지 확인(403) → 같은 방 다른 멤버들의 `push_subscriptions` 조회 → `web-push` VAPID 병렬 발송 → 404/410 만료 구독 자동 삭제 → 8초 내 같은 알림 중복 방지. 실패해도 장소·투표·코스 저장은 막히지 않습니다(fire-and-forget).
+  - `GET /api/push-config` (`api/push-config.ts`): VAPID 공개키와 `configured` 여부만 내려줍니다(비밀키 없음).
+- **Service Worker (`public/sw.js`)**: 기존 `POST /share-target` 이미지 공유 핸들러는 그대로 두고, `push`(JSON payload → `showNotification`) · `notificationclick`(열린 창이 있으면 메시지로 방 열기, 없으면 `openWindow`) 리스너를 추가했습니다.
+- **환경변수 (Vercel)**: `VITE_VAPID_PUBLIC_KEY`, `VAPID_PUBLIC_KEY`(공개키 — 비밀 아님), `VAPID_PRIVATE_KEY`(서버 전용 비밀키), `VAPID_SUBJECT`(예: `https://coco-places.vercel.app`). 키 쌍은 `npx web-push generate-vapid-keys` 로 만듭니다.
+- **클라이언트 (`src/lib/push.ts`, `src/lib/usePush.ts`)**: 지원 여부·iOS 일반 Safari 감지·권한 상태, 켜기/끄기, 로그인·로그아웃 시 구독 연결/해제, `notifyRoomMembers({ roomId, kind, itemTitle, vote, stopCount })`.
