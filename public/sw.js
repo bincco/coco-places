@@ -112,3 +112,112 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname !== SHARE_TARGET_PATH) return
   event.respondWith(handleShareTarget(request))
 })
+
+/* ============================================================
+ * 공유방 웹 푸시 알림 (2026-12-31)
+ *   - 서버(/api/push-notify)가 보낸 JSON { title, body, url, tag, kind, roomId, icon, badge } 를 알림으로 띄운다.
+ *   - 알림을 누르면 이미 열린 코코플레이스 창이 있으면 앱에 메시지를 보내 그 공유방을 바로 연다(ack 없으면
+ *     창을 /?room=<id> 로 이동). 열린 창이 없으면 새 창(PWA 에서는 홈 화면 앱)으로 연다.
+ *   - 위 share_target 핸들러와는 완전히 별개라 기존 공유 기능은 그대로 동작한다.
+ * ============================================================ */
+const PUSH_OPEN_MESSAGE = 'coco-push-open'
+
+self.addEventListener('push', (event) => {
+  let data = {}
+  try {
+    if (event.data) {
+      data = event.data.json()
+    }
+  } catch (err) {
+    try {
+      data = { body: event.data ? event.data.text() : '' }
+    } catch (e) {
+      data = {}
+    }
+  }
+  if (!data || typeof data !== 'object') data = {}
+  const title = (typeof data.title === 'string' && data.title.trim()) || '코코플레이스'
+  const body = typeof data.body === 'string' ? data.body : ''
+  const url = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/'
+  const tag = typeof data.tag === 'string' && data.tag ? data.tag : 'coco-room'
+  const options = {
+    body,
+    icon: typeof data.icon === 'string' && data.icon ? data.icon : '/icon-192.png?v=2',
+    badge: typeof data.badge === 'string' && data.badge ? data.badge : '/icon-192.png?v=2',
+    tag,
+    renotify: false,
+    data: {
+      url,
+      roomId: typeof data.roomId === 'string' ? data.roomId : '',
+      kind: typeof data.kind === 'string' ? data.kind : '',
+    },
+  }
+  event.waitUntil(self.registration.showNotification(title, options))
+})
+
+/** 열린 창에 방을 열라는 메시지를 보내고, 앱이 받았다고 답하면 true (350ms 안에 답이 없으면 false) */
+function askClientToOpenRoom(client, payload) {
+  return new Promise((resolve) => {
+    try {
+      const channel = new MessageChannel()
+      const timer = setTimeout(() => resolve(false), 350)
+      channel.port1.onmessage = (ev) => {
+        clearTimeout(timer)
+        resolve(Boolean(ev.data && ev.data.ok))
+      }
+      client.postMessage({ type: PUSH_OPEN_MESSAGE, roomId: payload.roomId, url: payload.url }, [channel.port2])
+    } catch (err) {
+      resolve(false)
+    }
+  })
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const data = (event.notification && event.notification.data) || {}
+  const url = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/'
+  const absoluteUrl = new URL(url, self.location.origin).href
+  const payload = { roomId: typeof data.roomId === 'string' ? data.roomId : '', url }
+
+  event.waitUntil(
+    (async () => {
+      let windows = []
+      try {
+        windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      } catch (err) {
+        windows = []
+      }
+      const appWindows = windows.filter((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin
+        } catch (err) {
+          return false
+        }
+      })
+      if (appWindows.length === 0) {
+        await self.clients.openWindow(absoluteUrl)
+        return
+      }
+      const target = appWindows.find((client) => client.focused) || appWindows[appWindows.length - 1]
+      try {
+        const acked = await askClientToOpenRoom(target, payload)
+        if (acked) {
+          await target.focus()
+          return
+        }
+      } catch (err) {
+        // 아래 navigate/openWindow 로 이어서 처리한다
+      }
+      try {
+        await target.focus()
+        if (typeof target.navigate === 'function') {
+          await target.navigate(absoluteUrl)
+          return
+        }
+      } catch (err) {
+        // openWindow 로 이어서 처리한다
+      }
+      await self.clients.openWindow(absoluteUrl)
+    })(),
+  )
+})
