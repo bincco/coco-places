@@ -521,5 +521,80 @@ create policy "courses_delete_own_or_owner"
 
 grant select, insert, update, delete on public.courses to authenticated, service_role;
 
--- 12) PostgREST 스키마 캐시 새로고침
+-- 13) 공유방 웹 푸시 알림 구독 (2026-12-31)
+--   · 브라우저(PWA)의 Push 구독(endpoint·p256dh·auth)을 계정별로 저장한다.
+--   · 발송은 /api/push-notify (service_role) 가 같은 방 다른 멤버의 구독을 읽어 web-push + VAPID 로 한다.
+--   · 클라이언트는 자기 행만 조회·삭제할 수 있고, 저장은 save_push_subscription RPC 로 한다
+--     (같은 기기에서 다른 계정이 로그인해도 endpoint 행을 안전하게 넘겨받도록 SECURITY DEFINER).
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  user_agent text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists push_subscriptions_user_id_idx
+  on public.push_subscriptions (user_id);
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "push_subscriptions_select_own" on public.push_subscriptions;
+create policy "push_subscriptions_select_own"
+  on public.push_subscriptions for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "push_subscriptions_insert_own" on public.push_subscriptions;
+create policy "push_subscriptions_insert_own"
+  on public.push_subscriptions for insert
+  with check (auth.uid() = user_id);
+
+drop policy if exists "push_subscriptions_update_own" on public.push_subscriptions;
+create policy "push_subscriptions_update_own"
+  on public.push_subscriptions for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "push_subscriptions_delete_own" on public.push_subscriptions;
+create policy "push_subscriptions_delete_own"
+  on public.push_subscriptions for delete
+  using (auth.uid() = user_id);
+
+create or replace function public.save_push_subscription(
+  p_endpoint text,
+  p_p256dh text,
+  p_auth text,
+  p_user_agent text default null
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'login_required';
+  end if;
+  if coalesce(trim(p_endpoint), '') = '' or coalesce(trim(p_p256dh), '') = '' or coalesce(trim(p_auth), '') = '' then
+    raise exception 'invalid_subscription';
+  end if;
+  insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+  values (auth.uid(), trim(p_endpoint), trim(p_p256dh), trim(p_auth), nullif(trim(coalesce(p_user_agent, '')), ''))
+  on conflict (endpoint) do update
+    set user_id = excluded.user_id,
+        p256dh = excluded.p256dh,
+        auth = excluded.auth,
+        user_agent = excluded.user_agent,
+        updated_at = now();
+end;
+$$;
+
+revoke all on function public.save_push_subscription(text, text, text, text) from public;
+grant execute on function public.save_push_subscription(text, text, text, text) to authenticated, service_role;
+
+grant select, insert, update, delete on public.push_subscriptions to authenticated, service_role;
+
+-- 14) PostgREST 스키마 캐시 새로고침
 notify pgrst, 'reload schema';
